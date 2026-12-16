@@ -24,10 +24,12 @@ class Mount(NamedTuple):
     - kind: its type: bind, volume, tmpfs or image
     - source: where it comes from: a host path, a volume or an image
     - target: where it is mounted in the container
+    - is_read_only: whether the container may not write it
     """
     kind: str
     source: str
     target: str
+    is_read_only: bool = False
 
 
 def mount_flags(opts: Mapping[str, Any]) -> set[str]:
@@ -81,15 +83,23 @@ def container_mounts(info: Mapping[str, Any]) -> list[Mount]:
     for bind in host_config.get("Binds") or []:
         source, _, target_and_options = str(bind).partition(":")
         if source.startswith("/"):  # otherwise the source names a volume
-            mounts.append(Mount("bind", source, target_and_options.partition(":")[0]))
-    for mount in [*(host_config.get("Mounts") or []), *(info.get("Mounts") or [])]:
-        kind = str(mount.get("Type") or "").lower()
-        target = mount.get("Target") or mount.get("Destination") or ""
-        mounts.append(Mount(kind, mount.get("Source") or "", target))
-    mounts_by_target: dict[tuple[str, str], Mount] = {}
-    for mount in mounts:
-        mounts_by_target.setdefault((mount.kind, mount.source), mount)
-    return list(mounts_by_target.values())
+            target, _, options = target_and_options.partition(":")
+            mounts.append(Mount("bind", source, target, "ro" in options.split(",")))
+    for mount in host_config.get("Mounts") or []:
+        mounts.append(_mount_of(mount, bool(mount.get("ReadOnly"))))
+    for mount in info.get("Mounts") or []:
+        mounts.append(_mount_of(mount, mount.get("RW") is False))
+    mounts_by_place: dict[tuple[str, str, str], Mount] = {}
+    for mount in mounts:  # the first one wins: -v and --mount say more than the inspection's list
+        mounts_by_place.setdefault((mount.kind, mount.source, mount.target), mount)
+    return list(mounts_by_place.values())
+
+
+def _mount_of(mount: Mapping[str, Any], is_read_only: bool) -> Mount:
+    """Returns the Mount that an entry of HostConfig.Mounts or of Mounts describes."""
+    kind = str(mount.get("Type") or "").lower()
+    return Mount(kind, mount.get("Source") or "", mount.get("Target") or mount.get("Destination") or "",
+                 is_read_only)
 
 
 def container_reaches_host(info: Mapping[str, Any]) -> bool:

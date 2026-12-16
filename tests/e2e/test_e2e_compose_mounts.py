@@ -69,6 +69,27 @@ def test_a_bind_mount_inside_the_project_passes(world):
     assert service["volumes"][0]["source"] == str(world.project_dir / "data")
 
 
+def test_a_writable_bind_mount_that_the_users_ids_may_not_write_is_refused(world):
+    given_image(world, ALPINE)
+    given_file(world, "data/index.html", "hello")
+    given_service(world, "app", volumes=["./data:/data"])  # the default user, nobody, does not own it
+    when_dockscreen(world, "compose", "up")
+    then_refused(world, f"service app: bind mount '{world.project_dir / 'data'}': user 65534:65534 may not "
+                        "write it on this host; mount it read-only")
+    then_nothing_handed_off(world)
+
+
+def test_a_bind_mount_that_the_users_ids_may_not_read_is_refused_even_read_only(world):
+    given_image(world, ALPINE)
+    given_file(world, "data/index.html", "hello")
+    (world.project_dir / "data").chmod(0o700)
+    given_service(world, "app", volumes=["./data:/data:ro"])
+    when_dockscreen(world, "compose", "up")
+    then_refused(world, f"service app: bind mount '{world.project_dir / 'data'}': user 65534:65534 may not "
+                        "read it on this host")
+    then_nothing_handed_off(world)
+
+
 def test_a_symlink_in_the_project_is_followed_out_of_it(world):
     given_symlink(world, "data", "/etc")
     given_service(world, "app", volumes=["./data:/data:ro"])

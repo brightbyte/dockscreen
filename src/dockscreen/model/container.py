@@ -12,6 +12,7 @@ from typing import Any, NamedTuple, Self
 from dockscreen.model import mounts
 from dockscreen.model.mounts import Mount
 from dockscreen.model.origin import Origin
+from dockscreen.util import ids
 
 # HostConfig fields of docker inspect, each with the compose service key that holds the same value.
 SERVICE_FIELDS = {
@@ -80,6 +81,11 @@ class Container(NamedTuple):
         return self.info["Config"].get("User") or ""
 
     @property
+    def numeric_user(self) -> tuple[int, int] | None:
+        """Returns the (uid, gid) it runs as, or None if its user is its image's or is not numeric."""
+        return ids.parse_user(self.user)
+
+    @property
     def mounts(self) -> list[Mount]:
         """Returns its mounts, each one once (mounts.container_mounts)."""
         return mounts.container_mounts(self.info)
@@ -115,7 +121,10 @@ class Container(NamedTuple):
         if host_config.get("VolumesFrom"):
             service["volumes_from"] = [f"container:{source}" for source in host_config["VolumesFrom"]]
         if mounts := self.mounts:
-            service["volumes"] = [{"type": m.kind, "source": m.source, "target": m.target} for m in mounts]
+            service["volumes"] = [
+                {"type": m.kind, "source": m.source, "target": m.target,
+                 **({"read_only": True} if m.is_read_only else {})}
+                for m in mounts]
         if includes_user:
             service["user"] = self.user
         return service

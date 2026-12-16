@@ -143,6 +143,8 @@ def project_dir(tmp_path):
     root.mkdir()
     (root / "data").mkdir()
     os.symlink(tmp_path / "outside", root / "escape")
+    for directory in (tmp_path, root, root / "data"):
+        directory.chmod(0o755)  # pytest makes them 0o700, which no other user may read
     return root
 
 
@@ -261,7 +263,7 @@ def test_fix_config_replaces_bad_mount_sources_with_relative_upper_case_placehol
         {"type": "bind", "source": "/etc", "target": "/e", "read_only": True},
         {"type": "bind", "source": "/var/run/docker.sock", "target": "/s"},
         {"type": "bind", "source": str(project_dir / "escape"), "target": "/x"},  # symlink out
-        {"type": "bind", "source": str(project_dir / "data"), "target": "/d"},  # fine, kept as is
+        {"type": "bind", "source": str(project_dir / "data"), "target": "/d", "read_only": True},  # fine
         {"type": "volume", "source": "cache", "target": "/c"},
     ]
     config = {"services": {"web": service(volumes=mounts)}}

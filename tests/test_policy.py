@@ -28,6 +28,8 @@ def project(tmp_path):
     root.mkdir()
     (root / "data").mkdir()
     os.symlink(tmp_path / "outside", root / "escape")
+    for directory in (tmp_path / "data", tmp_path / "outside", root, root / "data"):
+        directory.chmod(0o755)  # pytest makes them 0o700, which no other user may read
     return root
 
 
@@ -71,7 +73,7 @@ def test_compliant_config_has_no_problems(project):
         "services": {"web": service(
             image="x:1", ports=["80:80"], **{"x-extension": {"anything": 1}},
             volumes=[{"type": "bind", "source": str(project / "data"), "target": "/d",
-                      "bind": {"create_host_path": True}},
+                      "read_only": True, "bind": {"create_host_path": True}},
                      {"type": "volume", "source": "data", "target": "/c"}],
             build={"context": str(project), "dockerfile": "Dockerfile", "args": {"A": "1"}},
             env_file=[{"path": str(project / ".env")}],
@@ -102,7 +104,7 @@ def test_unknown_keys_are_refused_in_nested_structures(project):
     volume_mount = {"type": "volume", "source": "d", "target": "/d", "new": 1}
     assert_refused(problems_for(project, volumes=[volume_mount]), f"mount key {unknown}")
     assert_refused(problems_for(project, volumes=[{"type": "bind", "source": str(project), "target": "/d",
-                                                   "bind": {"new": 1}}]),
+                                                   "read_only": True, "bind": {"new": 1}}]),
                    f"mount bind key {unknown}")
     assert_refused(problems_for(project, build={"context": str(project), "new": 1}), f"build key {unknown}")
     assert_refused(problems_for(project, deploy={"new": 1}), f"deploy key {unknown}")
@@ -153,7 +155,7 @@ def test_the_callers_own_ids_need_allow_me(project):
 
 
 def test_with_host_mounts_only_allowed_ids_pass(project):
-    mounts = {"volumes": [{"type": "bind", "source": "./data", "target": "/d"}]}
+    mounts = {"volumes": [{"type": "bind", "source": "./data", "target": "/d", "read_only": True}]}
     assert_refused(problems_for(project, user="5000:5000", **mounts),
                    "uid 5000 is not in the nobody range 65530-65534, and there are host mounts",
                    "gid 5000 is not in the nobody range")
@@ -249,7 +251,8 @@ def test_cap_drop_all_is_required(project, cap_drop, ok):
 # --- mounts ---------------------------------------------------------------
 
 def bind(source):
-    return {"type": "bind", "source": str(source), "target": "/x"}
+    """A read-only bind mount: the tests of the mount roots do not depend on the mode of the source."""
+    return {"type": "bind", "source": str(source), "target": "/x", "read_only": True}
 
 
 @pytest.mark.parametrize("selinux", ["z", "Z"])
@@ -318,6 +321,45 @@ def test_extra_dirs_do_not_allow_their_siblings_or_other_mounts(project):
     outside = project.parent / "outside"
     config = {"services": {"web": service(volumes=[bind(project.parent / "outside-other"), bind("/etc")])}}
     assert len(check(project, config, [outside])) == 2
+
+
+def access_problems(project, mode, user="65534:65534", directory=None, **mount):
+    """The problems of a bind mount of project/data, whose mode is mode, for a service that runs as user."""
+    (project / "data").chmod(mode)
+    source = "data" if directory else str(project / "data")
+    mounted = {"type": "bind", "source": source, "target": "/x", **mount}
+    found = web({"user": user, "volumes": [mounted]}, directory or project)
+    return Policy(id_facts())._check_mounts([mounted], found)
+
+
+def test_a_bind_mount_that_the_services_ids_may_not_write_must_be_read_only(project):
+    assert access_problems(project, 0o755, read_only=True) == []
+    assert access_problems(project, 0o755) == [
+        f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
+        "mount it read-only"]
+    assert access_problems(project, 0o777) == []
+
+
+def test_a_bind_mount_that_the_services_ids_may_not_read_is_refused_even_read_only(project):
+    reason = f"bind mount '{project / 'data'}': user 65534:65534 may not read it on this host"
+    assert access_problems(project, 0o700, read_only=True) == [reason]
+    assert access_problems(project, 0o700) == [reason]  # reading is the first thing missing
+
+
+def test_a_relative_bind_source_is_judged_in_the_project_directory(project):
+    assert len(access_problems(project, 0o755, directory=project)) == 1
+
+
+def test_a_bind_mount_is_not_judged_before_the_service_has_a_numeric_user(project):
+    (project / "data").chmod(0o700)
+    mounted = [{"type": "bind", "source": str(project / "data"), "target": "/x"}]
+    for user in ({}, {"user": "app"}, {"user": "1000"}):
+        assert Policy(id_facts())._check_mounts(mounted, web(user, project)) == []
+
+
+def test_a_bind_source_that_does_not_exist_is_not_judged(project):
+    mounted = [{"type": "bind", "source": str(project / "new"), "target": "/x"}]
+    assert Policy(id_facts())._check_mounts(mounted, web({"user": "65534:65534"}, project)) == []
 
 
 # --- build ----------------------------------------------------------------

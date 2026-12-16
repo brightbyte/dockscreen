@@ -13,6 +13,7 @@ It protects you from the things you download: the compose project and its images
 For `dockscreen compose`: `up`, `create`, `run`, `watch`, `scale` and `alpha` refuse a project that:
 
 - mounts or reads files outside the project directory, or outside the configured `mount_dirs`;
+- bind mounts a path that the container's uid and gid may not read, or may not write when the mount is not read-only (the mode of the path decides, see [Users](#users));
 - runs as a user the project may not choose (see [Users](#users));
 - asks for privileges: `privileged`, `cap_add`, devices, host namespaces;
 - uses volumes or networks that are external or belong to another project;
@@ -33,6 +34,7 @@ Containers don't run as root or as you unless you say so.
 - An image that would run as root runs as the `nobody` user (the configured `default_user`) instead, with a notice. dockscreen sets its `HOME` to `/tmp` (the configured `default_home`), unless you or the service set a `HOME`. The `nobody` user can write to `/tmp`, but not to the home of the `root` user. A user that comes from the image or the config file keeps the home that docker gives it, and a `default_user` of root gets no `HOME` from dockscreen.
 - A project or an image may not pick root, an id of a local account, an id from `/etc/subuid` or `/etc/subgid`, or 65535 and 4294967295. This rule applies to the uid, the gid and the supplementary groups.
 - With host mounts (bind mounts, devices, `volumes_from`, secrets, configs), the id must be in the nobody range (65530–65534 unless configured), the default user, a user configured for the image, or you with `--allow-me`.
+- The container's process has its uid and gid on the host, so the owner, group and mode of a bind-mounted path decide what it can do with it. dockscreen refuses a bind mount that this uid and gid may not read, and one that they may not write unless the mount is read-only (`:ro`). With the default user, `nobody`, that means most of your own files are mountable only read-only. It judges the mounted path itself, not the files inside a directory, and it ignores ACLs.
 - To run services as yourself: `dockscreen --allow-me compose up`, with `user: "${UID}:${GID}"` on those services. dockscreen sets `UID` and `GID` to your real ids.
 - To give an image a user of its own, such as mariadb's 999, set `user` in its section of the config file, `[images."mariadb"]`. A service of that image may then also name 999 in `user:` itself, with mounts too. A `user` at the top level of the config file does the same for every service of every project: with your own ids there, that is `--allow-me` everywhere.
 - dockscreen resolves names in `user:` and `--as` on this host, not in the image. It refuses a name unknown here, and it refuses a uid without a group.

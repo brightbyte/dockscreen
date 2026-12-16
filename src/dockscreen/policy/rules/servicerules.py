@@ -15,6 +15,7 @@ In short, the rules protect against three kinds of service:
 Each constant and check below names its threat and the defense against it.
 """
 
+import os
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
@@ -28,6 +29,7 @@ from dockscreen.policy.rules.base import (
 )
 from dockscreen.policy.rules.buildrules import BuildRules
 from dockscreen.policy.rules.userrules import UserRules
+from dockscreen.util import fileaccess, ids
 
 if TYPE_CHECKING:
     from dockscreen.policy.policy import Policy
@@ -184,8 +186,8 @@ class ServiceRules(RuleBase):
         ]
 
     def _check_mounts(self, value: Any, service: JudgedService) -> list[str]:
-        """Checks a service's volumes. Returns their unknown keys and types, and the bind mounts outside the
-        mount roots.
+        """Checks a service's volumes. Returns their unknown keys and types, the bind mounts outside the
+        mount roots, and the bind mounts that the service's uid and gid may not use.
 
         A bind mount gives the container the host path itself: to read, and to write unless it is read-only. A
         source outside the project is a project's way to ~/.ssh, /etc or the docker socket (which is root on
@@ -193,6 +195,10 @@ class ServiceRules(RuleBase):
         them: a link in the project that points to / is outside. Other types need no check here: the rules in
         ProjectRules check named volumes where the project defines them, tmpfs is memory, and an image mount
         holds another image's files.
+
+        A bind mount inside the roots must also be a path that the service's uid and gid may use on this
+        host (_access_problem). The check needs the numeric user, so it waits until dockscreen has pinned
+        the user of an image that chose its own.
         """
         problems = []
         for mount in value or []:
@@ -205,6 +211,8 @@ class ServiceRules(RuleBase):
                 if not is_inside_any(mount.get("source", ""), self.mount_roots(service.directory)):
                     problems.append(self._outside_problem(f"bind mount {mount.get('source')!r}",
                                                           service.directory))
+                elif problem := _access_problem(mount, service.numeric_user, service.directory):
+                    problems.append(problem)
             elif kind not in ("volume", "tmpfs", "image"):
                 problems.append(f"mount type {kind!r} is not allowed")
         return problems
@@ -239,6 +247,31 @@ class ServiceRules(RuleBase):
                 problems.append(
                     f"deploy.resources.reservations.{key} grants host devices and is not allowed")
         return problems
+
+
+def _access_problem(mount: dict[str, Any], user: tuple[int, int] | None, directory: str | None
+                    ) -> str | None:
+    """Returns the problem with a bind mount that user, a (uid, gid), may not use as the mount asks, or None.
+
+    The container's process has these ids on this host, so the mode of the mounted path decides what it can
+    do with the path (util.fileaccess). A path that it cannot read is refused. A path that it can read but
+    not write is refused unless the mount is read-only. Without a known user there is nothing to judge.
+
+    Parameters:
+    - mount: a bind mount, in compose's long syntax
+    - user: the service's (uid, gid); None if not known
+    - directory: the project directory that a relative source is relative to; None if not known
+    """
+    if user is None:
+        return None
+    source = mount.get("source", "")
+    is_read_only = bool(mount.get("read_only"))
+    path = os.path.join(directory, source) if directory is not None else source
+    denied = fileaccess.denied_access(path, *user, is_write_needed=not is_read_only)
+    if denied is None:
+        return None
+    text = f"bind mount {source!r}: user {ids.format_user(user)} may not {denied} it on this host"
+    return text + ("; mount it read-only" if denied == "write" else "")
 
 
 # A check of one service key: it takes the Policy, the value and the service, and returns the problems.

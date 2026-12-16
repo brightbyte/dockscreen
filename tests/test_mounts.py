@@ -61,5 +61,22 @@ def test_a_containers_mounts_from_v_and_mount_are_listed_once_each():
                         "Destination": "/data"}]}
 
     assert mounts.container_mounts(info) == [
-        Mount("bind", "/etc", "/etc"), Mount("bind", "/work/src", "/src"), Mount("bind", "/srv", "/srv"),
+        Mount("bind", "/etc", "/etc", True), Mount("bind", "/work/src", "/src"),
+        Mount("bind", "/srv", "/srv"),
         Mount("volume", "/var/lib/docker/volumes/data/_data", "/data")]
+
+
+def test_a_mount_is_read_only_when_the_container_cannot_write_it():
+    info = {"HostConfig": {"Binds": ["/a:/a:ro,z", "/b:/b:rw"],
+                           "Mounts": [{"Type": "bind", "Source": "/c", "Target": "/c", "ReadOnly": True}]},
+            "Mounts": [{"Type": "bind", "Source": "/d", "Destination": "/d", "RW": False},
+                       {"Type": "bind", "Source": "/e", "Destination": "/e", "RW": True}]}
+
+    assert [(m.source, m.is_read_only) for m in mounts.container_mounts(info)] == [
+        ("/a", True), ("/b", False), ("/c", True), ("/d", True), ("/e", False)]
+
+
+def test_one_source_mounted_twice_keeps_both_mounts():
+    info = {"HostConfig": {"Binds": ["/a:/ro:ro", "/a:/rw"]}}
+
+    assert mounts.container_mounts(info) == [Mount("bind", "/a", "/ro", True), Mount("bind", "/a", "/rw")]

@@ -16,8 +16,8 @@ if TYPE_CHECKING:
 class JudgedService(Protocol):
     """Protocol of a service as Policy.check_service judges it. A compose service (project.Service)
     implements it, and so does a container read back as a service (container.Container). It gives the
-    service's keys, the directory that the policy judges them against, whether the service reaches host
-    files, and the origin of each key's value.
+    service's keys, the directory that the policy judges them against, the user that it runs as if known,
+    whether the service reaches host files, and the origin of each key's value.
     """
 
     @property
@@ -30,6 +30,13 @@ class JudgedService(Protocol):
         """Returns the directory that the policy judges its relative paths and bind mounts against. Returns
         None for a container whose directory is not known; then only the configured mount_dirs allow its bind
         mounts. Only a compose service has keys with relative paths (directory_of).
+        """
+        ...
+
+    @property
+    def numeric_user(self) -> tuple[int, int] | None:
+        """Returns the (uid, gid) it runs as, if that is known as two numbers by now; else None. The user of
+        an image that dockscreen has not decided on yet is not known.
         """
         ...
 

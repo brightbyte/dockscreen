@@ -19,6 +19,7 @@ from typing import Any, NamedTuple, Self
 from dockscreen.model import mounts
 from dockscreen.model.image import Image, ImageInspection, UnseenImage
 from dockscreen.model.origin import Origin
+from dockscreen.util import ids
 
 
 class ProjectLocation(NamedTuple):
@@ -128,6 +129,11 @@ class Service(NamedTuple):
     def directory(self) -> str:
         """Returns the directory its relative paths and bind mounts are judged against: its project's."""
         return self.project.directory
+
+    @property
+    def numeric_user(self) -> tuple[int, int] | None:
+        """Returns the (uid, gid) that its `user` gives, or None if it has no user, or none of two numbers."""
+        return ids.parse_user(str(self.definition.get("user") or ""))
 
     @property
     def reaches_host(self) -> bool:

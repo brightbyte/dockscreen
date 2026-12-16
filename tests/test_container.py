@@ -23,7 +23,7 @@ def test_as_service_names_other_containers_volumes_and_lists_the_mounts():
 
     assert service["volumes_from"] == ["container:db"]
     assert service["devices"] == [{"PathOnHost": "/dev/kvm"}]
-    assert service["volumes"] == [{"type": "bind", "source": "/etc", "target": "/etc"}]
+    assert service["volumes"] == [{"type": "bind", "source": "/etc", "target": "/etc", "read_only": True}]
     assert found.reaches_host
 
 

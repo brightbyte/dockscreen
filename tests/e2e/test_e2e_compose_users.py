@@ -140,7 +140,7 @@ def test_the_config_file_allows_ids_with_host_mounts(world, setting, where):
     text = setting.format(free=free)
     given_config(world, text) if where == "top level" else given_project_section(world, text)
     given_file(world, "data/.keep")
-    given_service(world, "app", user=f"{free}:{free}", volumes=["./data:/data"])
+    given_service(world, "app", user=f"{free}:{free}", volumes=["./data:/data:ro"])
     when_dockscreen(world, "compose", "up")
     then_passed(world)
 
