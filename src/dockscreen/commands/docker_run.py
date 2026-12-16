@@ -61,7 +61,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if not daemon_report.has_passed:
         return daemon_report.show()
     try:
-        parsed_args = runargs.parse(parent_cli.args, runtime.me, runtime.accounts)
+        parsed_args = runargs.parse(parent_cli.args, runtime.container_me, runtime.accounts)
     except runargs.ParseError as e:
         refusal = Finding(f"cannot read the command line: {e}", help="use the real docker for this one")
         Report.of([refusal]).show_screening()
@@ -157,7 +157,7 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if not daemon_report.has_passed:
         return daemon_report.show(is_brief)
     try:
-        parsed_args = runargs.parse(args, runtime.me, runtime.accounts)
+        parsed_args = runargs.parse(args, runtime.container_me, runtime.accounts)
     except runargs.ParseError as e:
         messages.print_notice(e)
         messages.print_notice(AUDIT_USAGE)

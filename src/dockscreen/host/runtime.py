@@ -10,7 +10,7 @@ import sys
 from collections.abc import Collection, Mapping, MutableMapping
 from typing import NamedTuple, Self
 
-from dockscreen.host import config, hostusers
+from dockscreen.host import config, hostusers, idmapping
 from dockscreen.host.docker import Docker, DockerNotFoundError
 from dockscreen.model.settings import Config
 from dockscreen.util import messages
@@ -30,6 +30,7 @@ class Runtime(NamedTuple):
     - accounts: the accounts on this host (HostAccounts)
     - subordinate: the ranges in /etc/subuid and /etc/subgid (SubordinateRanges)
     - me: the invoking user's real (uid, gid)
+    - mapping: the translation between container ids and host ids on the daemon (IdMapping)
     - env: the environment, which compose and docker inherit; it must not be changed in place, and the
       method with_docker_env returns a runtime whose docker passes more variables
     - home: the invoking user's home directory
@@ -40,9 +41,16 @@ class Runtime(NamedTuple):
     accounts: hostusers.HostAccounts
     subordinate: hostusers.SubordinateRanges
     me: tuple
+    mapping: idmapping.IdMapping
     env: MutableMapping
     home: str
     cwd: str
+
+    @property
+    def container_me(self) -> tuple[int, int]:
+        """Returns the (uid, gid) that stands for the invoking user inside a container: `me`, except with
+        rootless docker, where it is (0, 0)."""
+        return self.mapping.me_in_container()
 
     @property
     def config_file(self) -> str:
@@ -70,12 +78,15 @@ def load_runtime() -> Runtime:
     me = (os.getuid(), os.getgid())
     _warn_about_relative_path(env)
     settings = config.load_current(env, home, me[0])
+    docker = Docker(_real_docker_path(settings, env))
+    accounts = hostusers.HostAccounts()
     return Runtime(
         settings=settings,
-        docker=Docker(_real_docker_path(settings, env)),
-        accounts=hostusers.HostAccounts(),
+        docker=docker,
+        accounts=accounts,
         subordinate=hostusers.SubordinateRanges(),
         me=me,
+        mapping=idmapping.IdMapping(docker, me, accounts),
         env=env,
         home=home,
         cwd=os.getcwd(),

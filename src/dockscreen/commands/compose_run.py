@@ -24,7 +24,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     - runtime: the Runtime of the command
     """
     assert parent_cli.cmd == "run"
-    parsed_args = userargs.parse_compose("run", list(parent_cli.args), runtime.me, runtime.accounts)
+    parsed_args = userargs.parse_compose("run", list(parent_cli.args), runtime.container_me, runtime.accounts)
     user_report, user_args = userscreening.screen_user_options(parsed_args, Screener(runtime))
     if user_args is None:
         user_report.show()

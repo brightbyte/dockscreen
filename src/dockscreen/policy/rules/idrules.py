@@ -15,6 +15,11 @@ not check them. The rules never accept these, unless they are allowed ids (below
 With host mounts (bind mounts, devices, volumes_from, secrets, configs), the id must be an allowed id,
 because the id decides which host files the container can write.
 
+With rootless docker the ids in a container are not ids of this host (host/idmapping.py): container root is
+the invoking user, and the other ids are subordinate ids that own nothing. So the rules about accounts and
+subordinate ranges do not apply there. Root is refused as the invoking user's own id instead, and an id
+that the user's subordinate ranges do not cover is refused because docker cannot start it.
+
 The invoking user's own ids are ids on this host too, and they are the most useful ones to a project. A
 container that runs as the invoking user can write all of their files that it mounts, such as the
 project's .git/hooks; the user later runs those scripts outside any container. A project gets these ids
@@ -29,7 +34,7 @@ Allowed ids are:
 from collections.abc import Collection, Iterable
 from typing import NamedTuple
 
-from dockscreen.host import hostusers
+from dockscreen.host import hostusers, idmapping
 from dockscreen.policy.rules.base import RuleBase
 from dockscreen.util import commandline, ids
 
@@ -51,10 +56,11 @@ class IdFacts(NamedTuple):
     Instances come from Screener.ids, which takes them from the Runtime of the command.
 
     Attributes:
-    - me: the invoking user's (uid, gid)
+    - me: the (uid, gid) that stands for the invoking user inside a container (Runtime.container_me)
     - is_me_allowed: whether the invoking user's ids are allowed (--allow-me)
     - local_accounts: the accounts on this host (HostAccounts)
     - subordinate: the ranges in /etc/subuid and /etc/subgid (SubordinateRanges)
+    - mapping: the translation of container ids to host ids on the daemon (IdMapping)
     - own_ids_hint: the command's way to allow the invoking user's ids, given after refusing them; empty if
       the command has no way
     """
@@ -62,6 +68,7 @@ class IdFacts(NamedTuple):
     is_me_allowed: bool
     local_accounts: hostusers.HostAccounts
     subordinate: hostusers.SubordinateRanges
+    mapping: idmapping.IdMapping
     own_ids_hint: str = COMPOSE_HINT
 
 
@@ -92,9 +99,17 @@ class IdRules(RuleBase):
         - allowed_pairs: further allowed (uid, gid) pairs
         """
         base = "uid" if kind == "uid" else "gid"
+        if self.ids.mapping.to_host(base, value) is None:
+            return (f"{kind} {value} is not mapped for the invoking user: "
+                    "/etc/subuid and /etc/subgid give too few ids")
         # first: allowed ids such as the nobody user's usually exist on this host too
         if self._is_allowed_id(base, value, allowed_pairs):
             return None
+        is_rootless = self.ids.mapping.is_rootless
+        if value == 0 and is_rootless:
+            hint = self.ids.own_ids_hint
+            return f"{kind} 0 is you, because rootless docker maps container root to your ids" \
+                + (f"; {hint}" if hint else "")
         if value == 0:
             return f"{kind} 0 is root"
         if value in ids.NO_ID:
@@ -105,12 +120,15 @@ class IdRules(RuleBase):
         if value == self.ids.me[0 if base == "uid" else 1]:
             hint = self.ids.own_ids_hint
             return f"{kind} {value} is yours" + (f"; {hint}" if hint else "")
+        # container ids are not host ids with rootless docker, so neither accounts nor subordinate ranges
+        # of this host say anything about them
         accounts = self.ids.local_accounts
-        name = accounts.user_name(value) if base == "uid" else accounts.group_name(value)
+        name = None if is_rootless else \
+            accounts.user_name(value) if base == "uid" else accounts.group_name(value)
         if name is not None:
             account = "user" if base == "uid" else "group"
             return f"{kind} {value} exists on this host (local {account} {name})"
-        if self.ids.subordinate.contains(base, value):
+        if not is_rootless and self.ids.subordinate.contains(base, value):
             return f"{kind} {value} is in a subordinate id range of this host (rootless containers)"
         if has_mounts:
             low, high = self.nobody_range

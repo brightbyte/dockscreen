@@ -71,6 +71,6 @@ def resolve_user_args(args: Sequence[str], value_flags: Collection[str], runtime
     - value_flags: as userargs.parse takes them
     - runtime: the Runtime of the command; its accounts resolve the users, and its policy judges them
     """
-    parsed_args = userargs.parse(args, value_flags, runtime.me, runtime.accounts)
+    parsed_args = userargs.parse(args, value_flags, runtime.container_me, runtime.accounts)
     report, resolved_args = screen_user_options(parsed_args, Screener(runtime))
     return report, None if resolved_args is None else list(resolved_args.args)

@@ -258,7 +258,7 @@ dockscreen trusts the config file completely, and finds the real docker on `PATH
 
 ### D3. Another daemon
 
-`-H`, `--context`, `DOCKER_HOST` or a non-default context: ids and paths of this host mean nothing on another daemon.
+`-H`, `--context`, `DOCKER_HOST` or a current context whose address is not a unix socket: ids and paths of this host mean nothing on another daemon.
 
 - Defense: refused (`docker.is_remote`, `Policy.check_daemon`).
 - Tests: unit `test_docker_cli.py::test_remote_daemons_are_refused`; e2e `test_e2e_docker_run.py::test_a_daemon_that_may_not_be_this_hosts_is_refused`.

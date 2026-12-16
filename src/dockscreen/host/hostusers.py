@@ -3,6 +3,7 @@ ranges of rootless containers."""
 
 import grp
 import pwd
+from collections.abc import Collection
 from typing import Self
 
 SUBUID_FILE = "/etc/subuid"
@@ -63,7 +64,7 @@ class SubordinateRanges:
         return subordinate
 
     def _read(self, uid_file: str, gid_file: str) -> None:
-        self.ranges = {"uid": _read_ranges(uid_file), "gid": _read_ranges(gid_file)}
+        self.ranges = {"uid": read_ranges(uid_file), "gid": read_ranges(gid_file)}
 
     def contains(self, kind: str, value: int) -> bool:
         """Tells whether value lies in one of this host's subordinate ranges of kind.
@@ -75,8 +76,14 @@ class SubordinateRanges:
         return any(start <= value < start + count for start, count in self.ranges[kind])
 
 
-def _read_ranges(path: str) -> list[tuple[int, int]]:
-    """Reads the (start, count) ranges of a subuid or subgid file; no ranges if the file cannot be read."""
+def read_ranges(path: str, owners: Collection[str] | None = None) -> list[tuple[int, int]]:
+    """Reads the (start, count) ranges of a subuid or subgid file, in file order; no ranges if the file
+    cannot be read. Malformed lines are skipped.
+
+    Parameters:
+    - path: the file
+    - owners: the names or uids (as text) whose lines count; None for all lines
+    """
     try:
         with open(path) as f:
             text = f.read()
@@ -85,6 +92,7 @@ def _read_ranges(path: str) -> list[tuple[int, int]]:
     ranges = []
     for line in text.splitlines():
         fields = line.strip().split(":")
-        if len(fields) == 3 and fields[1].isdigit() and fields[2].isdigit():
+        if len(fields) == 3 and fields[1].isdigit() and fields[2].isdigit() \
+                and (owners is None or fields[0] in owners):
             ranges.append((int(fields[1]), int(fields[2])))
     return ranges

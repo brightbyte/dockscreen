@@ -191,6 +191,20 @@ def test_a_non_default_current_context_is_refused():
     assert dispatch(["run", "img"], FakeDocker(image_user="app", context="rootless"))[0] == 1
 
 
+@pytest.mark.parametrize("env", [{}, {"DOCKER_CONTEXT": "rootless"}])
+def test_a_context_with_a_unix_socket_is_this_hosts_daemon(monkeypatch, env):
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    docker = FakeDocker(image_user="app", context="rootless",
+                        endpoints={"rootless": "unix:///run/user/1000/docker.sock"})
+    assert dispatch(["run", "img"], docker)[0] == 42
+
+
+def test_a_context_with_a_tcp_address_is_refused():
+    docker = FakeDocker(image_user="app", context="prod", endpoints={"prod": "tcp://10.0.0.1:2376"})
+    assert dispatch(["run", "img"], docker)[0] == 1
+
+
 def test_local_unix_socket_is_fine(monkeypatch):
     monkeypatch.setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
     assert dispatch(["run", "img"])[0] == 42

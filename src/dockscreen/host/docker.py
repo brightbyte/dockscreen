@@ -192,6 +192,28 @@ class Docker:
         result = self.run(["context", "show"], capture_output=True, text=True)
         return result.stdout.strip() if result.returncode == 0 else None
 
+    def context_endpoint(self, name: str) -> str | None:
+        """Returns the address of the daemon that the docker context called name connects to, such as
+        `unix:///run/user/1000/docker.sock`, or None if docker cannot tell.
+        """
+        result = self.run(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}", "--", name],
+                          capture_output=True, text=True)
+        return result.stdout.strip() or None if result.returncode == 0 else None
+
+    def is_rootless(self) -> bool:
+        """Tells whether the daemon runs without root privileges (rootless docker). False if docker cannot
+        tell, such as when the daemon is not running.
+        """
+        result = self.run(["info", "--format", "{{json .SecurityOptions}}"], capture_output=True, text=True)
+        if result.returncode != 0:
+            return False
+        try:
+            options = json.loads(result.stdout)
+        except ValueError:
+            return False
+        return isinstance(options, list) \
+            and any("name=rootless" in str(option).split(",") for option in options)
+
     def capture(self, cmd: Sequence[str]) -> subprocess.CompletedProcess:
         """Runs cmd and returns the completed process with its output captured as text.
 
@@ -264,6 +286,10 @@ def is_remote(global_args: Sequence[str], docker: Docker) -> bool:
     """Tells whether the daemon that docker talks to might not be this host's own. On another host's daemon
     the checks mean nothing, because they compare ids and paths with this host's.
 
+    A current context counts as this host's own if its daemon address is a unix socket, as with DOCKER_HOST
+    (rootless docker's installer makes such a context). --host and --context on the command line always
+    count as another daemon.
+
     Parameters:
     - global_args: docker's options before the subcommand, which may choose the daemon (--host, --context)
     - docker: the docker to ask about its context
@@ -276,6 +302,9 @@ def is_remote(global_args: Sequence[str], docker: Docker) -> bool:
     docker_host = env.get("DOCKER_HOST", "")
     if docker_host and not docker_host.startswith("unix://"):
         return True
-    if env.get("DOCKER_CONTEXT") not in (None, "", "default"):
-        return True
-    return docker.context() != "default"  # the current context can also come from docker's config file
+    # the current context comes from DOCKER_CONTEXT, or else from docker's config file
+    context = env.get("DOCKER_CONTEXT") or docker.context()
+    if context == "default":
+        return False
+    endpoint = docker.context_endpoint(context) if context else None
+    return not (endpoint or "").startswith("unix://")

@@ -117,3 +117,46 @@ def test_subordinate_ranges_are_read_from_subuid_and_subgid(tmp_path):
     assert subordinate.contains("gid", 100000) and not subordinate.contains("gid", 200000)
     assert policy_with(local=Accounts(), subordinate=subordinate).id_problems(100000, 5000) == [
         "uid 100000 is in a subordinate id range of this host (rootless containers)"]
+
+
+def rootless(uid_ranges=((100000, 65536),), gid_ranges=((100000, 65536),)):
+    from dockscreen.host.idmapping import IdMapping
+    return IdMapping.new_for_testing((4242, 4343), is_rootless=True, uid_ranges=uid_ranges,
+                                     gid_ranges=gid_ranges)
+
+
+def test_with_rootless_docker_accounts_and_subordinate_ranges_of_the_host_do_not_matter(tmp_path):
+    (tmp_path / "subuid").write_text("alice:40000:65536\n")
+    subordinate = hostusers.SubordinateRanges.new_for_testing(str(tmp_path / "subuid"), str(tmp_path / "x"))
+    accounts = Accounts(uids={1000: "daniel"}, gids={1000: "daniel"})
+    policy = policy_with(local=accounts, subordinate=subordinate, mapping=rootless())
+
+    assert policy.id_problems(1000, 1000) == []
+    assert policy.id_problems(50000, 5000) == []
+
+
+def test_with_rootless_docker_root_is_the_invoking_user():
+    policy = policy_with(me=(0, 0), mapping=rootless())
+
+    assert policy.id_problems(0, 0) == [
+        "uid 0 is you, because rootless docker maps container root to your ids; pass --allow-me to allow it",
+        "gid 0 is you, because rootless docker maps container root to your ids; pass --allow-me to allow it"]
+    assert policy_with(me=(0, 0), is_me_allowed=True, mapping=rootless()).id_problems(0, 0) == []
+
+
+def test_with_rootless_docker_an_id_that_the_subordinate_ranges_do_not_cover_is_refused():
+    policy = policy_with(mapping=rootless(uid_ranges=[(100000, 1000)]))
+
+    assert policy.id_problems(1000, 1) == []
+    assert policy.id_problems(1001, 1) == [
+        "uid 1001 is not mapped for the invoking user: /etc/subuid and /etc/subgid give too few ids"]
+    assert policy.id_problems(65534, 65534)[0].startswith("uid 65534 is not mapped")
+
+
+def test_with_rootless_docker_mounts_still_leave_only_the_nobody_range():
+    policy = policy_with(mapping=rootless())
+
+    assert policy.id_problems(65534, 65534, has_mounts=True) == []
+    assert policy.id_problems(1000, 1000, has_mounts=True) == [
+        "uid 1000 is not in the nobody range 65530-65534, and there are host mounts",
+        "gid 1000 is not in the nobody range 65530-65534, and there are host mounts"]

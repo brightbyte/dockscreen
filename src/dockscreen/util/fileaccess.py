@@ -2,9 +2,10 @@
 file's owner, group and mode.
 
 A bind mount puts the host's file into a container as it is, with its owner, group and mode. The kernel
-then judges the container's process by its uid and gid, which are numbers on this host too (there is no
-user namespace). So the container can do to the mounted file what the mode gives that uid and gid, and
-`os.access` does not tell that: it asks for the calling process's ids.
+then judges the container's process by its uid and gid as the host sees them: the same numbers as in the
+container, unless the container has a user namespace (rootless docker, see host/idmapping.py), in which case
+the caller passes the mapped ids. So the container can do to the mounted file what the mode gives that uid
+and gid, and `os.access` does not tell that: it asks for the calling process's ids.
 
 The function leaves out what the mode bits do not show: ACLs, mount flags such as `ro`, and a capability
 that overrides permissions (dockscreen drops all capabilities, so a root process has none). It judges the
@@ -27,7 +28,7 @@ def denied_access(path: str, uid: int, gid: int, is_write_needed: bool) -> str |
 
     Parameters:
     - path: the host path that is mounted
-    - uid, gid: the ids of the container's process; it has no supplementary groups (the policy refuses
+    - uid, gid: the host's ids for the container's process; it has no supplementary groups (the policy refuses
       group_add and pins the user as numbers)
     - is_write_needed: whether the mount is writable, so that the process needs to write it as well
     """

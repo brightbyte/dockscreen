@@ -19,6 +19,7 @@ import os
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
+from dockscreen.host import idmapping
 from dockscreen.policy.rules.base import (
     JudgedService,
     RuleBase,
@@ -211,7 +212,8 @@ class ServiceRules(RuleBase):
                 if not is_inside_any(mount.get("source", ""), self.mount_roots(service.directory)):
                     problems.append(self._outside_problem(f"bind mount {mount.get('source')!r}",
                                                           service.directory))
-                elif problem := _access_problem(mount, service.numeric_user, service.directory):
+                elif problem := _access_problem(mount, service.numeric_user, service.directory,
+                                                self.ids.mapping):
                     problems.append(problem)
             elif kind not in ("volume", "tmpfs", "image"):
                 problems.append(f"mount type {kind!r} is not allowed")
@@ -249,25 +251,28 @@ class ServiceRules(RuleBase):
         return problems
 
 
-def _access_problem(mount: dict[str, Any], user: tuple[int, int] | None, directory: str | None
-                    ) -> str | None:
+def _access_problem(mount: dict[str, Any], user: tuple[int, int] | None, directory: str | None,
+                    mapping: idmapping.IdMapping) -> str | None:
     """Returns the problem with a bind mount that user, a (uid, gid), may not use as the mount asks, or None.
 
-    The container's process has these ids on this host, so the mode of the mounted path decides what it can
-    do with the path (util.fileaccess). A path that it cannot read is refused. A path that it can read but
-    not write is refused unless the mount is read-only. Without a known user there is nothing to judge.
+    The container's process has these ids on this host, or the ids that mapping gives them (rootless docker),
+    so the mode of the mounted path decides what it can do with the path (util.fileaccess). A path that it
+    cannot read is refused. A path that it can read but not write is refused unless the mount is read-only.
+    Without a known user there is nothing to judge.
 
     Parameters:
     - mount: a bind mount, in compose's long syntax
     - user: the service's (uid, gid); None if not known
     - directory: the project directory that a relative source is relative to; None if not known
+    - mapping: the translation of the container's ids to the host's
     """
-    if user is None:
+    host_user = None if user is None else mapping.to_host_user(user)
+    if user is None or host_user is None:  # unmapped ids are refused as ids
         return None
     source = mount.get("source", "")
     is_read_only = bool(mount.get("read_only"))
     path = os.path.join(directory, source) if directory is not None else source
-    denied = fileaccess.denied_access(path, *user, is_write_needed=not is_read_only)
+    denied = fileaccess.denied_access(path, *host_user, is_write_needed=not is_read_only)
     if denied is None:
         return None
     text = f"bind mount {source!r}: user {ids.format_user(user)} may not {denied} it on this host"

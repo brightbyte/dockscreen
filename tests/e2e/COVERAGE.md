@@ -84,7 +84,7 @@ Something has to change between two of dockscreen's calls to docker.
   directory of another user.
 - `config._check_strict_modes` for a file or directory owned by another user: the tests run as one user.
 - `config.user_file_path` without an absolute `XDG_CONFIG_HOME`: dockscreen would read your own config file.
-- `hostusers._read_ranges` for a missing `/etc/subuid` or a malformed line in it.
+- `hostusers.read_ranges` for a missing `/etc/subuid` or a malformed line in it.
 - The scenarios that need a user 101, or none, an account with uid 1, or a subordinate range are skipped
   where the host does not have them (see the README).
 

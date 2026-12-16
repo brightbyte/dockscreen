@@ -6,6 +6,7 @@ import subprocess
 from dockscreen.commands import docker_compose
 from dockscreen.commands.docker import DOCKER_OPTS_WITH_VALUE, DockerCommand
 from dockscreen.host.docker import DockerError
+from dockscreen.host.idmapping import IdMapping
 from dockscreen.model.project import Project, ProjectLocation
 from dockscreen.model.settings import Config
 from dockscreen.policy.rules import idrules
@@ -61,13 +62,14 @@ class NoSubordinate:
 ME = (4242, 4343)
 
 
-def id_facts(me=ME, is_me_allowed=False, local=None, subordinate=None):
+def id_facts(me=ME, is_me_allowed=False, local=None, subordinate=None, mapping=None):
     """idrules.IdFacts for the host of Accounts, with no subordinate ranges unless subordinate says
-    otherwise.
+    otherwise, and with rootful docker unless mapping says otherwise.
 
     The invoking user is ME.
     """
-    return idrules.IdFacts(me, is_me_allowed, local or Accounts(), subordinate or NoSubordinate())
+    return idrules.IdFacts(me, is_me_allowed, local or Accounts(), subordinate or NoSubordinate(),
+                           mapping or IdMapping.new_for_testing(ME))
 
 
 class Accounts:
@@ -103,7 +105,7 @@ def make_runtime(**fields):
         fields["docker"] = FakeImages()
         fake_compose(fields["docker"])
     defaults = {"settings": Config(), "accounts": Accounts(), "subordinate": NoSubordinate(),
-                "me": ME, "env": os.environ, "home": os.path.expanduser("~"), "cwd": os.getcwd()}
+                "me": ME, "mapping": IdMapping.new_for_testing(ME), "env": os.environ, "home": os.path.expanduser("~"), "cwd": os.getcwd()}
     return Runtime(**{**defaults, **fields})
 
 
@@ -137,6 +139,9 @@ class FakeImages(Executing):
 
     def context(self):
         return "default"
+
+    def context_endpoint(self, name):
+        return None
 
     def label_values(self, label, value, wanted):
         return self.project_dirs
@@ -180,13 +185,14 @@ class FakeDocker(Executing):
 
     def __init__(self, image_user="", container_user=None, image="img", command=None, passwd=PASSWD,
                  group=GROUP, open_stdin=False, create_code=0, context="default", image_missing=False,
-                 info_extra=None, repo_digests=None, image_env=None, env_file=None):
+                 info_extra=None, repo_digests=None, image_env=None, env_file=None, endpoints=None):
         self.image_user = image_user
         self.container_user = image_user if container_user is None else container_user
         self.image, self.command = image, command or []
         self.passwd, self.group = passwd, group
         self.open_stdin, self.create_code, self.current_context = open_stdin, create_code, context
         self.image_missing = image_missing
+        self.endpoints = endpoints or {}  # context name -> the address of its daemon
         self.info_extra = info_extra or {}  # for example {"Mounts": [{"Type": "bind"}]}
         self.repo_digests = repo_digests or []  # where the image was pulled from
         self.image_env = image_env or []        # the image's ENV, as NAME=value
@@ -236,6 +242,9 @@ class FakeDocker(Executing):
 
     def context(self):
         return self.current_context
+
+    def context_endpoint(self, name):
+        return self.endpoints.get(name)
 
     def label_values(self, label, value, wanted):
         return []

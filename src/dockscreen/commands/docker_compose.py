@@ -98,7 +98,8 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         return runtime.docker.exec(cli.full_argv)
     # UID and GID, for `user: "${UID}:${GID}"` in compose files. Only compose gets them, not this process.
     # With --skip-screening, compose does not get them either, since that option leaves compose as it is
-    return ComposeCommand(cli, runtime.with_docker_env(shellenv.exported_variables(runtime.me))).dispatch()
+    variables = shellenv.exported_variables(runtime.container_me)
+    return ComposeCommand(cli, runtime.with_docker_env(variables)).dispatch()
 
 
 class ComposeCommand:

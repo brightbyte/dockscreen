@@ -84,6 +84,13 @@ These rules apply to the uid, the gid and every supplementary gid, from `user:`,
 | 65535 or 4294967295 | `(uid_t)-1`: many tools read it as "no id" |
 | anything else, with host mounts | the id decides which host files the container can write, so it must be an allowed id |
 
+With rootless docker, the ids in a container are not ids of this host. Container uid 0 is the invoking user, and uid N (N >= 1) is the Nth id of the user's lines in `/etc/subuid` (gids: `/etc/subgid`), in file order. `host.idmapping.IdMapping` holds this translation; it asks the daemon (`docker info`, `name=rootless` in the security options) the first time a rule needs it. The rules then change:
+
+- the account and subordinate-range rows do not apply, because those ids name nothing on this host;
+- 0 is refused as the invoking user's own id ("you"), and `--allow-me` allows it. The ids that stand for the invoking user inside a container (`Runtime.container_me`) are then 0:0, for `--as-me`, `--allow-me` and the `UID` and `GID` that compose gets;
+- an id beyond the user's subordinate ranges is refused, because docker cannot start a process with it;
+- the access check for a bind mount (`util.fileaccess`) judges the mapped ids. A container user that is not root is a subordinate id that owns nothing, so it reads and writes only what the mode gives to "other".
+
 ### Deciding the user
 
 Compose services:
@@ -374,7 +381,7 @@ Every structure has its own key list, in the rules that judge it (`servicerules`
 
 ### Users (`rules.userrules`, `rules.idrules`, `rules.useroptionrules`, `hostusers`, `image`, `imageuser`)
 
-`Policy.id_problems` (`rules.idrules`) implements [the id rules](#ids-the-project-and-the-image-may-not-choose), with their facts in `idrules.IdFacts`. It reads `/etc/subuid` and `/etc/subgid` when it checks, and looks up local accounts through NSS, so LDAP and sssd accounts count.
+`Policy.id_problems` (`rules.idrules`) implements [the id rules](#ids-the-project-and-the-image-may-not-choose), with their facts in `idrules.IdFacts` (which include the `IdMapping`). It reads `/etc/subuid` and `/etc/subgid` when it checks, and looks up local accounts through NSS, so LDAP and sssd accounts count.
 
 `Screener.assess` implements [steps 2 and 3](#deciding-the-user) for compose and `docker run` alike. It works in two parts:
 
@@ -403,7 +410,7 @@ The `UserDecision` records:
 - `audit` (`docker_run.audit`) takes a `run` command line. It creates the container as `run` would (pulling the image if `run` would), reports what `run` would do, and removes the container. An image that could not be looked at gets a decision whose findings are failures (`UserDecision.failure`): `run` refuses such an image as it refuses a refused one, and the audit reports the image as failed. `Policy.check_container` judges the inspected container as a service, with the current directory as the project. It reads the container back into compose service keys (`container.Container.definition`) and checks them with `Policy.check_service`. So audit reports each command-line request that a project could not make, and refuses such a request under `--strict-screen`.
 - Every `create` gets `--cap-drop=ALL --security-opt=no-new-privileges:true` placed before the user's arguments, so the command line can override them.
 - Users chosen on the command line: see [Command-line options](#command-line-options).
-- dockscreen refuses a daemon that is not the local default (`-H`, `--context`, a non-unix `DOCKER_HOST`, a non-default context): host ids and paths mean nothing there.
+- dockscreen refuses a daemon that is not on this host (`-H`, `--context`, a non-unix `DOCKER_HOST`, a current context whose address is not a unix socket): host ids and paths mean nothing there. A non-default context with a unix socket, such as the `rootless` context that rootless docker's installer makes, counts as this host's.
 - `compose` goes to `docker_compose` (see [Compose](#compose-commandsdocker_compose-composecommand-commandscompose_-inspect-hardening-policy-serviceinfo-imageusers-projectscreening)). dockscreen execs everything else to the real docker unchanged. The real docker is the configured `docker`, or else the next `docker` on `PATH` that is not the wrapper. dockscreen skips empty and relative `PATH` entries, and warns about them, so the current directory cannot supply the real docker. Without a real docker, dockscreen stops with an error.
 
 ### Configuration and options (`config`)

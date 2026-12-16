@@ -132,7 +132,7 @@ class UserArgs(NamedTuple, Generic[ArgT]):
         """Returns args as a command line that names no service and gives no user, for a subcommand that
         takes neither (`up`, `create`).
         """
-        return UserArgs(None, tuple(args), GivenUsers(runtime.me, runtime.accounts))
+        return UserArgs(None, tuple(args), GivenUsers(runtime.container_me, runtime.accounts))
 
 
 def parse(args: Sequence[str], value_flags: Collection[str], me: tuple[int, int],

@@ -60,8 +60,8 @@ class Screener(NamedTuple):
         this host's accounts and subordinate ranges.
         """
         runtime = self.runtime
-        return idrules.IdFacts(runtime.me, self.is_me_allowed, runtime.accounts, runtime.subordinate,
-                                 self.own_ids_hint)
+        return idrules.IdFacts(runtime.container_me, self.is_me_allowed, runtime.accounts,
+                               runtime.subordinate, runtime.mapping, self.own_ids_hint)
 
     @property
     def local_accounts(self) -> hostusers.HostAccounts:

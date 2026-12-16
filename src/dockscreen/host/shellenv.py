@@ -25,7 +25,7 @@ def exported_variables(me: tuple[int, int]) -> dict[str, str]:
     """Returns the variables UID and GID for me.
 
     Parameters:
-    - me: the invoking user's real (uid, gid)
+    - me: the (uid, gid) that stands for the invoking user inside a container (Runtime.container_me)
     """
     return dict(zip(EXPORTED_VARIABLES, (str(i) for i in me)))
 

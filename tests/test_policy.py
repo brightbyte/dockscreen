@@ -346,6 +346,23 @@ def test_a_bind_mount_that_the_services_ids_may_not_read_is_refused_even_read_on
     assert access_problems(project, 0o700) == [reason]  # reading is the first thing missing
 
 
+def test_with_rootless_docker_a_bind_mount_is_judged_by_the_ids_the_host_sees(project):
+    from dockscreen.host.idmapping import IdMapping
+    me = (os.getuid(), os.getgid())
+    mapping = IdMapping.new_for_testing(me, is_rootless=True, uid_ranges=[(100000, 65536)],
+                                        gid_ranges=[(100000, 65536)])
+    (project / "data").chmod(0o755)
+    mounted = {"type": "bind", "source": str(project / "data"), "target": "/x"}
+
+    def problems(user):
+        return Policy(id_facts(mapping=mapping))._check_mounts([mounted], web({"user": user}, project))
+
+    assert problems("0:0") == []  # container root is the invoking user, who owns the directory
+    assert problems("65534:65534") == [
+        f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
+        "mount it read-only"]
+
+
 def test_a_relative_bind_source_is_judged_in_the_project_directory(project):
     assert len(access_problems(project, 0o755, directory=project)) == 1
 

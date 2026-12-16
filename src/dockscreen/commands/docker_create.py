@@ -25,7 +25,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     assert parent_cli.cmd == "create"
     args = parent_cli.args
     try:
-        parsed_args = runargs.parse(args, runtime.me, runtime.accounts)
+        parsed_args = runargs.parse(args, runtime.container_me, runtime.accounts)
     except runargs.ParseError:  # docker reports the problems with these arguments itself
         create_args: Sequence[str] = args
     else:
