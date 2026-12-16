@@ -55,6 +55,7 @@ class World:
         self.base = base               # the scenario's own directory
         self.project_dir = base / "project"
         self.project_dir.mkdir()
+        open_to_others(self.project_dir)
         self.cwd = self.project_dir    # where dockscreen runs
         # a compose project name of the scenario's own, so that projects of other scenarios never clash
         self.name = "dse2e-" + hashlib.sha256(nodeid.encode()).hexdigest()[:10]
@@ -141,16 +142,31 @@ def _compose(world: World) -> dict[str, Any]:
     return world.compose
 
 
+def open_to_others(directory: Path) -> None:
+    """Lets every user read and search directory.
+
+    Whoever runs the tests may have a umask that gives others nothing. dockscreen refuses a bind mount that
+    the container's user cannot read, and that user, such as nobody, is no one the tests own files as. So
+    the directories that the scenarios mount must not depend on the umask.
+    """
+    directory.chmod(0o755)
+
+
 def given_example_project(world: World, name: str) -> None:
     """Given a copy of the example project of that name (tests/e2e/projects) as the project."""
     shutil.rmtree(world.project_dir)
     shutil.copytree(PROJECTS / name, world.project_dir, symlinks=True)
+    for directory in [world.project_dir, *(d for d in world.project_dir.rglob("*") if d.is_dir())]:
+        open_to_others(directory)
 
 
 def given_file(world: World, path: str, text: str = "") -> Path:
     """Given a file at path in the project (or, absolute, anywhere), with text; returns its path."""
     target = world.project_dir / path
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_relative_to(world.project_dir):
+        for directory in target.relative_to(world.project_dir).parents:
+            open_to_others(world.project_dir / directory)
     target.write_text(text)
     return target
 
@@ -167,6 +183,7 @@ def given_outside_dir(world: World, name: str = "outside") -> Path:
     """Given a directory of the scenario's own outside the project; returns its path."""
     directory = world.base / name
     directory.mkdir(exist_ok=True)
+    open_to_others(directory)
     return directory
 
 
