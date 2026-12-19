@@ -59,12 +59,21 @@ Compose interpolates the files it reads, so dockscreen writes the generated file
 ## Network
 
 A compose project's networks are internal: dockscreen makes every network the project makes internal, so its
-containers reach each other and nothing else, and ports cannot be published. `--allow-bridge` before the
+containers reach each other and the host's address on the network, nothing else, and ports cannot be
+published. `--allow-bridge` before the
 subcommand lets its networks reach outside for one run, and `network_mode: bridge` too; `network_modes =
 ["bridge"]` in the project's section of the config file does the same for every run;
 `["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
 if `external_networks` in its section names that network. `docker run` is left alone: the command line is
 yours.
+
+A service that maps a name to `host-gateway` in `extra_hosts`, such as `host.docker.internal` for Xdebug,
+cannot reach that address from an internal network. dockscreen maps the name to the host's address on the
+service's internal network instead, and pins the network's subnet in its `ipam` config so that the address is
+known before compose makes the network: the subnet docker gave an existing network, or else a free /24 from
+`subnet_pool` (default `172.31.0.0/16`), chosen apart from docker's other networks and this host's routes. Both
+changes are reported. A host service is then reachable from the containers if it listens on that address or
+on all addresses, and docker-fw lets it.
 
 dockscreen does not filter what a network that reaches outside can reach: a container on one can reach the
 internet, and with Docker's defaults also the host and the local network. Code running in the container should not be trusted, and neither should a local network

@@ -49,12 +49,12 @@ import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any, NamedTuple, Self
 
-from dockscreen.host import shellenv
+from dockscreen.host import routes, shellenv
 from dockscreen.host.docker import Docker, DockerError, is_remote
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import finding, hardening, policy
+from dockscreen.policy import finding, hardening, hostgateway, policy
 from dockscreen.policy.decisions import Decisions
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice
@@ -157,7 +157,7 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     """Loads the project that args select, with the defaults to add.
 
     Raises inspect.ProjectRefusal if the policy refuses the project's location, raises DockerError if docker
-    cannot inspect the project, and raises ValueError if the project cannot be hardened.
+    cannot inspect the project or its networks, and raises ValueError if the project cannot be hardened.
 
     Parameters:
     - args: the compose options before the subcommand, which select the project
@@ -167,7 +167,21 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     is_remote_daemon = is_remote(args, runtime.docker)
     hardening_patch = hardening.changes(inspected_project.definition,
                                         Screener(runtime).policy(inspected_project.directory))
+    hardened_definition = hardening_patch.apply_to_definition(inspected_project.definition)
+    if hostgateway.needs_addresses(hardened_definition):
+        space = _address_space(runtime, is_remote_daemon)
+        hardening_patch += hostgateway.changes(hardened_definition, space)
     return LoadedProject(tuple(args), inspected_project, is_remote_daemon, hardening_patch)
+
+
+def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.AddressSpace:
+    """Returns the addresses that a network the project makes may not take: the subnets of the daemon's
+    networks, and the routes of this host if the daemon is this host's own. Raises DockerError if docker
+    cannot list its networks.
+    """
+    networks = [hostgateway.DaemonNetwork.from_inspect(n) for n in runtime.docker.networks()]
+    host_routes = [] if is_remote_daemon else routes.ipv4_routes()
+    return hostgateway.AddressSpace.of(networks, host_routes, runtime.settings.subnet_pool)
 
 
 def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject | Report:

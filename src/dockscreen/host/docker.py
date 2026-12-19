@@ -121,6 +121,22 @@ class Docker:
         """Returns `docker image inspect` of ref, as a dict. Raises DockerError if there is no such image."""
         return self._inspect("image", ref)
 
+    def networks(self) -> list[dict[str, Any]]:
+        """Returns `docker network inspect` of every network the daemon has, as dicts.
+
+        Raises DockerError if docker cannot list or inspect them.
+        """
+        listed = self.run(["network", "ls", "--quiet", "--no-trunc"], capture_output=True, text=True)
+        if listed.returncode != 0:
+            raise DockerError("docker network ls failed", listed.stderr.strip())
+        ids = listed.stdout.split()
+        if not ids:
+            return []
+        result = self.run(["network", "inspect", "--", *ids], capture_output=True, text=True)
+        if result.returncode != 0:
+            raise DockerError("docker network inspect failed", result.stderr.strip())
+        return json.loads(result.stdout)
+
     def _inspect(self, kind: str, ref: str) -> dict[str, Any]:
         # `--`: a ref from the project or the command line must not be read as an option
         result = self.run([kind, "inspect", "--", ref], capture_output=True, text=True)

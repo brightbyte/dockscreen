@@ -15,6 +15,7 @@ The settings can also be given per image (`[images."REPOSITORY"]`) and per proje
 """
 
 import importlib.resources
+import ipaddress
 import os
 import stat
 import tomllib
@@ -33,7 +34,7 @@ SETTINGS = frozenset({"user", "default_user", "default_home", "nobody_range", "m
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 PROJECT_SETTINGS = frozenset({"network_modes", "external_networks"})
 NETWORK_MODES = frozenset({"bridge", "host"})
-KEYS = SETTINGS | {"docker", "images", "projects"}
+KEYS = SETTINGS | {"docker", "subnet_pool", "images", "projects"}
 
 
 class ConfigError(Exception):
@@ -123,6 +124,8 @@ def _merge(config: Config, path: str, data: dict[str, Any]) -> Config:
         if not isinstance(data["docker"], str) or not os.path.isabs(data["docker"]):
             raise ConfigError(f"{path}: docker must be an absolute path")
         changes["docker"] = data["docker"]
+    if "subnet_pool" in data:
+        changes["subnet_pool"] = _subnet_pool(path, data["subnet_pool"])
     return config._replace(**changes, images=MappingProxyType({**config.images, **image_sections}),
                            projects=MappingProxyType({**config.projects, **project_sections}),
                            configured_keys=config.configured_keys | (set(data) & SETTINGS))
@@ -250,6 +253,18 @@ def _id_range(path: str, value: Any) -> tuple[int, ...]:
         raise ConfigError(f"{path}: nobody_range must be [low, high] with 0 < low <= high < 4294967295, "
                           "leaving out 65535")
     return tuple(value)
+
+
+def _subnet_pool(path: str, value: object) -> str:
+    """Returns value as a subnet pool; raises ConfigError unless it is an IPv4 network of /24 or wider."""
+    try:
+        pool = ipaddress.IPv4Network(value) if isinstance(value, str) else None
+    except ValueError:
+        pool = None
+    if pool is None or pool.prefixlen > 24:
+        raise ConfigError(f"{path}: subnet_pool must be an IPv4 network of /24 or wider, such as "
+                          "\"172.31.0.0/16\"")
+    return str(pool)
 
 
 def _repository_key(path: str, name: str) -> str:

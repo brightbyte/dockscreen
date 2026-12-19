@@ -47,6 +47,8 @@ class Config(NamedTuple):
       that reach outside, network_mode bridge) and "host" (network_mode host)
     - external_networks: the names of the networks, made outside the project, that it may join
     - docker: the absolute path of the real docker, or None
+    - subnet_pool: the IPv4 range that dockscreen takes a network's subnet from, when a service reaches the
+      host from an internal network (policy.hostgateway)
     - images: the image sections, by normalised repository (ConfigSection)
     - projects: the project sections, by absolute directory (ConfigSection)
     - configured_keys: the names of the settings a config file sets; the others are defaults
@@ -60,6 +62,7 @@ class Config(NamedTuple):
     network_modes: tuple = ()
     external_networks: tuple = ()
     docker: str | None = None
+    subnet_pool: str = "172.31.0.0/16"
     images: MappingProxyType = MappingProxyType({})
     projects: MappingProxyType = MappingProxyType({})
     configured_keys: frozenset = frozenset()

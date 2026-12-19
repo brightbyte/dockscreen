@@ -476,3 +476,42 @@ def test_a_project_the_checks_refuse_is_not_cleared_for_its_images(tmp_path):
     found = projectscreening.check(loaded, Screener(runtime))
 
     assert isinstance(found, Report) and not found.has_passed
+
+
+class NetworkedImages(FakeImages):
+    """FakeImages whose daemon has the networks given, as `docker network inspect` describes them."""
+
+    def __init__(self, networks, **kwargs):
+        super().__init__(**kwargs)
+        self.daemon_networks, self.network_calls = networks, 0
+
+    def networks(self):
+        self.network_calls += 1
+        return self.daemon_networks
+
+
+def test_host_gateway_on_an_internal_network_resolves_to_the_hosts_address_there(tmp_path):
+    existing = {"Name": "proj_default", "Internal": True,
+                "IPAM": {"Config": [{"Subnet": "172.31.9.0/24", "Gateway": "172.31.9.1"}]}}
+    config = {**project_config(extra_hosts=["host.docker.internal=host-gateway"]),
+              "networks": {"default": {"name": "proj_default"}}}
+    images = NetworkedImages([existing], users={"x:1": "app"})
+    runtime, _ = compose_project(tmp_path, config, images)
+
+    loaded = projectscreening.load_project([], runtime)
+
+    hardened = loaded.hardened_project.definition
+    assert hardened["services"]["web"]["extra_hosts"] == ["host.docker.internal=172.31.9.1"]
+    assert hardened["networks"]["default"]["ipam"] == {
+        "config": [{"subnet": "172.31.9.0/24", "gateway": "172.31.9.1"}]}
+    assert "network default: kept the subnet docker gave it, 172.31.9.0/24" in \
+        "\n".join(str(n) for n in loaded.hardening.notices())
+
+
+def test_the_daemons_networks_are_not_asked_for_without_host_gateway(tmp_path):
+    images = NetworkedImages([], users={"x:1": "app"})
+    runtime, _ = compose_project(tmp_path, project_config(extra_hosts=["db=10.0.0.5"]), images)
+
+    projectscreening.load_project([], runtime)
+
+    assert images.network_calls == 0

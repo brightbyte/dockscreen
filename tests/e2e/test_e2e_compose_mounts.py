@@ -226,6 +226,18 @@ def test_the_projects_networks_are_made_internal(world):
     assert then_handed_off(world).compose_file["networks"]["net"]["internal"] is True, world.report()
 
 
+def test_host_gateway_resolves_to_the_hosts_address_on_the_internal_network(world):
+    given_image(world, ALPINE)
+    given_compose(world, "networks", {"net": {}})
+    given_service(world, "app", networks=["net"], extra_hosts=["host.docker.internal:host-gateway"])
+    when_dockscreen(world, "compose", "up")
+    then_passed(world)
+    compose_file = then_handed_off(world).compose_file
+    gateway = compose_file["networks"]["net"]["ipam"]["config"][0]["gateway"]
+    assert any(entry.endswith(gateway) for entry in compose_file["services"]["app"]["extra_hosts"]), \
+        world.report()
+
+
 def test_bridge_in_network_modes_leaves_the_networks_as_they_are(world):
     given_image(world, ALPINE)
     given_project_section(world, 'network_modes = ["bridge"]')

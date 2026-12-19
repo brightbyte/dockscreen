@@ -9,7 +9,8 @@ gets them. A project cannot weaken them either, because the policy still refuses
 does every run.
 
 Every network the project makes becomes internal, unless the config file allows "bridge" in network_modes: a
-container then reaches only the containers of its project. External networks stay as they are.
+container then reaches only the containers of its project, and the host's address on the network
+(hostgateway). External networks stay as they are.
 
 The defaults are the second line of defense behind the user rules. no-new-privileges keeps a setuid binary of
 the image from making the checked user root. Without capabilities, a process that became root anyway cannot

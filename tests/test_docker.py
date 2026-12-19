@@ -74,3 +74,23 @@ def test_first_file_of_tar():
         archive.addfile(link)
     assert _first_file_of_tar(buffer.getvalue()) == "root:x:0:0\n"
     assert _first_file_of_tar(b"not a tar") is None
+
+
+def test_networks_are_inspected_together_after_listing_their_ids():
+    outputs = iter([("n1\nn2\n", 0), ('[{"Name": "a"}, {"Name": "b"}]', 0)])
+    commands = []
+    def run(cmd, **kwargs):
+        commands.append(cmd)
+        out, code = next(outputs)
+        return subprocess.CompletedProcess(cmd, code, out, "")
+
+    assert Docker.new_for_testing(run).networks() == [{"Name": "a"}, {"Name": "b"}]
+    assert commands[1] == ["docker", "network", "inspect", "--", "n1", "n2"]
+
+
+def test_networks_fail_when_docker_cannot_list_them():
+    def run(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 1, "", "Cannot connect")
+
+    with pytest.raises(DockerError, match="docker network ls failed"):
+        Docker.new_for_testing(run).networks()

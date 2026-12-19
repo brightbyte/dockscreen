@@ -40,6 +40,7 @@ security_opts = ["seccomp=/etc/docker/strict.json"]
 network_modes = ["bridge"]
 external_networks = ["shared_egress"]
 docker = "/usr/local/bin/docker"
+subnet_pool = "10.77.0.0/16"
 
 [images.mariadb]
 user = "999:999"
@@ -67,7 +68,9 @@ external_networks = ["shop_egress"]
     assert settings.network_modes == ("bridge",)
     assert settings.external_networks == ("shared_egress",)
     assert settings.docker == "/usr/local/bin/docker"
-    assert settings.configured_keys == config.SETTINGS  # docker is not a setting the sections can have
+    assert settings.subnet_pool == "10.77.0.0/16"
+    # docker and subnet_pool are not settings the sections can have
+    assert settings.configured_keys == config.SETTINGS
     assert dict(settings.images) == {
         "docker.io/library/mariadb": ConfigSection(user=(999, 999), mount_dirs=("/srv/db",)),
         "ghcr.io/acme/app": ConfigSection(security_opts=("apparmor=acme",)),
@@ -112,6 +115,11 @@ user = "5000:5000"
     ("nobody_range = [100000, 4294967295]", "high < 4294967295"),
     ('mount_dirs = ["relative"]', "mount_dirs must be a list of absolute paths"),
     ('docker = "docker"', "docker must be an absolute path"),
+    ('subnet_pool = "10.77.0.0/25"', "subnet_pool must be an IPv4 network of /24 or wider"),
+    ('subnet_pool = "fd00::/48"', "subnet_pool must be an IPv4 network"),
+    ('subnet_pool = "10.77.0.1/16"', "subnet_pool must be an IPv4 network"),
+    ('[projects."/srv/shop"]\nsubnet_pool = "10.77.0.0/16"',
+     "projects '/srv/shop' unknown key 'subnet_pool'"),
     ('[images."mariadb:11"]\nuser = "999:999"', "names a repository; leave out the tag or digest"),
     ('[images."Not A Name"]\nuser = "999:999"', "is not an image reference"),
     ('[images.mariadb]\nuser = "mysql"', 'images \'mariadb\' user must be "uid:gid"'),
@@ -205,6 +213,7 @@ def test_the_template_examples_are_valid_settings(tmp_path):
     assert settings.mount_dirs == ("/srv/shared-data",)
     assert settings.network_modes == ("bridge",)
     assert settings.external_networks == ("shared_egress",)
+    assert settings.subnet_pool == "172.31.0.0/16"
     assert settings.images["docker.io/library/mariadb"].user == (999, 999)
     assert list(settings.projects) == ["/home/me/src/shop"]
 
