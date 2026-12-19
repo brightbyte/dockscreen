@@ -103,8 +103,8 @@ CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: a
 
 INTERNAL_NETWORKS = SubstitutionGroup(
     "made networks {names} internal: they reach only the project's containers",
-    'ports cannot be published and nothing outside the project can be reached: to allow that, add "bridge" '
-    "to network_modes in the project's section of the config file")
+    "ports cannot be published and nothing outside the project can be reached: to allow that, pass "
+    '--allow-bridge, or add "bridge" to network_modes in the project\'s section of the config file')
 
 DEFAULTS = SubstitutionGroup(
     f'added cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] where missing, '

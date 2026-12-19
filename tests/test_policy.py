@@ -453,8 +453,9 @@ def check_with(policy, project, config):
 def test_a_network_that_is_not_internal_is_refused_unless_bridge_is_allowed(project):
     outside = {"networks": {"n": {"name": "proj_n"}}}
     assert_refused(check_with(network_policy(), project, outside),
-                   "the network is not internal, so it reaches outside the project; to allow it, add "
-                   f'"bridge" to network_modes under [projects."{project}"] in {CONFIG_FILE}')
+                   "the network is not internal, so it reaches outside the project; to allow it, pass "
+                   '--allow-bridge for this run, or add "bridge" to network_modes under '
+                   f'[projects."{project}"] in {CONFIG_FILE}')
     assert check_with(network_policy(network_modes=("bridge",)), project, outside) == []
 
 

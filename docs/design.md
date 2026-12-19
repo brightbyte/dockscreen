@@ -438,6 +438,7 @@ dockscreen checks mount dirs and the project directory against sensitive paths (
 | Option, before the subcommand | Effect |
 |---|---|
 | `--allow-me` | the invoking user's own ids become allowed ids, for this run; compose only |
+| `--allow-bridge` | `bridge` joins the top-level `network_modes` for this run (`Runtime.with_network_mode`), so hardening leaves the networks as they are and the policy allows them; compose only |
 | `--strict-screen` | the command line is untrusted too (`origin.STRICT_ORIGINS`). `audit`, `run`, `start` and `restart` refuse the command line's requests that a project could not make (`Policy.check_container`). So does `compose run`, which judges the service as `run`'s options change it (`runoptions`, substitutions with the command line as their origin). `create` and `buildx bake` accept the option: create's container is judged when it starts, and bake judges its whole definition anyway. Every other subcommand refuses it until it is supported there. Help is given either way. |
 | `--skip-screening` | no checks, no defaults, and a warning on every use |
 

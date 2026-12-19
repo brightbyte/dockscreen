@@ -29,7 +29,8 @@
 
 # Network access besides the project's own internal networks, which reach only the project's containers.
 # "bridge": networks that reach the internet, the LAN and the host, published ports, and network_mode
-# bridge. "host": network_mode host, the host's own network stack. Not in image sections.
+# bridge; --allow-bridge allows it for one run. "host": network_mode host, the host's own network stack.
+# Not in image sections.
 #network_modes = []
 #network_modes = ["bridge"]
 

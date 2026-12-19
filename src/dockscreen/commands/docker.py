@@ -79,6 +79,8 @@ class DockerCommand:
             return self.show_help(cli, target)
         if cli.is_me_allowed and cmd != "compose":
             return Report.refusal(commandline.ALLOW_ME_REFUSAL).show()
+        if cli.is_bridge_allowed and cmd != "compose":
+            return Report.refusal(commandline.ALLOW_BRIDGE_REFUSAL).show()
         if cmd == "audit":
             return docker_run.audit(cli, self.runtime)
         if cmd == "compose":

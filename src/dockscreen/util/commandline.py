@@ -11,6 +11,9 @@ Before the subcommand (main_commandline and CommandLine.subcommand take these op
 - --allow-me lets services and images run as the invoking user's own ids (see rules.idrules), for
   compose. Docker's commands refuse it: `audit`, `create`, `exec` and `run` take --as-me, --as or --user
   instead.
+- --allow-bridge lets a compose project's networks reach outside it, for this run, as network_modes
+  ["bridge"] at the top level of the config file does (see hardening). Docker's commands refuse it: their
+  networks are the command line's choice.
 - --helpful (or --verbose) adds the second part of the messages that have a second part: the reason, and
   the cost.
   The audit commands do that anyway. dockscreen takes --verbose here rather than pass it on, so that it
@@ -36,6 +39,7 @@ from dockscreen.util import messages
 
 SKIP_SCREENING_OPTION = "--skip-screening"
 ALLOW_ME_OPTION = "--allow-me"
+ALLOW_BRIDGE_OPTION = "--allow-bridge"
 AS_OPTION = "--as"
 AS_ME_OPTION = "--as-me"
 STRICT_SCREEN_OPTION = "--strict-screen"
@@ -45,6 +49,9 @@ STRICT_REFUSAL = (f"{STRICT_SCREEN_OPTION} is only supported for audit, create, 
 # The refusal of --allow-me before a command that does not support it.
 ALLOW_ME_REFUSAL = (f"{ALLOW_ME_OPTION} is only supported for compose; for run, audit and create, choose the "
                     f"user after the command with {AS_ME_OPTION}, {AS_OPTION} NAME or --user UID:GID")
+# The refusal of --allow-bridge before a command that does not support it.
+ALLOW_BRIDGE_REFUSAL = (f"{ALLOW_BRIDGE_OPTION} is only supported for compose; docker's commands use the "
+                        "network that their command line chooses")
 # The warnings that --skip-screening has turned screening off for a command.
 SKIP_SCREENING_WARNINGS = (f"{SKIP_SCREENING_OPTION} given: screening is disabled.",
                            "nothing in this command is checked, and no defaults are added.")
@@ -52,8 +59,8 @@ HELPFUL_OPTION = "--helpful"
 VERBOSE_OPTION = "--verbose"
 BRIEF_OPTION = "--brief"
 # dockscreen's own options before the docker command
-OWN_OPTIONS = frozenset({SKIP_SCREENING_OPTION, ALLOW_ME_OPTION, STRICT_SCREEN_OPTION, HELPFUL_OPTION,
-                         VERBOSE_OPTION})
+OWN_OPTIONS = frozenset({SKIP_SCREENING_OPTION, ALLOW_ME_OPTION, ALLOW_BRIDGE_OPTION, STRICT_SCREEN_OPTION,
+                         HELPFUL_OPTION, VERBOSE_OPTION})
 
 AS_ME_MESSAGE = messages.Message(
     messages.BAD, "--as-me goes after run or exec, before the service",
@@ -174,6 +181,11 @@ class CommandLine:
     def is_me_allowed(self) -> bool:
         """Tells whether --allow-me was given."""
         return self.has_own(ALLOW_ME_OPTION)
+
+    @property
+    def is_bridge_allowed(self) -> bool:
+        """Tells whether --allow-bridge was given."""
+        return self.has_own(ALLOW_BRIDGE_OPTION)
 
     @property
     def has_as_me(self) -> bool:

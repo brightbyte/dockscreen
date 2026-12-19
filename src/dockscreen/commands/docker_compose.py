@@ -28,7 +28,8 @@ from dockscreen.util import commandline, messages
 # dockscreen's own options before the compose subcommand. --as-me is taken out too, so that dispatch can
 # refuse it
 OWN_OPTIONS = frozenset({
-    commandline.SKIP_SCREENING_OPTION, commandline.ALLOW_ME_OPTION, commandline.AS_ME_OPTION,
+    commandline.SKIP_SCREENING_OPTION, commandline.ALLOW_ME_OPTION, commandline.ALLOW_BRIDGE_OPTION,
+    commandline.AS_ME_OPTION,
     commandline.HELPFUL_OPTION, commandline.VERBOSE_OPTION,
 })
 
@@ -99,7 +100,10 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     # UID and GID, for `user: "${UID}:${GID}"` in compose files. Only compose gets them, not this process.
     # With --skip-screening, compose does not get them either, since that option leaves compose as it is
     variables = shellenv.exported_variables(runtime.container_me)
-    return ComposeCommand(cli, runtime.with_docker_env(variables)).dispatch()
+    runtime = runtime.with_docker_env(variables)
+    if cli.is_bridge_allowed:
+        runtime = runtime.with_network_mode("bridge")
+    return ComposeCommand(cli, runtime).dispatch()
 
 
 class ComposeCommand:

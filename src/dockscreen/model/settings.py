@@ -33,7 +33,8 @@ class Config(NamedTuple):
     sections, and which settings a file set.
 
     The user's settings come from host.config.load_current. The settings that apply to one image and
-    project come from policy.sections.effective_settings; they have no sections of their own.
+    project come from policy.sections.effective_settings; they have no sections of their own. The method
+    with_network_mode returns a copy, for a command line option that allows what the files could.
 
     Attributes:
     - user: the (uid, gid) an image runs as when nothing chose a user, or None
@@ -62,6 +63,11 @@ class Config(NamedTuple):
     images: MappingProxyType = MappingProxyType({})
     projects: MappingProxyType = MappingProxyType({})
     configured_keys: frozenset = frozenset()
+
+    def with_network_mode(self, mode: str) -> "Config":
+        """Returns these settings with mode added to the top-level network_modes, if it is not there yet."""
+        modes = self.network_modes
+        return self._replace(network_modes=modes if mode in modes else (*modes, mode))
 
 
 class SectionMatch(NamedTuple):

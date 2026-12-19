@@ -46,6 +46,7 @@ NETWORK_DRIVERS = frozenset({None, "", "bridge", "none"})
 # The bridge driver's other options can attach the network to an existing bridge (bridge.name), turn off
 # masquerading, or publish ports without NAT. The MTU changes nothing but packet sizes.
 NETWORK_DRIVER_OPTS = frozenset({"com.docker.network.driver.mtu"})
+BRIDGE_OPTION_HINT = "pass --allow-bridge for this run"
 REMOTE_MESSAGE = "the daemon is not the default local one; ids and paths cannot be checked"
 
 
@@ -127,7 +128,8 @@ class ProjectRules(RuleBase):
         problems += _check_scope(key, network, project)
         if not network.get("internal") and "bridge" not in self.network_modes:
             problems.append(self._with_config_hint("the network is not internal, so it reaches outside the "
-                                                   "project", '"bridge" to network_modes', directory))
+                                                   "project", '"bridge" to network_modes', directory,
+                                                   BRIDGE_OPTION_HINT))
         if network.get("driver") not in NETWORK_DRIVERS:
             problems.append(f"driver {network.get('driver')!r} is not allowed")
         problems += unknown_key_problems(network.get("driver_opts") or {}, NETWORK_DRIVER_OPTS,
@@ -157,16 +159,16 @@ class ProjectRules(RuleBase):
         if service.definition.get("network_mode") != "bridge" or "bridge" in self.network_modes:
             return []
         return [self._with_config_hint("network_mode: bridge reaches outside the project",
-                                       '"bridge" to network_modes', directory)]
+                                       '"bridge" to network_modes', directory, BRIDGE_OPTION_HINT)]
 
-    def _with_config_hint(self, problem: str, addition: str, directory: str) -> str:
-        """Returns problem with a hint on allowing it: adding addition to the project's section of the config
-        file. Without a config file to name, the problem stays as it is.
+    def _with_config_hint(self, problem: str, addition: str, directory: str, option_hint: str = "") -> str:
+        """Returns problem with a hint on allowing it: option_hint, if given, for this run, and adding
+        addition to the project's section of the config file, if there is a config file to name.
         """
-        if not self.config_file:
-            return problem
-        section = f'[projects."{directory}"]'
-        return f"{problem}; to allow it, add {addition} under {section} in {self.config_file}"
+        ways = [option_hint] if option_hint else []
+        if self.config_file:
+            ways.append(f'add {addition} under [projects."{directory}"] in {self.config_file}')
+        return f"{problem}; to allow it, {', or '.join(ways)}" if ways else problem
 
     def _check_file_sources(self, config: dict[str, Any], directory: str) -> list[Finding]:
         """Checks the top-level secrets and configs of the project in directory. Building and running the

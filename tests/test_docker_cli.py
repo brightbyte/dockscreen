@@ -135,6 +135,27 @@ def test_allow_me_is_refused_for_every_docker_command(argv, capsys):
     assert "--allow-me is only supported for compose" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("argv", [["--allow-bridge", "compose", "up"], ["compose", "--allow-bridge", "up"]])
+def test_allow_bridge_lets_a_compose_project_reach_outside_for_this_run(tmp_path, argv, capsys):
+    bridged = {"name": "proj", "services": {"web": {"image": "x:1", "user": "65534:65534",
+                                                    "network_mode": "bridge"}}}
+    runtime, recorder = compose_project(tmp_path, bridged)
+    assert docker_dispatch(["compose", "up"], runtime) == 1
+    assert "pass --allow-bridge for this run" in capsys.readouterr().err
+    assert docker_dispatch(argv, runtime) == 0
+    assert recorder.children[-1][-1] == "up"
+
+
+def test_allow_bridge_before_a_compose_command_is_not_passed_to_docker():
+    assert dispatch(["--allow-bridge", "compose", "ps"])[1] == [["compose", "ps"]]
+
+
+@pytest.mark.parametrize("argv", [["run", "img"], ["create", "img"], ["audit", "img"], ["start", "c"]])
+def test_allow_bridge_is_refused_for_every_docker_command(argv, capsys):
+    assert dispatch(["--allow-bridge", *argv]) == (1, [])
+    assert "--allow-bridge is only supported for compose" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("argv, expected", [
     (["create", "-it", "img"], ["create", *DEFAULTS, "-it", "img"]),
     (["container", "create", "img"], ["create", *DEFAULTS, "img"]),  # the same command

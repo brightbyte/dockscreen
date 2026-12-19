@@ -59,8 +59,9 @@ Compose interpolates the files it reads, so dockscreen writes the generated file
 ## Network
 
 A compose project's networks are internal: dockscreen makes every network the project makes internal, so its
-containers reach each other and nothing else, and ports cannot be published. `network_modes = ["bridge"]` in
-the project's section of the config file lets its networks reach outside, and `network_mode: bridge` too;
+containers reach each other and nothing else, and ports cannot be published. `--allow-bridge` before the
+subcommand lets its networks reach outside for one run, and `network_mode: bridge` too; `network_modes =
+["bridge"]` in the project's section of the config file does the same for every run;
 `["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
 if `external_networks` in its section names that network. `docker run` is left alone: the command line is
 yours.
@@ -118,6 +119,7 @@ Before the subcommand, such as `dockscreen --allow-me compose up`:
 
 | Option | |
 |---|---|
+| `--allow-bridge` | the project's networks may reach outside it, and `network_mode: bridge` is allowed, as `network_modes = ["bridge"]` in the config file does. Compose only: docker's commands refuse it |
 | `--allow-me` | containers may run as you: in `user:`, and as an image's own user. Compose only: docker's commands refuse it, and `run`, `audit` and `create` take `--as-me` instead |
 | `--helpful`, `--verbose` | add advice on the next step to each message. The `audit` commands do this anyway. dockscreen takes `--verbose` and does not pass it on, so docker and compose stay quiet |
 | `--strict-screen` | also refuse the command line's requests that a project or an image may not make. For `audit` and `run`, dockscreen judges the container that the command line creates. For `start` and `restart`, it judges the container as it was created; that container also needs the hardening defaults, since it cannot be rewritten. For `compose run` (`dockscreen --strict-screen compose run …`), it judges the service as `run`'s `--user`, `-v`, `--cap-add`, `--cap-drop` and `--env-from-file` change it. `create` and `buildx bake` accept the option: the policy judges create's container when it starts, and judges bake's whole definition anyway. dockscreen refuses it before any other subcommand |

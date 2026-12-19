@@ -66,6 +66,13 @@ class Runtime(NamedTuple):
         return self._replace(docker=self.docker.with_env(variables))
 
 
+    def with_network_mode(self, mode: str) -> Self:
+        """Returns this runtime with mode added to the network_modes of its settings, at the top level, so
+        that it applies to every project as a config file that sets it would.
+        """
+        return self._replace(settings=self.settings.with_network_mode(mode))
+
+
 def load_runtime() -> Runtime:
     """Gathers the Runtime of this process. Raises config.ConfigError for a config file that cannot be
     trusted, and DockerNotFoundError if there is no real docker.

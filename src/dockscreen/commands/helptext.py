@@ -76,6 +76,7 @@ DOCKER_OPTIONS = (
                "command line's requests that a project or image may not make"),
 )
 COMPOSE_OPTIONS = (
+    HelpOption(commandline.ALLOW_BRIDGE_OPTION, "Let the project's networks reach outside it, for this run"),
     HelpOption(commandline.ALLOW_ME_OPTION, "Allow services to run as you"),
     HelpOption(commandline.HELPFUL_OPTION,
                "Also show advice on each message (also --verbose, which is not passed on)"),
@@ -88,6 +89,7 @@ SCREENED_COMPOSE = (
     "- no privileges: privileged, cap_add, devices, host namespaces, other security options",
     "- users the project or its images choose must pass the id rules; dockscreen pulls images first",
     "- cap_drop: [ALL] and no-new-privileges added where they are missing",
+    "- networks made internal, unless --allow-bridge or the config allows bridge",
     VERDICT,
 )
 BUILD_RULES = (("Builds may not read outside the project, use the host network, run privileged or forward "
