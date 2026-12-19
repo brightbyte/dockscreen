@@ -63,6 +63,8 @@ class RuleBase:
     trust: frozenset[Origin]
     config_file: str | None
     security_opts: tuple
+    network_modes: tuple
+    external_networks: tuple
     configured_user: tuple | None
     nobody_range: tuple[int, int]
     default_user: tuple[int, int]

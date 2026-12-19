@@ -6,7 +6,7 @@ from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
 from dockscreen.util import messages
 
-PINNED = SubstitutionGroup("services {services}: pinned", "nothing to do")
+PINNED = SubstitutionGroup("services {names}: pinned", "nothing to do")
 
 
 def test_applied_to_definition_sets_each_key_on_a_copy():

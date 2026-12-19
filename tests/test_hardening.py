@@ -31,6 +31,21 @@ def test_missing_defaults_are_added_and_described():
     ]
 
 
+def test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed():
+    networks = {"default": {"name": "p_default"}, "back": None, "lan": {"internal": True},
+                "shared": {"name": "shared", "external": True}}
+    original = {**config(), "networks": networks}
+    hardened, changes = harden(original, Accounts())
+
+    assert hardened["networks"] == {"default": {"name": "p_default", "internal": True},
+                                    "back": {"internal": True}, "lan": {"internal": True},
+                                    "shared": {"name": "shared", "external": True}}
+    assert any(line.startswith(f"{messages.ROUTINE} made networks default, back internal")
+               for line in marked(changes.notices()))
+    bridged = hardening.changes(original, Policy(id_facts(local=Accounts()), network_modes=("bridge",)))
+    assert bridged.apply_to_definition(original)["networks"] == networks
+
+
 def test_a_default_that_overrides_what_the_project_set_is_marked_check_this():
     original = config(cap_drop=["NET_RAW"])
     _, changes = harden(original, Accounts())

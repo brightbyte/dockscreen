@@ -82,7 +82,7 @@ def test_compliant_config_has_no_problems(project):
             develop={"watch": [{"path": str(project / "src"), "action": "sync", "target": "/src"}]},
         )},
         "volumes": {"data": {"name": "proj_data", "driver": "local"}},
-        "networks": {"default": {"name": "proj_default", "driver": "bridge"}},
+        "networks": {"default": {"name": "proj_default", "driver": "bridge", "internal": True}},
         "secrets": {"s": {"file": str(project / "secret.txt")}},
         "x-top": 1,
     }
@@ -112,7 +112,7 @@ def test_unknown_keys_are_refused_in_nested_structures(project):
                    "top-level key 'new_top_level' is not on the allow list")
     assert_refused(check(project, {"volumes": {"v": {"name": "proj_v", "new": 1}}}),
                    f"volume v: key {unknown}")
-    assert_refused(check(project, {"networks": {"n": {"name": "proj_n", "new": 1}}}),
+    assert_refused(check(project, {"networks": {"n": {"name": "proj_n", "internal": True, "new": 1}}}),
                    f"network n: key {unknown}")
     assert_refused(check(project, {"secrets": {"s": {"new": 1}}}), f"secrets s: key {unknown}")
 
@@ -431,11 +431,61 @@ def test_external_and_foreign_named_volumes_and_networks_are_refused(project):
     assert_refused(check(project, {"volumes": {"v": {"name": "v", "external": True}}}), external)
     assert_refused(check(project, {"volumes": {"v": {"name": "other_v"}}}),
                    "name 'other_v' is not the project-scoped 'proj_v'")
-    assert_refused(check(project, {"networks": {"n": {"name": "n", "external": True}}}), external)
-    assert_refused(check(project, {"networks": {"n": {"name": "other_n"}}}),
+    assert_refused(check(project, {"networks": {"n": {"name": "n", "external": True}}}),
+                   "external network 'n' may belong to another project")
+    assert_refused(check(project, {"networks": {"n": {"name": "other_n", "internal": True}}}),
                    "name 'other_n' is not the project-scoped 'proj_n'")
     unnamed = check(project, {"volumes": {"v": {"name": "proj_v"}}, "networks": {"n": {}}} | {"name": ""})
     assert unnamed.count("config has no project name") == 1  # once, not for each volume and network
+
+
+CONFIG_FILE = "/home/me/.config/dockscreen/config.toml"
+
+
+def network_policy(**settings):
+    return Policy(id_facts(is_me_allowed=True), config_file=CONFIG_FILE, **settings)
+
+
+def check_with(policy, project, config):
+    return texts(policy.check_project(project_of({"name": "proj", **config}, project)))
+
+
+def test_a_network_that_is_not_internal_is_refused_unless_bridge_is_allowed(project):
+    outside = {"networks": {"n": {"name": "proj_n"}}}
+    assert_refused(check_with(network_policy(), project, outside),
+                   "the network is not internal, so it reaches outside the project; to allow it, add "
+                   f'"bridge" to network_modes under [projects."{project}"] in {CONFIG_FILE}')
+    assert check_with(network_policy(network_modes=("bridge",)), project, outside) == []
+
+
+def test_network_mode_bridge_is_refused_unless_bridge_is_allowed(project):
+    bridged = {"services": {"web": service(network_mode="bridge")}}
+    assert_refused(check_with(network_policy(), project, bridged),
+                   "network_mode: bridge reaches outside the project")
+    assert check_with(network_policy(network_modes=("bridge",)), project, bridged) == []
+
+
+def test_network_mode_host_is_refused_unless_host_is_allowed(project):
+    hosted = {"services": {"web": service(network_mode="host")}}
+    assert_refused(check_with(network_policy(network_modes=("bridge",)), project, hosted),
+                   "network_mode: host shares a namespace")
+    assert check_with(network_policy(network_modes=("host",)), project, hosted) == []
+    # the setting covers the network only
+    assert_refused(check_with(network_policy(network_modes=("host",)), project,
+                              {"services": {"web": service(pid="host")}}), "pid: host shares a namespace")
+
+
+def test_external_networks_are_allowed_where_the_config_names_them(project):
+    policy = network_policy(external_networks=("shared_egress",))
+    # what the network reaches is up to whoever made it, so internal does not matter
+    assert check_with(policy, project, {"networks": {"n": {"name": "shared_egress", "external": True}}}) == []
+    assert_refused(check_with(policy, project, {"networks": {"n": {"name": "other", "external": True}}}),
+                   f"external network 'other' may belong to another project; to allow it, add 'other' to "
+                   f'external_networks under [projects."{project}"] in {CONFIG_FILE}')
+    # a name that compose would make the network with is not a way in
+    named = {"networks": {"n": {"name": "shared_egress", "internal": True}}}
+    assert_refused(check_with(policy, project, named),
+                   "name 'shared_egress' is not the project-scoped 'proj_n'")
 
 
 def test_volume_drivers_and_options(project):
@@ -498,7 +548,7 @@ def test_extra_dirs_apply_to_volume_devices_but_not_to_build_contexts(project):
 
 def test_network_drivers_and_options(project):
     def network(**fields):
-        return check(project, {"networks": {"n": {"name": "proj_n", **fields}}})
+        return check(project, {"networks": {"n": {"name": "proj_n", "internal": True, **fields}}})
 
     assert network(driver="bridge", ipam={"config": [{"subnet": "10.0.0.0/24"}]},
                    driver_opts={"com.docker.network.driver.mtu": "1400"}) == []

@@ -12,7 +12,13 @@ from dockscreen.model.project import ProjectLocation
 from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
-from dockscreen.policy.rules.base import RuleBase, is_inside, is_inside_any, unknown_key_problems
+from dockscreen.policy.rules.base import (
+    JudgedService,
+    RuleBase,
+    is_inside,
+    is_inside_any,
+    unknown_key_problems,
+)
 
 TOP_LEVEL_KEYS = frozenset({"name", "services", "volumes", "networks", "secrets", "configs", "version"})
 VOLUME_KEYS = frozenset({"name", "driver", "driver_opts", "external", "labels"})
@@ -105,12 +111,23 @@ class ProjectRules(RuleBase):
             return [*problems, self._outside_problem(f"device {device!r}", directory)]
         return problems
 
-    def _check_network(self, key: str, network: dict[str, Any] | None, project: str | None) -> list[str]:
-        """Checks the top-level network called key. Returns the problems with its keys, scope, drivers and
-        options (see NETWORK_DRIVERS and NETWORK_DRIVER_OPTS). A plugin IPAM driver is code on the host too.
+    def _check_network(self, key: str, network: dict[str, Any] | None, project: str | None,
+                       directory: str) -> list[str]:
+        """Checks the top-level network called key, of the project called project, whose directory is
+        directory. Returns the problems with its keys, scope, reach, drivers and options (see NETWORK_DRIVERS
+        and NETWORK_DRIVER_OPTS). A plugin IPAM driver is code on the host too.
+
+        The network must be internal unless network_modes allows "bridge"; it may be external if
+        external_networks names it.
         """
         network = network or {}
-        problems = [*unknown_key_problems(network, NETWORK_KEYS, "key"), *_check_scope(key, network, project)]
+        problems = unknown_key_problems(network, NETWORK_KEYS, "key")
+        if network.get("external"):
+            return [*problems, *self._check_external_network(key, network, directory)]
+        problems += _check_scope(key, network, project)
+        if not network.get("internal") and "bridge" not in self.network_modes:
+            problems.append(self._with_config_hint("the network is not internal, so it reaches outside the "
+                                                   "project", '"bridge" to network_modes', directory))
         if network.get("driver") not in NETWORK_DRIVERS:
             problems.append(f"driver {network.get('driver')!r} is not allowed")
         problems += unknown_key_problems(network.get("driver_opts") or {}, NETWORK_DRIVER_OPTS,
@@ -120,6 +137,36 @@ class ProjectRules(RuleBase):
         if ipam.get("driver") not in (None, "", "default"):
             problems.append(f"ipam driver {ipam['driver']!r} is not allowed")
         return problems
+
+    def _check_external_network(self, key: str, network: dict[str, Any], directory: str) -> list[str]:
+        """Returns a problem unless external_networks names the external network called key. Its other keys
+        do not matter: compose uses the network as it exists.
+        """
+        name = network.get("name") or key
+        if name in self.external_networks:
+            return []
+        return [self._with_config_hint(f"external network {name!r} may belong to another project",
+                                       f"{name!r} to external_networks", directory)]
+
+    def _check_service_network_mode(self, service: JudgedService, directory: str) -> list[str]:
+        """Returns a problem if the service uses docker's default bridge (network_mode bridge), unless
+        network_modes allows "bridge". The bridge reaches outside the project, as a network that is not
+        internal does. A container that `docker run` makes is on it by default, so only compose services
+        get this check.
+        """
+        if service.definition.get("network_mode") != "bridge" or "bridge" in self.network_modes:
+            return []
+        return [self._with_config_hint("network_mode: bridge reaches outside the project",
+                                       '"bridge" to network_modes', directory)]
+
+    def _with_config_hint(self, problem: str, addition: str, directory: str) -> str:
+        """Returns problem with a hint on allowing it: adding addition to the project's section of the config
+        file. Without a config file to name, the problem stays as it is.
+        """
+        if not self.config_file:
+            return problem
+        section = f'[projects."{directory}"]'
+        return f"{problem}; to allow it, add {addition} under {section} in {self.config_file}"
 
     def _check_file_sources(self, config: dict[str, Any], directory: str) -> list[Finding]:
         """Checks the top-level secrets and configs of the project in directory. Building and running the
@@ -246,7 +293,8 @@ def _check_scope(key: str, item: dict[str, Any], project: str | None) -> list[st
     volume that exists already. Either way, the project gets a volume that another project or the user
     created: with its data, or with driver_opts that bind a host path, which this check never saw. The same
     goes for networks, which would put the container next to another project's services. This refuses
-    external volumes and networks. Without a project name there is nothing to compare; Policy.check_project
+    external volumes and networks; ProjectRules._check_network lets the configured external_networks
+    through before it gets here. Without a project name there is nothing to compare; Policy.check_project
     refuses a project without a name.
     """
     if item.get("external"):

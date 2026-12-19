@@ -371,10 +371,10 @@ Every structure has its own key list, in the rules that judge it (`servicerules`
 |---|---|
 | `user`, hook `user` | `uid:gid` after names are resolved (a uid alone is refused); each id passes the id rules below, with the service's mounts |
 | privileges | `privileged`, `cap_add`, `devices`, `gpus`, `cgroup_parent`, device reservations: refused; `group_add`: refused, because older daemons resolve a number as a group name from the image first; `cap_drop` must include `ALL`; `security_opt` must be exactly no-new-privileges; `runtime` only `runc` |
-| namespaces | `pid`, `ipc`, `uts`, `userns_mode`, `cgroup`, `network_mode`: no `host`, no `container:` |
+| namespaces | `pid`, `ipc`, `uts`, `userns_mode`, `cgroup`, `network_mode`: no `host`, no `container:`; `network_mode: host` if `network_modes` has `host`, `network_mode: bridge` only if it has `bridge` |
 | mounts | bind sources, after `realpath`, inside the project or the configured `mount_dirs`, and readable by the service's uid and gid, and writable by them unless the mount is read-only (`fileaccess.denied_access`: owner, group and other mode bits, no ACLs, no supplementary groups); types `volume`, `tmpfs` and `image` allowed |
 | files read on the host | `env_file`, `label_file`, secret and config `file`, build contexts, `develop.watch` paths: inside the project |
-| volumes and networks | named `<project>_<key>`, not `external`; volumes use the local driver, and `driver_opts` may not turn one into a bind or network mount; networks use `bridge` or `none` |
+| volumes and networks | named `<project>_<key>`, not `external` (a network may be, if `external_networks` names it); volumes use the local driver, and `driver_opts` may not turn one into a bind or network mount; networks use `bridge` or `none`, and are internal unless `network_modes` has `bridge` (hardening makes them so) |
 | `develop.watch` | no `sync+exec`, which runs a command in the container |
 | `x-` keys | ignored, as compose does, except in `build` |
 | service names | no leading `-`, because names go to compose as arguments; `pull` and `build` of the images get `--` before them |
@@ -425,6 +425,8 @@ The config files are TOML, which dockscreen reads with `tomllib`. The user's fil
 | `mount_dirs` | none | absolute directories, besides the project, that bind mounts may come from |
 | `user` | none | the user every image runs as when the service or command line chooses none |
 | `security_opts` | none | security options allowed besides no-new-privileges |
+| `network_modes` | none | network access besides internal networks: `bridge` (networks that reach outside, `network_mode: bridge`), `host` (`network_mode: host`); not in image sections |
+| `external_networks` | none | networks made outside a project that it may join with `external: true`; not in image sections |
 | `docker` | the next `docker` on `PATH` | absolute path of the real docker; top level only |
 | `[images."REPOSITORY"]` | none | the settings above, for images pulled from the repository (no tag) |
 | `[projects."DIRECTORY"]` | none | the settings above, for a project directory and below |

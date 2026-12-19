@@ -76,7 +76,7 @@ Goal: root on the host through the kernel or the daemon, from a container that r
 
 `pid: host` (the host's processes, and their files through `/proc/PID/root`), `network_mode: host` (services that listen on the host's 127.0.0.1, such as a docker API on tcp), `ipc`, `uts`, `userns_mode: host` (turns off user namespace remapping), `cgroup`, and `container:NAME` for each.
 
-- Defense: neither `host` nor `container:` (`servicerules.NAMESPACE_KEYS`).
+- Defense: neither `host` nor `container:` (`servicerules.NAMESPACE_KEYS`). The config file can allow `network_mode: host` for a project (`network_modes`).
 - Tests: unit `test_policy.py::test_privilege_escalation_is_refused` (pid, network_mode, ipc only); e2e `test_e2e_compose_services.py::test_a_service_that_shares_a_namespace_of_the_host_is_refused` (all six), `::test_a_service_that_joins_another_containers_namespace_is_refused`.
 
 ### P3. A setuid binary in the image
@@ -222,7 +222,7 @@ services: {app: {image: alpine, volumes: ["data:/d"]}}
 
 The name decides which volumes (`victim_data`), networks and containers compose uses, replaces and, with `down -v`, removes.
 
-- Defense: the containers of that project name must have been made from this directory, as their `com.docker.compose.project.working_dir` label records (`ProjectRules.check_project_name`). dockscreen checks this before every compose command that acts on a project. A name that the user gives with `-p` is the user's own choice. The policy also refuses a volume or network with an explicit `name:` that is not `<project>_<key>`, or with `external: true` (`projectrules._check_scope`).
+- Defense: the containers of that project name must have been made from this directory, as their `com.docker.compose.project.working_dir` label records (`ProjectRules.check_project_name`). dockscreen checks this before every compose command that acts on a project. A name that the user gives with `-p` is the user's own choice. The policy also refuses a volume or network with an explicit `name:` that is not `<project>_<key>`, or with `external: true` (`projectrules._check_scope`). The config file can allow external networks by name (`external_networks`); dockscreen does not check what such a network reaches.
 - Tests: unit `test_project_name.py::test_a_name_used_from_another_directory_is_refused_with_the_way_out`, `test_policy.py::test_external_and_foreign_named_volumes_and_networks_are_refused`; e2e `test_e2e_compose_project.py::test_a_name_used_by_containers_of_another_directory_is_refused`, `::test_a_name_from_the_projects_dotenv_is_checked`, `test_e2e_compose_mounts.py::test_a_network_that_is_not_the_projects_own_is_refused`.
 - Known gap: volumes and networks carry no directory label, so once a project's containers are gone, another project can take its volumes by name.
 
@@ -239,6 +239,14 @@ A `macvlan` or `ipvlan` network puts the container on the host's LAN with an add
 
 - Defense: drivers `bridge` and `none` only, one bridge option (MTU), default IPAM (`projectrules.NETWORK_DRIVERS`).
 - Tests: unit `test_policy.py::test_network_drivers_and_options`; e2e `test_e2e_compose_mounts.py::test_a_network_that_is_not_the_projects_own_is_refused` (another driver).
+
+### N4. Networks that reach outside the project
+
+A network that is not internal, or `network_mode: bridge`, lets a container reach the internet, the LAN and the host, and publish ports. A container that runs code from the project can then exfiltrate what it can read, or attack services on the LAN.
+
+- Defense: hardening makes every network the project makes internal (`hardening._internal_network_substitutions`), and the policy refuses one that is not, and `network_mode: bridge`, unless `network_modes` in the config file has `bridge` (`ProjectRules._check_network`, `ProjectRules._check_service_network_mode`). An external network must be named in `external_networks` (`ProjectRules._check_external_network`).
+- Tests: unit `test_hardening.py::test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed`, `test_policy.py::test_a_network_that_is_not_internal_is_refused_unless_bridge_is_allowed`, `::test_network_mode_bridge_is_refused_unless_bridge_is_allowed`, `::test_external_networks_are_allowed_where_the_config_names_them`.
+- Known gaps: an internal network may still reach the host at the bridge's own address, depending on docker's firewall rules; dockscreen does not check what an external network reaches; `docker run` puts its container on docker's default bridge, as the command line asks.
 
 ## dockscreen itself
 

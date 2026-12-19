@@ -77,6 +77,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     trust: frozenset[Origin] = TRUSTED_ORIGINS
     config_file: str | None = None
     security_opts: tuple = ()  # allowed besides no-new-privileges (security_opts in the config file)
+    network_modes: tuple = ()  # "bridge" and "host" allow those besides internal networks (config file)
+    external_networks: tuple = ()  # networks made outside the project that it may join (config file)
     # The user the config file sets for this service (its image's or project's, or the top level's):
     # its uid and gid are allowed ids for the service too, whoever names them.
     configured_user: tuple | None = None
@@ -101,7 +103,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         - config_file: named in hints, as in Policy
         """
         return cls(ids, settings.mount_dirs, config_file=config_file, nobody_range=settings.nobody_range,
-                   security_opts=settings.security_opts, configured_user=settings.user,
+                   security_opts=settings.security_opts, network_modes=settings.network_modes,
+                   external_networks=settings.external_networks, configured_user=settings.user,
                    default_user=settings.default_user, default_home=settings.default_home,
                    default_origin=_origin_of(settings, "default_user"))
 
@@ -139,13 +142,16 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         if not name:  # volumes and networks are scoped to the project by its name
             problems += finding.refusals(["config has no project name"])
         for service in project.services:
-            service_findings = self.for_service(service.name).check_service(service)
+            service_policy = self.for_service(service.name)
+            mode_problems = service_policy._check_service_network_mode(service, project.directory)
+            service_findings = [*service_policy.check_service(service), *finding.refusals(mode_problems)]
             problems += finding.with_subject(service_findings, f"service {service.name}")
         for key, volume in project.volumes.items():
             volume_problems = self._check_volume(key, volume, name, project.directory)
             problems += finding.refusals(volume_problems, f"volume {key}")
         for key, network in (config.get("networks") or {}).items():
-            problems += finding.refusals(self._check_network(key, network, name), f"network {key}")
+            network_problems = self._check_network(key, network, name, project.directory)
+            problems += finding.refusals(network_problems, f"network {key}")
         problems += self._check_file_sources(config, project.directory)
         return problems + self.check_location(project.location)
 

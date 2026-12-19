@@ -58,8 +58,15 @@ Compose interpolates the files it reads, so dockscreen writes the generated file
 
 ## Network
 
-dockscreen does not filter the network: a container can reach the internet, and with Docker's defaults also the host
-and the local network. Code running in the container should not be trusted, and neither should a local network
+A compose project's networks are internal: dockscreen makes every network the project makes internal, so its
+containers reach each other and nothing else, and ports cannot be published. `network_modes = ["bridge"]` in
+the project's section of the config file lets its networks reach outside, and `network_mode: bridge` too;
+`["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
+if `external_networks` in its section names that network. `docker run` is left alone: the command line is
+yours.
+
+dockscreen does not filter what a network that reaches outside can reach: a container on one can reach the
+internet, and with Docker's defaults also the host and the local network. Code running in the container should not be trusted, and neither should a local network
 (a hotel, a train, a conference), so on a host with rootful Docker and UFW, install
 [docker-fw](https://github.com/brightbyte/docker-fw). Its rules keep containers from reaching the host and the
 private address ranges of the LAN, stop Docker from bypassing UFW for published ports, and still let containers
@@ -93,9 +100,11 @@ user = "999:999"
 
 [projects."/home/me/src/shop"]     # for this project directory and everything below it
 mount_dirs = ["/srv/shop-uploads"]
+network_modes = ["bridge"]         # its networks may reach outside; "host" allows network_mode: host
+external_networks = ["shop_proxy"] # networks made elsewhere that it may join with external: true
 ```
 
-Every setting except `docker` can also go in an image section and a project section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`) replaces the one before; a list (`mount_dirs`, `security_opts`) is added to the one before. Nothing stops a section from allowing too much: that is your call.
+Every setting except `docker` can also go in a project section, and every one except `docker`, `network_modes` and `external_networks` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`) is added to the one before. Nothing stops a section from allowing too much: that is your call.
 
 When dockscreen refuses something the config file could allow (a bind mount outside the project, an image's own user), the message names the setting and your config file.
 

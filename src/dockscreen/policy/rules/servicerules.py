@@ -290,10 +290,12 @@ def _forbid(key: str) -> Check:
 
 def _check_namespace(key: str) -> Check:
     """Returns a check for the namespace key. The check refuses the host's namespace and the namespaces of
-    other containers.
+    other containers. The host's network passes where network_modes allows "host".
     """
     def check(policy: "Policy", value: Any, service: JudgedService) -> list[str]:
         text = str(value)
+        if key == "network_mode" and text == "host" and "host" in policy.network_modes:
+            return []
         if text == "host" or text.startswith("container:"):
             return [f"{key}: {text} shares a namespace outside the project"]
         return []

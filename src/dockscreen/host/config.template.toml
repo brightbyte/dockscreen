@@ -27,6 +27,17 @@
 #security_opts = []
 #security_opts = ["seccomp=/etc/docker/seccomp-strict.json"]
 
+# Network access besides the project's own internal networks, which reach only the project's containers.
+# "bridge": networks that reach the internet, the LAN and the host, published ports, and network_mode
+# bridge. "host": network_mode host, the host's own network stack. Not in image sections.
+#network_modes = []
+#network_modes = ["bridge"]
+
+# Networks made outside the project, by name, that it may join with `external: true`. dockscreen does not
+# check what such a network reaches. Not in image sections.
+#external_networks = []
+#external_networks = ["shared_egress"]
+
 # The real docker, as an absolute path. By default, the next docker on PATH that is not the wrapper.
 #docker = "/usr/bin/docker"
 

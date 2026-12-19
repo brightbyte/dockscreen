@@ -53,7 +53,7 @@ from dockscreen.policy.userdecision import UserDecision
 from dockscreen.util import commandline, ids
 
 PINNED_GROUP = SubstitutionGroup(
-    "services {services}: user, image id and pull_policy: never fixed to what was checked, "
+    "services {names}: user, image id and pull_policy: never fixed to what was checked, "
     "in the generated file only")
 USER_HELP = ("set user: on the service to choose one; the default user may not be able to use files and "
              "volumes set up for root")

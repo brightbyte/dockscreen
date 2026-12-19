@@ -14,7 +14,8 @@ class ConfigSection(NamedTuple):
     section sets; None, or () for a list, leaves a setting to the levels above.
 
     Attributes:
-    - user, default_user, default_home, nobody_range, mount_dirs, security_opts: as in Config
+    - user, default_user, default_home, nobody_range, mount_dirs, security_opts, network_modes,
+      external_networks: as in Config
     """
     user: tuple[int, int] | None = None
     default_user: tuple[int, int] | None = None
@@ -22,6 +23,8 @@ class ConfigSection(NamedTuple):
     nobody_range: tuple[int, int] | None = None
     mount_dirs: tuple = ()
     security_opts: tuple = ()
+    network_modes: tuple = ()
+    external_networks: tuple = ()
 
 
 class Config(NamedTuple):
@@ -39,6 +42,9 @@ class Config(NamedTuple):
     - nobody_range: the inclusive range of ids any image or project may use
     - mount_dirs: the absolute directories bind mounts may come from
     - security_opts: the security options allowed besides no-new-privileges
+    - network_modes: the network access a project may have besides internal networks: "bridge" (networks
+      that reach outside, network_mode bridge) and "host" (network_mode host)
+    - external_networks: the names of the networks, made outside the project, that it may join
     - docker: the absolute path of the real docker, or None
     - images: the image sections, by normalised repository (ConfigSection)
     - projects: the project sections, by absolute directory (ConfigSection)
@@ -50,6 +56,8 @@ class Config(NamedTuple):
     nobody_range: tuple[int, int] = (65530, 65534)
     mount_dirs: tuple = ()
     security_opts: tuple = ()
+    network_modes: tuple = ()
+    external_networks: tuple = ()
     docker: str | None = None
     images: MappingProxyType = MappingProxyType({})
     projects: MappingProxyType = MappingProxyType({})

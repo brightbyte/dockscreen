@@ -8,6 +8,9 @@ gets them. A project cannot weaken them either, because the policy still refuses
 `no-new-privileges:false`. The changes are a ProjectPatch (see projectpatch); `audit` reports them, and so
 does every run.
 
+Every network the project makes becomes internal, unless the config file allows "bridge" in network_modes: a
+container then reaches only the containers of its project. External networks stay as they are.
+
 The defaults are the second line of defense behind the user rules. no-new-privileges keeps a setuid binary of
 the image from making the checked user root. Without capabilities, a process that became root anyway cannot
 override the permissions of mounted host files (rules.servicerules, CAP_DROP).
@@ -37,6 +40,8 @@ def changes(config: dict[str, Any], policy: Policy) -> ProjectPatch:
         service = service or {}
         default_patch = ProjectPatch.of(_default_substitutions(name, service))
         patch += policy.resolve_user_names(name, service) + default_patch
+    if "bridge" not in policy.network_modes:
+        patch += ProjectPatch.of(_internal_network_substitutions(config.get("networks") or {}))
     return patch
 
 
@@ -67,6 +72,15 @@ def _default_substitutions(name: str, service: dict[str, Any]) -> list[Substitut
     return substitutions
 
 
+def _internal_network_substitutions(networks: dict[str, Any]) -> list[Substitution]:
+    """Returns the substitutions that make internal each network in networks that the project makes and
+    that is not internal yet.
+    """
+    return [Substitution(name, "internal", True, group=INTERNAL_NETWORKS, section="networks")
+            for name, network in networks.items()
+            if not (network or {}).get("external") and not (network or {}).get("internal")]
+
+
 def _default_substitution(name: str, key: str, declared_values: list[Any] | None, value: str,
                           lacks: str) -> Substitution:
     """Returns the substitution that adds value to the list that the service declared for key, if any.
@@ -87,14 +101,20 @@ CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: a
                            "--security-opt yourself, which override these")
 
 
+INTERNAL_NETWORKS = SubstitutionGroup(
+    "made networks {names} internal: they reach only the project's containers",
+    'ports cannot be published and nothing outside the project can be reached: to allow that, add "bridge" '
+    "to network_modes in the project's section of the config file")
+
 DEFAULTS = SubstitutionGroup(
     f'added cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] where missing, '
-    "in services {services}", DEFAULTS_HELP)
+    "in services {names}", DEFAULTS_HELP)
 
 
 def defaults_note() -> str:
     """Returns one general sentence about the defaults for generated files, instead of a line per service."""
     return (f'dockscreen also adds cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] to every '
-            "service that lacks them, resolves user and group names to ids on this host, and runs a "
+            "service that lacks them, resolves user and group names to ids on this host, runs a "
             "service that sets no user as the configured default user when its image would run as root, "
+            'and makes the project\'s networks internal unless network_modes allows "bridge", '
             "so these are not repeated here")

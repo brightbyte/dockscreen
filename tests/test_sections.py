@@ -19,13 +19,15 @@ def test_effective_settings_apply_the_image_then_the_projects_outermost_first(tm
         user=(1, 1), mount_dirs=("/top",), security_opts=("a",),
         images={"docker.io/library/mariadb": ConfigSection(user=(999, 999), mount_dirs=("/img",))},
         projects={str(tmp_path / "src"): ConfigSection(user=(2, 2), mount_dirs=("/src",)),
-                  str(shop): ConfigSection(security_opts=("b", "a"), default_user=(3, 3))})
+                  str(shop): ConfigSection(security_opts=("b", "a"), default_user=(3, 3),
+                                           external_networks=("shop_egress",))})
 
     found = sections.effective_settings(settings, "docker.io/library/mariadb", str(shop / "web"))
     assert found.user == (2, 2)                       # replaced: the outer project's comes after the image's
     assert found.default_user == (3, 3)
     assert found.mount_dirs == ("/top", "/img", "/src")  # added to, in order, each once
     assert found.security_opts == ("a", "b")
+    assert found.external_networks == ("shop_egress",)
     assert found.images == {} and found.projects == {}
 
     without_sections = Config(user=(1, 1), mount_dirs=("/top",), security_opts=("a",))

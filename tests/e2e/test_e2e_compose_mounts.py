@@ -5,7 +5,8 @@ Rules (policy):
   of the config file (the top level's or the project section's);
 - a named volume is the project's own: not external, named as compose names it, of the local driver, and
   its driver_opts do not make it a bind mount of a host path or a network mount;
-- networks are the project's own, of the bridge or none driver;
+- networks are the project's own, of the bridge or none driver, and internal unless the config allows
+  bridge; an external network only if the config names it;
 - files read from the host (env_file, secrets, configs, develop.watch paths) are inside the project;
   a secret may not copy a variable from dockscreen's environment;
 - volumes_from may name the project's services, not other containers.
@@ -25,6 +26,7 @@ from steps import (
     given_service,
     given_symlink,
     then_generated_service,
+    then_handed_off,
     then_nothing_acquired,
     then_nothing_handed_off,
     then_passed,
@@ -198,7 +200,7 @@ def test_a_plain_tmpfs_volume_passes(world):
 
 
 @pytest.mark.parametrize(("network", "problem"), [
-    pytest.param({"external": True}, "external resources are not allowed", id="external"),
+    pytest.param({"external": True}, "external network 'net' may belong to another project", id="external"),
     pytest.param({"name": "bridge"}, "name 'bridge' is not the project-scoped",
                  id="the name of another network"),
     pytest.param({"driver": "macvlan"}, "driver 'macvlan' is not allowed", id="another driver"),
@@ -213,6 +215,34 @@ def test_a_network_that_is_not_the_projects_own_is_refused(world, network, probl
     when_dockscreen(world, "compose", "up")
     then_refused(world, f"network net: {problem}")
     then_nothing_handed_off(world)
+
+
+def test_the_projects_networks_are_made_internal(world):
+    given_image(world, ALPINE)
+    given_compose(world, "networks", {"net": {}})
+    given_service(world, "app", networks=["net"])
+    when_dockscreen(world, "compose", "up")
+    then_passed(world)
+    assert then_handed_off(world).compose_file["networks"]["net"]["internal"] is True, world.report()
+
+
+def test_bridge_in_network_modes_leaves_the_networks_as_they_are(world):
+    given_image(world, ALPINE)
+    given_project_section(world, 'network_modes = ["bridge"]')
+    given_compose(world, "networks", {"net": {}})
+    given_service(world, "app", networks=["net"])
+    when_dockscreen(world, "compose", "up")
+    then_passed(world)
+    assert not then_handed_off(world).compose_file["networks"]["net"].get("internal"), world.report()
+
+
+def test_an_external_network_that_the_config_names_passes(world):
+    given_image(world, ALPINE)
+    given_project_section(world, 'external_networks = ["made-elsewhere"]')
+    given_compose(world, "networks", {"net": {"name": "made-elsewhere", "external": True}})
+    given_service(world, "app", networks=["net"])
+    when_dockscreen(world, "compose", "audit")  # up would need the network to exist
+    then_passed(world)
 
 
 @pytest.mark.parametrize("kind", ["secrets", "configs"])

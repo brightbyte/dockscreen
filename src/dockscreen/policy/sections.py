@@ -18,6 +18,9 @@ from types import MappingProxyType
 from dockscreen.model.image import repository
 from dockscreen.model.settings import Config, ConfigSection, SectionMatch
 
+# The settings whose sections add to the lists before them, instead of replacing them.
+LIST_KEYS = ("mount_dirs", "security_opts", "network_modes", "external_networks")
+
 
 def effective_settings(config: Config, repository: str | None = None, directory: str | None = None) -> Config:
     """Returns the settings for an image pulled from repository, in the project whose directory is
@@ -50,9 +53,9 @@ def _amend(config: Config, section: ConfigSection) -> Config:
     """
     changes = {key: getattr(section, key) for key in ("user", "default_user", "default_home", "nobody_range")
                if getattr(section, key) is not None}
-    list_keys = [key for key in ("mount_dirs", "security_opts") if getattr(section, key)]
+    list_keys = [key for key in LIST_KEYS if getattr(section, key)]
     configured_keys = frozenset({*config.configured_keys, *changes, *list_keys})
-    for key in ("mount_dirs", "security_opts"):
+    for key in LIST_KEYS:
         previous_values = getattr(config, key)
         changes[key] = (*previous_values, *(v for v in getattr(section, key) if v not in previous_values))
     return config._replace(**changes, configured_keys=configured_keys)

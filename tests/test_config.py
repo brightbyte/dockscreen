@@ -37,6 +37,8 @@ default_home = "/var/empty"
 nobody_range = [70000, 70010]
 mount_dirs = ["/data"]
 security_opts = ["seccomp=/etc/docker/strict.json"]
+network_modes = ["bridge"]
+external_networks = ["shared_egress"]
 docker = "/usr/local/bin/docker"
 
 [images.mariadb]
@@ -52,6 +54,8 @@ security_opts = ["apparmor=acme"]
 [projects."/home/me/src/shop"]
 default_user = "5000:5000"
 nobody_range = [80000, 80010]
+network_modes = ["host"]
+external_networks = ["shop_egress"]
 ''')
     settings = load(path)
     assert settings.user == (4100, 4101)
@@ -60,6 +64,8 @@ nobody_range = [80000, 80010]
     assert settings.nobody_range == (70000, 70010)
     assert settings.mount_dirs == ("/data",)
     assert settings.security_opts == ("seccomp=/etc/docker/strict.json",)
+    assert settings.network_modes == ("bridge",)
+    assert settings.external_networks == ("shared_egress",)
     assert settings.docker == "/usr/local/bin/docker"
     assert settings.configured_keys == config.SETTINGS  # docker is not a setting the sections can have
     assert dict(settings.images) == {
@@ -67,7 +73,8 @@ nobody_range = [80000, 80010]
         "ghcr.io/acme/app": ConfigSection(security_opts=("apparmor=acme",)),
         "ghcr.io/acme/tool": ConfigSection(default_home="")}  # "" is a choice: no HOME
     assert dict(settings.projects) == {
-        "/home/me/src/shop": ConfigSection(default_user=(5000, 5000), nobody_range=(80000, 80010))}
+        "/home/me/src/shop": ConfigSection(default_user=(5000, 5000), nobody_range=(80000, 80010),
+                                           network_modes=("host",), external_networks=("shop_egress",))}
 
 
 def test_the_users_file_overrides_the_system_file_key_by_key_and_section_by_section(tmp_path):
@@ -112,6 +119,12 @@ user = "5000:5000"
     ('[images]\nmariadb = "999:999"', "images 'mariadb' must be a table"),
     ('[projects.shop]\nuser = "1:1"', "projects 'shop' must be an absolute directory"),
     ('security_opts = "seccomp=x"', "security_opts must be a list of security options"),
+    ('network_modes = "bridge"', "network_modes must be a list of bridge, host"),
+    ('network_modes = ["macvlan"]', "network_modes must be a list of bridge, host"),
+    ('external_networks = "egress"', "external_networks must be a list of network names"),
+    ('external_networks = [""]', "external_networks must be a list of network names"),
+    ('[images.mariadb]\nnetwork_modes = ["host"]',
+     "images 'mariadb' network_modes applies to projects, not images"),
     ('[image_users]\nmariadb = "999:999"', "unknown key 'image_users'"),
     ("default_user = ", "c.toml"),  # not TOML
 ])
@@ -181,13 +194,17 @@ def test_the_template_examples_are_valid_settings(tmp_path):
     path = tmp_path / "config.toml"
     config._create_user_file(str(path))
     text = path.read_text()
-    for empty in ("#mount_dirs = []\n", "#security_opts = []\n"):
+    empty_lists = ("#mount_dirs = []\n", "#security_opts = []\n", "#network_modes = []\n",
+                   "#external_networks = []\n")
+    for empty in empty_lists:
         text = text.replace(empty, "")
     # settings and section headers are commented out as `#key` and `#[section]`, prose as `# text`
     path.write_text("\n".join(line[1:] if line.startswith("#") and not line.startswith("# ") else line
                               for line in text.splitlines()))
     settings = load(str(path))
     assert settings.mount_dirs == ("/srv/shared-data",)
+    assert settings.network_modes == ("bridge",)
+    assert settings.external_networks == ("shared_egress",)
     assert settings.images["docker.io/library/mariadb"].user == (999, 999)
     assert list(settings.projects) == ["/home/me/src/shop"]
 

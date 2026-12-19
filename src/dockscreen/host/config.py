@@ -28,7 +28,11 @@ from dockscreen.util import ids, messages
 
 SYSTEM_FILE = "/etc/dockscreen/config.toml"
 # What the top level, an image section and a project section may set.
-SETTINGS = frozenset({"user", "default_user", "default_home", "nobody_range", "mount_dirs", "security_opts"})
+SETTINGS = frozenset({"user", "default_user", "default_home", "nobody_range", "mount_dirs", "security_opts",
+                      "network_modes", "external_networks"})
+# Settings that the policy applies to a whole project, never per image: an image section could not set them.
+PROJECT_SETTINGS = frozenset({"network_modes", "external_networks"})
+NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "images", "projects"}
 
 
@@ -108,7 +112,7 @@ def _merge(config: Config, path: str, data: dict[str, Any]) -> Config:
     unknown_keys = sorted(set(data) - KEYS)
     if unknown_keys:
         raise ConfigError(f"{path}: unknown key {unknown_keys[0]!r}")
-    image_sections = {_repository_key(path, name): _section(path, f"images {name!r}", value)
+    image_sections = {_repository_key(path, name): _image_section(path, name, value)
                       for name, value in _table(path, "images", data.get("images", {})).items()}
     project_sections = {_project_key(path, name): _section(path, f"projects {name!r}", value)
                         for name, value in _table(path, "projects", data.get("projects", {})).items()}
@@ -129,6 +133,16 @@ def _table(path: str, key: str, value: object) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ConfigError(f"{path}: {key} must be a table of sections")
     return value
+
+
+def _image_section(path: str, name: str, data: object) -> ConfigSection:
+    """Returns the ConfigSection that data sets for the image section called name; raises ConfigError as
+    _section does, and for a setting that applies only to projects (PROJECT_SETTINGS).
+    """
+    project_keys = sorted(PROJECT_SETTINGS & set(data)) if isinstance(data, dict) else []
+    if project_keys:
+        raise ConfigError(f"{path}: images {name!r} {project_keys[0]} applies to projects, not images")
+    return _section(path, f"images {name!r}", data)
 
 
 def _section(path: str, section_name: str, data: object) -> ConfigSection:
@@ -163,6 +177,16 @@ def _section(path: str, section_name: str, data: object) -> ConfigSection:
         if not isinstance(value, list) or not all(isinstance(o, str) and o for o in value):
             raise ConfigError(f"{prefix}security_opts must be a list of security options")
         fields["security_opts"] = tuple(value)
+    if "network_modes" in data:
+        value = data["network_modes"]
+        if not isinstance(value, list) or not all(isinstance(m, str) and m in NETWORK_MODES for m in value):
+            raise ConfigError(f"{prefix}network_modes must be a list of {', '.join(sorted(NETWORK_MODES))}")
+        fields["network_modes"] = tuple(value)
+    if "external_networks" in data:
+        value = data["external_networks"]
+        if not isinstance(value, list) or not all(isinstance(n, str) and n for n in value):
+            raise ConfigError(f"{prefix}external_networks must be a list of network names")
+        fields["external_networks"] = tuple(value)
     return ConfigSection(**fields)
 
 
