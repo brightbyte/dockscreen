@@ -171,3 +171,28 @@ def test_a_service_without_a_running_container_closes_the_connection(capsys):
 
     assert asyncio.run(scenario()) == b""
     assert "service web: service web has no running container" in capsys.readouterr().err
+
+
+def test_the_listing_is_flushed_before_forwarding_starts(tmp_path, monkeypatch):
+    import io
+    import sys
+
+    class PipeLike(io.StringIO):
+        """A stdout that, like a pipe, shows only what was flushed."""
+        shown = ""
+
+        def flush(self):
+            self.shown = self.getvalue()
+
+    pipe = PipeLike()
+    monkeypatch.setattr(sys, "stdout", pipe)
+    shown_while_serving = []
+
+    async def serve(listeners, connect):
+        shown_while_serving.append(pipe.shown)
+        for listener in listeners:
+            listener.socket.close()
+
+    run_forward(tmp_path, project(port(None)), serve=serve, monkeypatch=monkeypatch)
+
+    assert "-> web:80" in shown_while_serving[0]

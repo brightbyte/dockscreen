@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import errno
 import socket
+import sys
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, NamedTuple
 
@@ -98,6 +99,7 @@ def forward(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         return 1
     for listener in listeners:
         messages.print_line(f"{listener.address} -> {listener.mapping.service}:{listener.mapping.target}")
+    sys.stdout.flush()  # the listing must show now, though stdout may be a pipe and the command runs on
     connect = _connector(docker, project.definition.get("name", ""))
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(_serve(listeners, connect))
