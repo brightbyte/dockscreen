@@ -19,6 +19,7 @@ import re
 import pytest
 from realdocker import ALPINE, NGINX, REDIS, WEBAPP_APP
 from steps import (
+    given_compose,
     given_env,
     given_example_project,
     given_file,
@@ -172,6 +173,7 @@ def test_brief_prints_only_the_verdict_when_it_passes(world):
 def test_a_service_that_needs_nothing_changed_gets_no_hint_at_harden(world):
     given_image(world, ALPINE)
     given_service(world, "app", user="65534:65534", cap_drop=["ALL"], security_opt=["no-new-privileges:true"])
+    given_compose(world, "networks", {"default": {"internal": True}})
     when_dockscreen(world, "compose", "audit")
     then_passed(world)
     assert "harden" not in world.output and "added cap_drop" not in world.output, world.report()
