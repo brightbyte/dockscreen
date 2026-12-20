@@ -13,8 +13,9 @@ from typing import Any, NamedTuple
 from dockscreen.policy.hostgateway import service_networks, services_of
 from dockscreen.policy.notice import Notice, NoticeSeverity
 
-UNPUBLISHED_HELP = ("`docker compose forward` forwards them from this host; --allow-bridge publishes "
-                    "them")
+UNPUBLISHED_HELP = ("`docker compose forward` forwards them from this host; --allow-bridge publishes them "
+                    'for one run, and network_modes = ["bridge"] in the project\'s section of the config file '
+                    "for every run")
 
 
 class PortMapping(NamedTuple):
