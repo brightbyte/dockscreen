@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from dockscreen.host import idmapping
 from dockscreen.model import image
+from dockscreen.model.networking import NetworkMode, NetworkModeKind
 from dockscreen.model.origin import Origin
 from dockscreen.policy.rules.base import (
     BRIDGE_OPTION_HINT,
@@ -88,9 +89,6 @@ FORBIDDEN_KEYS = (
 # the host's ports. Another container's network sees that container's traffic and its localhost. A tuple: the
 # order of the checks is the order of the problems reported.
 NAMESPACE_KEYS = ("pid", "ipc", "uts", "userns_mode", "cgroup", "network_mode")
-# The network modes that put a container on docker's default bridge: `default` is what docker records for a
-# container created without --network.
-BRIDGE_MODES = frozenset({"bridge", "default"})
 IMAGE_ID_PREFIX = "sha256:"
 
 # Service keys whose value cannot widen access beyond the container. Network exposure (ports, extra_hosts,
@@ -160,17 +158,18 @@ class ServiceRules(RuleBase):
         services: if it is internal, or network_modes allows "bridge". Any other network by name was made
         outside, so external_networks must name it. Another container's network is refused.
         """
-        if mode == "none" or mode.startswith("service:"):
+        kind = NetworkMode.of(mode).kind
+        if kind in (NetworkModeKind.NONE, NetworkModeKind.SERVICE):
             return []
-        if mode in BRIDGE_MODES:
+        if kind is NetworkModeKind.BRIDGE:
             if "bridge" in self.network_modes:
                 return []
             return [self._with_config_hint(f"network_mode: {mode} reaches outside the project",
                                            '"bridge" to network_modes', directory,
                                            BRIDGE_OPTION_HINT)]
-        if mode == "host" and "host" in self.network_modes:
+        if kind is NetworkModeKind.HOST and "host" in self.network_modes:
             return []
-        if mode == "host" or mode.startswith("container:"):
+        if kind in (NetworkModeKind.HOST, NetworkModeKind.CONTAINER):
             return [f"network_mode: {mode} shares a namespace outside the project"]
         if mode in self.own_networks:
             if self.own_networks[mode] or "bridge" in self.network_modes:

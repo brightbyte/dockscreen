@@ -6,6 +6,7 @@ from fakes import FakeImages, compose_project, docker_dispatch
 
 from dockscreen.commands import compose_forward
 from dockscreen.commands.compose_forward import Listener
+from dockscreen.model.project import SERVICE_LABEL
 from dockscreen.policy.ports import PortMapping
 
 
@@ -22,7 +23,7 @@ class ForwardImages(FakeImages):
 
     def running_containers(self, labels):
         self.lookups += 1
-        service = labels[compose_forward.SERVICE_LABEL]
+        service = labels[SERVICE_LABEL]
         return [service] if service in self.addresses else []
 
     def inspect_container(self, ref):

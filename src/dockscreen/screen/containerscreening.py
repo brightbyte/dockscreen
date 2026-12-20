@@ -28,6 +28,7 @@ from typing import Any
 from dockscreen.host.docker import Docker, DockerError
 from dockscreen.model.container import Container
 from dockscreen.model.image import Image
+from dockscreen.model.networking import DaemonNetwork, NetworkMode, NetworkModeKind
 from dockscreen.model.origin import STRICT_ORIGINS, Origin
 from dockscreen.policy import finding
 from dockscreen.policy.commandlinepatch import CommandLinePatch
@@ -141,8 +142,7 @@ def own_networks(docker: Docker, container: Container, directory: str) -> dict[s
     - container: the container, as inspected
     - directory: the current directory, where the project must have been made
     """
-    names = (n for n in container.network_names
-             if n not in NOT_NAMED_MODES and not n.startswith(("container:", "service:")))
+    names = (n for n in container.network_names if NetworkMode.of(n).kind is NetworkModeKind.NETWORK)
     return {name: is_internal for name in names
             if (is_internal := _project_network_internal(docker, name, directory)) is not None}
 
@@ -152,22 +152,15 @@ def _project_network_internal(docker: Docker, name: str, directory: str) -> bool
     (own_networks); otherwise None.
     """
     try:
-        network = docker.inspect_network(name)
-        labels = network.get("Labels") or {}
-        project, key = labels.get(inspect.PROJECT_LABEL), labels.get(NETWORK_LABEL)
-        if not project or not key or network.get("Name") != f"{project}_{key}":
+        network = DaemonNetwork.from_inspect(docker.inspect_network(name))
+        if network.compose_project is None:
             return None
-        directories = inspect.working_directories(project, docker)
+        directories = inspect.working_directories(network.compose_project, docker)
     except DockerError:
         return None
     if not directories or any(d != directory for d in directories):
         return None
-    return bool(network.get("Internal"))
-
-
-# The network modes that name no network of a project.
-NOT_NAMED_MODES = frozenset({"none", "host", "bridge", "default"})
-NETWORK_LABEL = "com.docker.compose.network"
+    return network.is_internal
 
 
 def check_existing(screener: Screener, ref: str, is_strict: bool) -> list[ReportEntry]:

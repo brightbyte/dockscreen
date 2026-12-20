@@ -3,8 +3,9 @@ from ipaddress import IPv4Address, IPv4Network
 import pytest
 from fakes import texts
 
+from dockscreen.model.networking import DaemonNetwork
 from dockscreen.policy import hostgateway
-from dockscreen.policy.hostgateway import AddressSpace, DaemonNetwork
+from dockscreen.policy.hostgateway import AddressSpace
 
 POOL = "172.31.0.0/16"
 

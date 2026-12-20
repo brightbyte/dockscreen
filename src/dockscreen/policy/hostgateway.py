@@ -17,44 +17,18 @@ each time compose makes it.
 """
 
 import hashlib
-import ipaddress
 from collections.abc import Iterable, Mapping
 from ipaddress import IPv4Address, IPv4Network
 from typing import Any, NamedTuple, Self
 
+from dockscreen.model import networking
+from dockscreen.model.networking import DaemonNetwork, DeclaredNetwork
+from dockscreen.model.project import services_of
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution
 
 HOST_GATEWAY = "host-gateway"
 SUBNET_PREFIX = 24
-
-
-class DaemonNetwork(NamedTuple):
-    """Record of a network as the daemon has it. It holds what the host's address on the network depends
-    on: the name, whether it is internal, and its IPv4 subnet and gateway.
-
-    Instances come from DaemonNetwork.from_inspect.
-
-    Attributes:
-    - name: the network's name
-    - is_internal: whether the network is internal
-    - subnet: its IPv4 subnet, or None if it has none
-    - gateway: the host's address on it, or None if it has none
-    """
-    name: str
-    is_internal: bool
-    subnet: IPv4Network | None
-    gateway: IPv4Address | None
-
-    @classmethod
-    def from_inspect(cls, data: Mapping[str, Any]) -> Self:
-        """Returns the network that `docker network inspect` describes with data."""
-        for entry in (data.get("IPAM") or {}).get("Config") or []:
-            subnet, gateway = _ipv4_network(entry.get("Subnet")), _ipv4_address(entry.get("Gateway"))
-            if subnet:
-                return cls(data.get("Name", ""), bool(data.get("Internal")), subnet,
-                           gateway or _first_host(subnet))
-        return cls(data.get("Name", ""), bool(data.get("Internal")), None, None)
 
 
 class AddressSpace(NamedTuple):
@@ -76,15 +50,25 @@ class AddressSpace(NamedTuple):
         return cls({n.name: n for n in networks}, tuple(r for r in routes if r.prefixlen > 0),
                    IPv4Network(pool))
 
+    def is_internal(self, declared_network: DeclaredNetwork) -> bool:
+        """Tells whether declared_network is internal, as the project declares it, or, for an external
+        network, as the daemon has it. An external network that the daemon does not have, or has without a
+        gateway, counts as not internal: the host has no address on it to map host-gateway to.
+        """
+        if not declared_network.is_external:
+            return declared_network.is_internal
+        daemon_network = self.networks.get(declared_network.name)
+        return bool(daemon_network and daemon_network.is_internal and daemon_network.gateway)
+
 
 def needs_addresses(definition: Mapping[str, Any]) -> bool:
     """Tells whether changes may change definition, the hardened one, so that it needs the address space: a
-    service maps a name to host-gateway, and every network it is on is internal or external.
+    service maps a name to host-gateway, and every network it is on may be internal
+    (DeclaredNetwork.may_be_internal). Telling which external networks are internal is left to changes.
     """
-    networks = definition.get("networks") or {}
-    return any(_maps_host_gateway(service.get("extra_hosts")) and service_networks(service)
-               and all((networks.get(key) or {}).get("internal") or (networks.get(key) or {}).get("external")
-                       for key in service_networks(service))
+    return any(_maps_host_gateway(service.get("extra_hosts"))
+               and (keys := networking.network_keys(service))
+               and all(DeclaredNetwork.of(definition, key).may_be_internal for key in keys)
                for service in services_of(definition).values())
 
 
@@ -102,94 +86,71 @@ def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
     - definition: the project's definition, hardened (hardening.changes)
     - space: the addresses the daemon and the host use, and the pool
     """
-    project_networks = definition.get("networks") or {}
     gateways: dict[str, IPv4Address | None] = {}
     pins: list[Substitution] = []
     mappings: list[Substitution] = []
     taken = [*(n.subnet for n in space.networks.values() if n.subnet), *space.routes]
     for name, service in services_of(definition).items():
         extra_hosts = service.get("extra_hosts")
-        keys = service_networks(service)
-        if not _maps_host_gateway(extra_hosts) or not keys \
-                or not all(_is_internal(project_networks.get(key) or {}, space) for key in keys):
+        service_networks = [DeclaredNetwork.of(definition, key) for key in networking.network_keys(service)]
+        if not _maps_host_gateway(extra_hosts) or not service_networks \
+                or not all(space.is_internal(n) for n in service_networks):
             continue
-        key = keys[0]
+        first_network = service_networks[0]
+        key = first_network.key
         if key not in gateways:
-            pin = _pinned_subnet(definition, key, space, taken)
+            pin = _pinned_subnet(first_network, space, taken)
             if pin:
                 pins.append(pin[0])
-            gateways[key] = pin[1] if pin else _gateway(project_networks.get(key) or {}, space)
+            gateways[key] = pin[1] if pin else _gateway(first_network, space)
         gateway = gateways[key]
         if gateway is not None:
             mappings.append(_mapping(name, extra_hosts, key, gateway))
     return ProjectPatch.of([*pins, *mappings])
 
 
-def services_of(definition: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Returns the services of definition, with {} for a service that compose wrote as null."""
-    return {name: service or {} for name, service in (definition.get("services") or {}).items()}
-
-
-def service_networks(service: Mapping[str, Any]) -> list[str]:
-    """Returns the keys of the networks service is on, in the order compose gives them. A service with a
-    network_mode is on none of the project's networks, and one that names none is on the default network.
+def _gateway(declared_network: DeclaredNetwork, space: AddressSpace) -> IPv4Address | None:
+    """Returns the host's address on declared_network, which the project does not make or already pins;
+    None if nothing tells.
     """
-    if service.get("network_mode"):
-        return []
-    return list(service.get("networks") or {}) or ["default"]
-
-
-def _is_internal(network: Mapping[str, Any], space: AddressSpace) -> bool:
-    """Tells whether network is internal. For an external network, the daemon tells; one it does not have
-    counts as not internal.
-    """
-    if not network.get("external"):
-        return bool(network.get("internal"))
-    daemon_network = space.networks.get(network.get("name", ""))
-    return bool(daemon_network and daemon_network.is_internal and daemon_network.gateway)
-
-
-def _gateway(network: Mapping[str, Any], space: AddressSpace) -> IPv4Address | None:
-    """Returns the host's address on network, which the project does not make or already pins; None if
-    nothing tells.
-    """
-    if network.get("external"):
-        daemon_network = space.networks.get(network.get("name", ""))
+    if declared_network.is_external:
+        daemon_network = space.networks.get(declared_network.name)
         return daemon_network.gateway if daemon_network else None
-    for entry in (network.get("ipam") or {}).get("config") or []:
-        subnet = _ipv4_network(entry.get("subnet"))
+    for entry in (declared_network.definition.get("ipam") or {}).get("config") or []:
+        subnet = networking.ipv4_network(entry.get("subnet"))
         if subnet:
-            return _ipv4_address(entry.get("gateway")) or _first_host(subnet)
+            return networking.ipv4_address(entry.get("gateway")) or networking.first_host(subnet)
     return None
 
 
-def _pinned_subnet(definition: Mapping[str, Any], key: str, space: AddressSpace,
+def _pinned_subnet(declared_network: DeclaredNetwork, space: AddressSpace,
                    taken: list[IPv4Network]) -> tuple[Substitution, IPv4Address] | None:
-    """Returns the substitution that pins the subnet of the network called key, with the host's address on
-    it; None if the project does not make the network or already gives its ipam config. A subnet it
-    chooses is added to taken.
+    """Returns the substitution that pins the subnet of declared_network, with the host's address on it;
+    None if the project does not make the network or already gives its ipam config. A subnet it chooses is
+    added to taken.
 
     The subnet is the one docker has for the network now, so that compose finds the network's config
     unchanged; otherwise it is a free one from the pool (_free_subnet).
     """
-    network = (definition.get("networks") or {}).get(key) or {}
-    ipam = network.get("ipam") or {}
-    if network.get("external") or ipam.get("config"):
+    ipam = declared_network.definition.get("ipam") or {}
+    if declared_network.is_external or ipam.get("config"):
         return None
-    name = network.get("name") or f"{definition.get('name')}_{key}"
+    name = declared_network.name
     daemon_network = space.networks.get(name)
     if daemon_network and daemon_network.subnet and daemon_network.gateway:
         subnet, gateway = daemon_network.subnet, daemon_network.gateway
         how = "kept the subnet docker gave it"
     else:
         subnet = _free_subnet(name, space.pool, taken)
-        gateway, how = _first_host(subnet), "assigned it a free subnet"
+        gateway, how = networking.first_host(subnet), "assigned it a free subnet"
         taken.append(subnet)
     text = (f"{how}, {subnet}, so that its services reach the host at {gateway} "
             f"for {HOST_GATEWAY} in extra_hosts")
     config_entry = {"subnet": str(subnet), "gateway": str(gateway)}
     notice = Notice(text, NoticeSeverity.INFO)
-    return Substitution(key, "ipam", {**ipam, "config": [config_entry]}, notice, section="networks"), gateway
+    substitution = Substitution(declared_network.key, "ipam", {**ipam, "config": [config_entry]}, notice,
+                                section="networks")
+    return substitution, gateway
 
 
 def _free_subnet(name: str, pool: IPv4Network, taken: list[IPv4Network]) -> IPv4Network:
@@ -259,26 +220,3 @@ def _with_entry_gateway(entry: Any, gateway: str) -> Any:
     host, address = _split_entry(entry)
     separator = entry[len(host)]
     return f"{host}{separator}{gateway}" if address == HOST_GATEWAY else entry
-
-
-def _first_host(subnet: IPv4Network | str) -> IPv4Address:
-    """Returns the first host address of subnet, which docker gives the bridge by default."""
-    return next(IPv4Network(subnet).hosts())
-
-
-def _ipv4_network(value: Any) -> IPv4Network | None:
-    """Returns value as an IPv4 network, or None if it is not one (an IPv6 subnet, or nothing)."""
-    try:
-        network = ipaddress.ip_network(value, strict=False) if value else None
-    except ValueError:
-        return None
-    return network if isinstance(network, IPv4Network) else None
-
-
-def _ipv4_address(value: Any) -> IPv4Address | None:
-    """Returns value as an IPv4 address, or None if it is not one."""
-    try:
-        address = ipaddress.ip_address(value) if value else None
-    except ValueError:
-        return None
-    return address if isinstance(address, IPv4Address) else None

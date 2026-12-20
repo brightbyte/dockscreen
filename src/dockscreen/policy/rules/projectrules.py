@@ -8,6 +8,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from dockscreen.model.mounts import BIND_FLAGS, mount_flags
+from dockscreen.model.networking import DeclaredNetwork
 from dockscreen.model.project import ProjectLocation
 from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding
@@ -111,39 +112,32 @@ class ProjectRules(RuleBase):
             return [*problems, self._outside_problem(f"device {device!r}", directory)]
         return problems
 
-    def _check_network(self, key: str, network: dict[str, Any] | None, project: str | None,
-                       directory: str) -> list[str]:
-        """Checks the top-level network called key, of the project called project, whose directory is
-        directory. Returns the problems with its keys, scope, reach, drivers and options (see NETWORK_DRIVERS
-        and NETWORK_DRIVER_OPTS). A plugin IPAM driver is code on the host too.
+    def _check_network(self, network: DeclaredNetwork, directory: str) -> list[str]:
+        """Checks a top-level network of the project in directory. Returns the problems with its keys, scope,
+        reach, drivers and options (see NETWORK_DRIVERS and NETWORK_DRIVER_OPTS). A plugin IPAM driver is
+        code on the host too.
 
         The network must be internal unless network_modes allows "bridge"; it may be external if
         external_networks names it.
         """
-        network = network or {}
-        problems = unknown_key_problems(network, NETWORK_KEYS, "key")
-        if network.get("external"):
-            return [*problems, *self._check_external_network(key, network, directory)]
-        problems += _check_scope(key, network, project)
-        if not network.get("internal") and "bridge" not in self.network_modes:
+        keys = network.definition
+        problems = unknown_key_problems(keys, NETWORK_KEYS, "key")
+        if network.is_external:
+            return [*problems, *self._external_network_problems(network.name, directory)]
+        problems += _check_scope(network.key, keys, network.project_name)
+        if not network.is_internal and "bridge" not in self.network_modes:
             problems.append(self._with_config_hint("the network is not internal, so it reaches outside the "
                                                    "project", '"bridge" to network_modes', directory,
                                                    BRIDGE_OPTION_HINT))
-        if network.get("driver") not in NETWORK_DRIVERS:
-            problems.append(f"driver {network.get('driver')!r} is not allowed")
-        problems += unknown_key_problems(network.get("driver_opts") or {}, NETWORK_DRIVER_OPTS,
+        if keys.get("driver") not in NETWORK_DRIVERS:
+            problems.append(f"driver {keys.get('driver')!r} is not allowed")
+        problems += unknown_key_problems(keys.get("driver_opts") or {}, NETWORK_DRIVER_OPTS,
                                          "driver_opts key")
-        ipam = network.get("ipam") or {}
+        ipam = keys.get("ipam") or {}
         problems += unknown_key_problems(ipam, IPAM_KEYS, "ipam key")
         if ipam.get("driver") not in (None, "", "default"):
             problems.append(f"ipam driver {ipam['driver']!r} is not allowed")
         return problems
-
-    def _check_external_network(self, key: str, network: dict[str, Any], directory: str) -> list[str]:
-        """Returns a problem unless external_networks names the external network called key. Its other keys
-        do not matter: compose uses the network as it exists.
-        """
-        return self._external_network_problems(network.get("name") or key, directory)
 
     def _check_file_sources(self, config: dict[str, Any], directory: str) -> list[Finding]:
         """Checks the top-level secrets and configs of the project in directory. Building and running the
@@ -263,7 +257,7 @@ class ProjectRules(RuleBase):
                         help="pass -p NAME to choose the name yourself")]
 
 
-def _check_scope(key: str, item: dict[str, Any], project: str | None) -> list[str]:
+def _check_scope(key: str, item: Mapping[str, Any], project: str | None) -> list[str]:
     """Returns a problem unless the volume or network item called key belongs to project, by its name.
 
     Compose names a volume `<project>_<key>`. But `name:` replaces that name, and `external: true` uses a

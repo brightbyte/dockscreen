@@ -52,6 +52,7 @@ from typing import Any, NamedTuple, Self
 from dockscreen.host import routes, shellenv
 from dockscreen.host.docker import Docker, DockerError, is_remote
 from dockscreen.host.runtime import Runtime
+from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
 from dockscreen.policy import finding, hardening, hostgateway, policy
@@ -179,7 +180,7 @@ def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.Addr
     networks, and the routes of this host if the daemon is this host's own. Raises DockerError if docker
     cannot list its networks.
     """
-    networks = [hostgateway.DaemonNetwork.from_inspect(n) for n in runtime.docker.networks()]
+    networks = [DaemonNetwork.from_inspect(n) for n in runtime.docker.networks()]
     host_routes = [] if is_remote_daemon else routes.ipv4_routes()
     return hostgateway.AddressSpace.of(networks, host_routes, runtime.settings.subnet_pool)
 

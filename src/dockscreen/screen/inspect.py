@@ -18,7 +18,7 @@ from typing import Any
 from dockscreen.host import config
 from dockscreen.host.docker import Docker, DockerError
 from dockscreen.host.runtime import Runtime
-from dockscreen.model.project import Project, ProjectLocation
+from dockscreen.model.project import PROJECT_LABEL, WORKING_DIR_LABEL, Project, ProjectLocation
 from dockscreen.model.settings import all_mount_dirs
 from dockscreen.policy import policy
 from dockscreen.policy.finding import Finding, Verdict
@@ -122,11 +122,6 @@ def _load_config(global_args: Sequence[str], docker: Docker) -> dict[str, Any]:
         return json.loads(result.stdout)
     except ValueError as e:
         raise DockerError(f"cannot parse docker compose config output: {e}")
-
-
-# compose labels each container with its project's name and the directory it was made from
-PROJECT_LABEL = "com.docker.compose.project"
-WORKING_DIR_LABEL = "com.docker.compose.project.working_dir"
 
 
 def working_directories(name: str, docker: Docker) -> list[str]:

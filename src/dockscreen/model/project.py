@@ -21,6 +21,13 @@ from dockscreen.model.image import Image, ImageInspection, UnseenImage
 from dockscreen.model.origin import Origin
 from dockscreen.util import ids
 
+# compose labels each container and network it makes with its project's name, a container also with its
+# service and the directory it was made from, and a network with its key in the project
+PROJECT_LABEL = "com.docker.compose.project"
+SERVICE_LABEL = "com.docker.compose.service"
+WORKING_DIR_LABEL = "com.docker.compose.project.working_dir"
+NETWORK_LABEL = "com.docker.compose.network"
+
 
 class ProjectLocation(NamedTuple):
     """Record of a compose project's location, as compose would find it, and of anything that makes the
@@ -143,6 +150,13 @@ class Service(NamedTuple):
     def origin_of(self, key: str) -> Origin:
         """Returns where the value of key comes from: the project, unless dockscreen set it."""
         return (self.project.origins.get(self.name) or {}).get(key, Origin.PROJECT)
+
+
+def services_of(definition: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Returns the services of definition, a project's definition, with {} for a service that compose wrote
+    as null.
+    """
+    return {name: service or {} for name, service in (definition.get("services") or {}).items()}
 
 
 class ServiceImages(NamedTuple):

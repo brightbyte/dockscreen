@@ -11,6 +11,7 @@ from typing import Any
 from dockscreen.commands import compose_forward, helptext
 from dockscreen.host.docker import Docker, DockerError
 from dockscreen.host.runtime import Runtime
+from dockscreen.model.project import PROJECT_LABEL, SERVICE_LABEL
 from dockscreen.policy.ports import PortMapping
 from dockscreen.util import commandline, messages
 
@@ -68,7 +69,7 @@ def _lines(mapping: PortMapping, docker: Docker, project_name: str, is_reachable
     - project_name: the name of the project
     - is_reachable: whether this host reaches the containers' own addresses
     """
-    labels = {compose_forward.PROJECT_LABEL: project_name, compose_forward.SERVICE_LABEL: mapping.service}
+    labels = {PROJECT_LABEL: project_name, SERVICE_LABEL: mapping.service}
     containers = [docker.inspect_container(c) for c in docker.running_containers(labels)]
     if not containers:
         return [messages.Message(messages.WARN, f"{mapping.service}:{_port(mapping)}: no running container")]

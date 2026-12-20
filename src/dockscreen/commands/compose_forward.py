@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 from dockscreen.commands import helptext
 from dockscreen.host.docker import Docker, DockerError, is_remote
 from dockscreen.host.runtime import Runtime
-from dockscreen.model.project import Project
+from dockscreen.model.project import PROJECT_LABEL, SERVICE_LABEL, Project
 from dockscreen.policy import ports
 from dockscreen.policy.ports import PortMapping
 from dockscreen.screen import inspect
@@ -30,7 +30,6 @@ from dockscreen.util import commandline, messages
 
 ADDRESS_OPTION = "--address"
 LOOPBACK = "127.0.0.1"
-PROJECT_LABEL, SERVICE_LABEL = "com.docker.compose.project", "com.docker.compose.service"
 USAGE = f"usage: dockscreen compose [compose options] forward [{ADDRESS_OPTION} ADDRESS] [SERVICE...]"
 PRIVILEGED_PORT_HELP = ("ports below net.ipv4.ip_unprivileged_port_start need root; lower that sysctl, or "
                         "publish another port")

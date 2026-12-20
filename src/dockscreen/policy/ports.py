@@ -10,7 +10,9 @@ ports from this host instead (commands.compose_forward).
 from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple
 
-from dockscreen.policy.hostgateway import service_networks, services_of
+from dockscreen.model import networking
+from dockscreen.model.networking import DeclaredNetwork
+from dockscreen.model.project import services_of
 from dockscreen.policy.notice import Notice, NoticeSeverity
 
 UNPUBLISHED_HELP = ("`docker compose list-ports` says where they are reached; --allow-bridge publishes "
@@ -64,13 +66,11 @@ def unpublished_notices(definition: Mapping[str, Any]) -> list[Notice]:
     Parameters:
     - definition: the project's definition, hardened (hardening.changes)
     """
-    networks = definition.get("networks") or {}
     notices = []
     for name, service in services_of(definition).items():
-        keys = service_networks(service)
+        keys = networking.network_keys(service)
         ports = service.get("ports") or []
-        if ports and keys and all((networks.get(key) or {}).get("internal")
-                                  and not (networks.get(key) or {}).get("external") for key in keys):
+        if ports and keys and all(DeclaredNetwork.of(definition, key).is_internal for key in keys):
             mappings = ", ".join(str(_mapping(name, port)) for port in ports)
             notices.append(Notice(f"ports {mappings} not published: its networks are internal; "
                                   "`docker compose forward` forwards them",

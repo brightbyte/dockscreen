@@ -1,6 +1,6 @@
 from fakes import FakeImages, compose_project, docker_dispatch
 
-from dockscreen.commands import compose_forward
+from dockscreen.model.project import SERVICE_LABEL
 from dockscreen.util import messages
 
 
@@ -15,7 +15,7 @@ class ContainerImages(FakeImages):
         return self.rootless
 
     def running_containers(self, labels):
-        service = labels[compose_forward.SERVICE_LABEL]
+        service = labels[SERVICE_LABEL]
         return [f"{service}#{n}" for n in range(len(self.containers.get(service, [])))]
 
     def inspect_container(self, ref):

@@ -24,6 +24,7 @@ override the permissions of mounted host files (rules.servicerules, CAP_DROP).
 import json
 from typing import Any
 
+from dockscreen.model import networking
 from dockscreen.model.origin import Origin
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
@@ -47,7 +48,7 @@ def changes(config: dict[str, Any], policy: Policy) -> ProjectPatch:
                                          *_build_policy_substitutions(name, service)])
         patch += policy.resolve_user_names(name, service) + default_patch
     if "bridge" not in policy.network_modes:
-        patch += ProjectPatch.of(_internal_network_substitutions(config.get("networks") or {}))
+        patch += ProjectPatch.of(_internal_network_substitutions(config))
     return patch
 
 
@@ -89,13 +90,12 @@ def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Subs
     return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN)]
 
 
-def _internal_network_substitutions(networks: dict[str, Any]) -> list[Substitution]:
-    """Returns the substitutions that make internal each network in networks that the project makes and
-    that is not internal yet.
+def _internal_network_substitutions(config: dict[str, Any]) -> list[Substitution]:
+    """Returns the substitutions that make internal each network of config that the project makes and that
+    is not internal yet.
     """
-    return [Substitution(name, "internal", True, group=INTERNAL_NETWORKS, section="networks")
-            for name, network in networks.items()
-            if not (network or {}).get("external") and not (network or {}).get("internal")]
+    return [Substitution(n.key, "internal", True, group=INTERNAL_NETWORKS, section="networks")
+            for n in networking.declared_networks(config) if not n.is_external and not n.is_internal]
 
 
 def _default_substitution(name: str, key: str, declared_values: list[Any] | None, value: str,

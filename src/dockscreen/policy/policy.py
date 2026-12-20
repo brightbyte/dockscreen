@@ -28,6 +28,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Self
 
+from dockscreen.model import networking
 from dockscreen.model.container import Container
 from dockscreen.model.image import ImageInspection, UnseenImage
 from dockscreen.model.origin import TRUSTED_ORIGINS, Origin
@@ -160,9 +161,9 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         for key, volume in project.volumes.items():
             volume_problems = self._check_volume(key, volume, name, project.directory)
             problems += finding.refusals(volume_problems, f"volume {key}")
-        for key, network in (config.get("networks") or {}).items():
-            network_problems = self._check_network(key, network, name, project.directory)
-            problems += finding.refusals(network_problems, f"network {key}")
+        for network in networking.declared_networks(config):
+            network_problems = self._check_network(network, project.directory)
+            problems += finding.refusals(network_problems, f"network {network.key}")
         problems += self._check_file_sources(config, project.directory)
         return problems + self.check_location(project.location)
 
