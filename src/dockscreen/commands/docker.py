@@ -13,6 +13,7 @@ from dockscreen.commands import (
     docker_bake,
     docker_compose,
     docker_create,
+    docker_dockscreen,
     docker_exec,
     docker_run,
     docker_start,
@@ -50,6 +51,7 @@ HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyType({
     "exec": docker_exec.help,
     "audit": docker_run.help,
     "compose": docker_compose.help,
+    "dockscreen": docker_dockscreen.help,
 })
 
 
@@ -86,6 +88,8 @@ class DockerCommand:
         if cli.is_bridge_allowed and cmd not in SCREENED_COMMANDS:
             return Report.refusal(commandline.ALLOW_BRIDGE_REFUSAL).show()
         runtime = self.runtime.with_network_mode("bridge") if cli.is_bridge_allowed else self.runtime
+        if cmd == "dockscreen":
+            return docker_dockscreen.gate(cli)
         if cmd == "audit":
             return docker_run.audit(cli, runtime)
         if cmd == "compose":

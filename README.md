@@ -91,11 +91,12 @@ The restrictions imposed by docker-fw can be bypassed using `--network host`, or
 
 | Command | |
 |---|---|
-| `dockscreen compose audit [--brief]` | run the checks and report, without starting anything (it pulls and builds) |
+| `dockscreen compose audit [--brief]` | run the checks and report, without starting anything (it pulls, but builds nothing) |
 | `dockscreen compose forward [--address ADDRESS] [SERVICE...]` | forward the TCP ports the services publish from 127.0.0.1 (or ADDRESS) to their containers, until interrupted; for ports that internal networks do not publish |
 | `dockscreen compose list-ports [SERVICE...]` | list where this host reaches the ports the services publish, as docker has them now: the address docker bound, or the container's own address for a port that internal networks do not publish |
 | `dockscreen compose harden` (also `fix`) | print a compose override that fixes the problems that have a safe fix; the rest is listed as comments |
 | `dockscreen audit [--brief] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
+| `dockscreen dockscreen version [--json]` | print dockscreen's version, and with `--json` the features it supports (`strict-screen`, `allow-me`, `allow-bridge`, `image-repos`, ...). The real docker refuses this command, so a tool can run `docker dockscreen version` to find out whether dockscreen wraps its docker before it passes dockscreen's own options |
 
 ## Configuration
 

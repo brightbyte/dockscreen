@@ -6,6 +6,7 @@ Rules (docker_cli, commands.docker, docker_compose, ComposeCommand, runtime, con
   typed, and so does everything after --skip-screening, with a warning;
 - dockscreen's own options go before the command; --strict-screen is refused for the commands that do not
   support it; docker options before `compose` are refused;
+- `docker dockscreen version` answers for dockscreen, which the real docker refuses: a tool's probe;
 - the real docker is the one the config file names, or the first on PATH that is not dockscreen; empty
   and relative PATH entries are skipped and warned about, and without a docker dockscreen stops;
 - the config file is read only if it and every directory above it are owned by the user or root and
@@ -13,6 +14,7 @@ Rules (docker_cli, commands.docker, docker_compose, ComposeCommand, runtime, con
   created, with every setting commented out.
 """
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -212,6 +214,16 @@ def test_help_is_dockscreens_then_dockers(world, args, said, handed_on):
     then_said(world, said)
     calls = [c.argv for c in world.calls]
     assert calls == ([handed_on] if handed_on else []), world.report()
+
+
+def test_dockscreen_version_answers_where_the_real_docker_refuses(world):
+    when_dockscreen(world, "dockscreen", "version", "--json")
+    then_status(world, 0)
+    assert world.result is not None
+    said = json.loads(world.result.stdout)
+    assert said["name"] == "dockscreen" and "strict-screen" in said["features"], world.report()
+    assert not world.calls, world.report()
+    assert world.docker("dockscreen", "version").status != 0  # the real docker: no such command
 
 
 def test_compose_without_a_subcommand_is_handed_on(world):

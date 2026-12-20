@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fakes import FakeDocker, compose_project, docker_dispatch, make_runtime
 
@@ -322,3 +324,22 @@ def test_strict_screen_reaches_compose_run_and_no_other_compose_subcommand(monke
 
     assert dispatch(["--strict-screen", "compose", "run", "web"])[0] == 0
     assert seen[0][0].is_strict
+
+
+# --- docker dockscreen: the handshake ---------------------------------------------
+
+def test_dockscreen_version_says_that_dockscreen_wraps_docker_and_hands_nothing_on(capsys):
+    assert dispatch(["dockscreen", "version"]) == (0, [])
+    assert capsys.readouterr().out.startswith("dockscreen ")
+
+    assert dispatch(["dockscreen", "version", "--json"]) == (0, [])
+    said = json.loads(capsys.readouterr().out)
+    assert said["name"] == "dockscreen" and said["version"]
+    assert {"strict-screen", "allow-me", "allow-bridge", "image-repos"} <= set(said["features"])
+
+
+@pytest.mark.parametrize("argv, status", [
+    (["dockscreen"], 2), (["dockscreen", "versions"], 2), (["dockscreen", "version", "--yaml"], 2),
+    (["--strict-screen", "dockscreen", "version"], 1), (["--allow-me", "dockscreen", "version"], 1)])
+def test_dockscreen_refuses_what_it_does_not_know(argv, status):
+    assert dispatch(argv) == (status, [])
