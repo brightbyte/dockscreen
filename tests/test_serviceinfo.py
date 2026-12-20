@@ -31,10 +31,12 @@ def project(**services):
         name: {"image": f"{name}:1", **fields} for name, fields in (services or {"web": {}}).items()}}
 
 
-def prepare(config, images, args=(), active=("web",), codes=None, settings=None, chosen=frozenset()):
+def prepare(config, images, args=(), active=("web",), codes=None, settings=None, chosen=frozenset(),
+            is_build_requested=False):
     screener, recorder = make_screener(images, active=active, codes=codes, reads=lambda _: config,
                                        screener=configured_screener(images, settings))
-    found, failures = serviceinfo.prepare(COMMAND, project_of(config), list(args), screener, chosen)
+    found, failures = serviceinfo.prepare(COMMAND, project_of(config), list(args), screener, chosen,
+                                          is_build_requested)
     return screener.decide(project_of(config), found, failures), recorder, images
 
 
@@ -86,32 +88,50 @@ def test_the_command_line_pull_policy_overrides_the_projects():
     assert subcommands(recorder) == []
 
 
-@pytest.mark.parametrize("fields, args, present, built", [
-    ({}, [], False, True),                          # not there: built, as up would
-    ({}, [], True, False),                          # there: used
-    ({}, ["--build"], True, True),                  # up --build
-    ({"pull_policy": "build"}, [], True, True),     # policy build: always rebuilt
-    ({}, ["--no-build"], False, False),
+@pytest.mark.parametrize("fields, args, is_requested, present, built", [
+    ({}, [], False, True, False),                        # there: used
+    ({"pull_policy": "build"}, [], False, True, False),  # the project alone cannot start a build
+    ({}, [], True, True, True),                          # up --build, or watch
+    ({}, [], True, False, True),
+    ({}, ["--no-build"], True, True, False),
 ])
-def test_built_images_are_built_when_up_would_build_them(fields, args, present, built):
+def test_built_images_are_built_only_when_the_command_line_asks(fields, args, is_requested, present, built):
     config = project(web={"build": {"context": "/p"}, **fields})
     config["services"]["web"].pop("image")
     images = FakeImages(users={"proj-web": "app"}, local={"proj-web"} if present else set())
 
-    _, recorder, _ = prepare(config, images, args)
+    prepared, recorder, _ = prepare(config, images, args, is_build_requested=is_requested)
 
     assert subcommands(recorder) == ([["build", "--", "web"]] if built else [])
+    assert set(prepared.by_service) == {"web"}
+
+
+def test_an_image_that_is_not_built_is_refused_without_a_build():
+    config = project(web={}, app={"build": {"context": "/p"}}, api={"build": {"context": "/q"}})
+    for name in ("app", "api"):
+        config["services"][name].pop("image")
+    images = FakeImages(users={"web:1": "app"}, local=set())
+
+    prepared, recorder, images = prepare(config, images, active=("web", "app", "api"))
+
+    assert [(f.verdict, f.text) for f in prepared.report.findings] == [
+        (Verdict.REFUSED, "services api, app need to build their images: run `docker compose build api app`")]
+    assert subcommands(recorder) == [] and images.calls == []  # nothing pulled, built or looked at
+
+    prepared, _, _ = prepare(config, images, active=("app",))
+    assert texts(prepared.report.findings) == [
+        "service app needs to build its image: run `docker compose build app`"]
 
 
 def test_pulling_before_building_and_failure_stops_everything():
     config = project(web={}, app={"build": {"context": "/p"}})
     config["services"]["app"].pop("image")
     images = FakeImages(users={"web:1": "app", "proj-app": "app"}, local=set())
-    _, recorder, _ = prepare(config, images, active=("web", "app"))
+    _, recorder, _ = prepare(config, images, active=("web", "app"), is_build_requested=True)
     assert subcommands(recorder) == [["pull", "--", "web"], ["build", "--", "app"]]
 
     prepared, recorder, images = prepare(config, FakeImages(users={}, local=set()), active=("web", "app"),
-                                         codes={"pull": 1})
+                                         codes={"pull": 1}, is_build_requested=True)
     assert texts(prepared.report.findings) == ["docker compose pull web failed"]
     # build never started
     assert prepared.by_service == {} and subcommands(recorder) == [["pull", "--", "web"]]

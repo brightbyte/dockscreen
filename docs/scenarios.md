@@ -200,7 +200,7 @@ Goal: run an image the user has not vetted, from a registry or publisher the use
 
 `image: ghcr.io/someone/tool`, or a typosquatted `mariadbb`, where the user's config lists only the repositories it trusts in `image_repos`.
 
-- Defense: the policy refuses a service's image from a repository that `image_repos` does not list, before audit or `up` pulls it (`ProjectRules._check_service_image`). Names are compared normalised, as docker reads them (`image.repository_pattern`, `image.is_listed`). Known gaps: a service that builds its image is not checked, and its Dockerfile can start `FROM` any image; `docker compose pull` is passed through unchecked, though nothing it pulls runs without the check.
+- Defense: the policy refuses a service's image from a repository that `image_repos` does not list, before audit or `up` pulls it (`ProjectRules._check_service_image`). Names are compared normalised, as docker reads them (`image.repository_pattern`, `image.is_listed`). Known gaps: a service that builds its image is not checked, and its Dockerfile can start `FROM` any image, though only when the user asks for a build (K3); `docker compose pull` is passed through unchecked, though nothing it pulls runs without the check.
 - Tests: unit `test_images.py::test_image_repos_entries_are_normalised_as_references_are`, `::test_a_repository_is_listed_by_its_name_or_a_path_above_it`, `test_policy.py::test_images_are_refused_from_repositories_that_image_repos_does_not_list`; e2e `test_e2e_compose_image_repos.py`.
 
 ## Builds
@@ -220,6 +220,13 @@ The project's `docker-bake.hcl` sets `output = ["type=local,dest=/home/me/.ssh"]
 
 - Defense: bake's own `--print`, run with the same command line, gives the definition. The policy judges that definition before bake runs (`bakescreening`, `BuildRules.check_bake`). A known gap: the policy resolves relative paths against the current directory, not against the directory of a bake file given with `-f`.
 - Tests: unit `test_docker_bake.py::test_what_a_build_could_reach_on_the_host_is_refused`, `::test_bake_runs_only_when_screening_passes`; e2e `test_e2e_docker_bake.py::test_a_target_that_reaches_the_host_is_refused`, `::test_the_command_line_is_applied_before_the_check`.
+
+### K3. A build the user did not ask for
+
+A service with `build:` and no image yet, or with `pull_policy: build`, so that `up` runs the project's Dockerfile, with `FROM` images that `image_repos` does not judge and `RUN` steps that fetch anything.
+
+- Defense: dockscreen builds only when the command line asks for it (`--build`, `watch`, `compose build`), and refuses a service whose image is not built yet (`imageusers._acquire`). Hardening replaces `pull_policy: build` by `missing` (`hardening._build_policy_substitutions`), and the policy pins `pull_policy: never` for the services it decided, so compose does not build on its own.
+- Tests: unit `test_serviceinfo.py::test_built_images_are_built_only_when_the_command_line_asks`, `::test_an_image_that_is_not_built_is_refused_without_a_build`, `test_hardening.py::test_a_built_image_loses_pull_policy_build_so_that_compose_does_not_rebuild_it`; e2e `test_e2e_compose_images.py::test_an_image_that_is_not_built_is_refused_unless_the_command_line_asks_for_a_build`, `::test_pull_policy_build_does_not_rebuild_an_image_that_is_there`.
 
 ## Other projects' resources
 

@@ -26,13 +26,14 @@ from dockscreen.screen.screener import Screener
 
 
 def prepare(command: Sequence[str], project: Project, args: Sequence[str], screener: Screener,
-            chosen_services: frozenset[str] = frozenset()) -> tuple[ServiceImages | None, list[Finding]]:
+            chosen_services: frozenset[str] = frozenset(),
+            is_build_requested: bool = False) -> tuple[ServiceImages | None, list[Finding]]:
     """Finds out the facts about project's services that the policy needs to decide on (Screener.decide).
-    This pulls and builds the images of the services that start, as `up` would, and looks at the images of
-    the services that set no user.
+    This pulls the images of the services that start, as `up` would, builds them where the command line
+    asks for it, and looks at the images of the services that set no user.
 
-    Returns (the facts found about the images, the failures to acquire them). The first is None if acquiring
-    an image failed.
+    Returns (the facts found about the images, the failures and refusals in acquiring them). The first is
+    None if acquiring an image failed or was refused.
 
     Parameters:
     - command: the compose command line, up to the subcommand, that reads the project's definition as it
@@ -42,13 +43,14 @@ def prepare(command: Sequence[str], project: Project, args: Sequence[str], scree
     - screener: the Screener to pull, build, decide and run with
     - chosen_services: services whose user the command line chooses (`run -u`); this does not look at their
       images
+    - is_build_requested: as imageusers.find takes it
     """
     config = project.definition
     try:
         started_services = _services_to_run(command, config, args, screener)
         services_to_look_at = (started_services - chosen_services) & project.services_without_user
         inspections, failures = imageusers.find(command, project, started_services, services_to_look_at,
-                                                args, screener)
+                                                args, screener, is_build_requested)
     except DockerError as e:
         return None, [failure_of(e)]
     if failures:

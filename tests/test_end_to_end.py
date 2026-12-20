@@ -117,6 +117,25 @@ def test_up_pulls_then_runs_compose_from_the_hardened_file_and_returns_its_exit_
     assert "added cap_drop" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("args, status, is_built", [
+    (["up"], 1, False),             # not built yet, and not asked to: refused
+    (["up", "--build"], 5, True),
+    (["run", "--build", "web"], 5, True),
+    (["watch"], 5, True),           # watch builds and rebuilds: asking is the point
+])
+def test_an_image_is_built_only_when_the_command_line_asks(project, capsys, args, status, is_built):
+    fake_dir, _, configure, runtime = project
+    configure(user="65534:65534", build={"context": "."})
+
+    assert docker_dispatch(["compose", *args], runtime) == status
+
+    builds = [c for c in compose_calls(fake_dir) if "build" in c and "config" not in c]
+    assert [c[-3:] for c in builds] == ([["build", "--", "web"]] if is_built else [])
+    if not is_built:
+        err = capsys.readouterr().err
+        assert "service web needs to build its image: run `docker compose build web`" in err
+
+
 def test_a_root_image_is_run_as_the_default_user_from_a_pinned_generated_file(project, capsys):
     fake_dir, _, configure, runtime = project
     configure(pull_policy="always")  # no user: the image decides

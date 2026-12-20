@@ -8,6 +8,10 @@ gets them. A project cannot weaken them either, because the policy still refuses
 `no-new-privileges:false`. The changes are a ProjectPatch (see projectpatch); `audit` reports them, and so
 does every run.
 
+A service that builds its image loses `pull_policy: build`, with which compose would rebuild the image on
+every `up`: dockscreen builds only when the command line asks for it (imageusers), and compose must not
+build behind its back. `--build` still rebuilds.
+
 Every network the project makes becomes internal, unless the config file allows "bridge" in network_modes: a
 container then reaches only the containers of its project, and the host's address on the network
 (hostgateway). External networks stay as they are.
@@ -39,7 +43,8 @@ def changes(config: dict[str, Any], policy: Policy) -> ProjectPatch:
     patch = ProjectPatch()
     for name, service in (config.get("services") or {}).items():
         service = service or {}
-        default_patch = ProjectPatch.of(_default_substitutions(name, service))
+        default_patch = ProjectPatch.of([*_default_substitutions(name, service),
+                                         *_build_policy_substitutions(name, service)])
         patch += policy.resolve_user_names(name, service) + default_patch
     if "bridge" not in policy.network_modes:
         patch += ProjectPatch.of(_internal_network_substitutions(config.get("networks") or {}))
@@ -73,6 +78,17 @@ def _default_substitutions(name: str, service: dict[str, Any]) -> list[Substitut
     return substitutions
 
 
+def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Substitution]:
+    """Returns the substitution that replaces `pull_policy: build` by compose's default, missing, if the
+    service builds its image with that policy.
+    """
+    if "build" not in service or service.get("pull_policy") != "build":
+        return []
+    notice = Notice("pull_policy: build followed only with --build", NoticeSeverity.INFO,
+                    help=BUILD_POLICY_HELP)
+    return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN)]
+
+
 def _internal_network_substitutions(networks: dict[str, Any]) -> list[Substitution]:
     """Returns the substitutions that make internal each network in networks that the project makes and
     that is not internal yet.
@@ -98,6 +114,8 @@ NOT_REMOVABLE_REASON = ("dockscreen always adds it, and cap_add is refused: a se
                         "run")
 DEFAULTS_HELP = ("a service that needs a capability or a setuid program fails, and cap_add is refused: "
                  "it cannot run under dockscreen")
+BUILD_POLICY_HELP = ("dockscreen builds only when asked, since a build runs whatever the project's "
+                     "Dockerfile says: `docker compose build`, or --build on up, create or run, rebuilds it")
 CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: add --cap-add or "
                            "--security-opt yourself, which override these")
 

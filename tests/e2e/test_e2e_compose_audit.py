@@ -1,7 +1,7 @@
 """Feature: `dockscreen compose audit` says what `up` would do, on projects as they are found in the wild
 
 Rules (compose_audit):
-- the audit runs the checks of up, pulls and builds as up would, and starts nothing;
+- the audit runs the checks of up, pulls as up would, and builds and starts nothing;
 - the verdict is the exit status: 0 passed, 1 refused, 3 failed (the config could not be read, an image
   could not be pulled, built or looked at), 2 a command line that cannot be read;
 - the report says what dockscreen changes (defaults, users), which variables the shell passes in, and

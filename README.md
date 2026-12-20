@@ -44,7 +44,9 @@ The full rules are in [docs/design.md](docs/design.md#users-and-groups).
 
 ## Services without `user:`
 
-Before starting anything, dockscreen pulls or builds each image as `up` would, and decides its user as described under [Users](#users).
+Before starting anything, dockscreen pulls each image as `up` would, and decides its user as described under [Users](#users).
+
+An image that the project builds is built only when you ask for it: `docker compose build`, or `--build` on `up`, `create` or `run`, or `watch`. Without that, a service whose image is not built yet is refused, with the command that builds it, and `pull_policy: build` does not rebuild an image that is there. A build runs whatever the project's Dockerfile says, including `FROM` images that `image_repos` does not judge, so you choose when one runs.
 
 dockscreen passes an accepted image user on as numbers (`user: "uid:gid"`, `docker run --user uid:gid`), never as the image's name for it. The runtime then reads nothing from the image's `/etc/passwd` or `/etc/group`, so a difference between how dockscreen and docker parse those files cannot give the container another identity. The price: docker does not apply the image's supplementary groups.
 

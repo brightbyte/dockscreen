@@ -46,6 +46,18 @@ def test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed
     assert bridged.apply_to_definition(original)["networks"] == networks
 
 
+def test_a_built_image_loses_pull_policy_build_so_that_compose_does_not_rebuild_it():
+    built = {"build": {"context": "/p"}}
+    hardened, changes = harden(config(**built, pull_policy="build"), Accounts())
+
+    assert hardened["services"]["web"]["pull_policy"] == "missing"
+    assert any(line.endswith("service web: pull_policy: build followed only with --build")
+               for line in marked(changes.notices()))
+    for kept in (config(**built, pull_policy="always"), config(pull_policy="build")):
+        hardened, _ = harden(kept, Accounts())
+        assert hardened["services"]["web"]["pull_policy"] == kept["services"]["web"]["pull_policy"]
+
+
 def test_a_default_that_overrides_what_the_project_set_is_marked_check_this():
     original = config(cap_drop=["NET_RAW"])
     _, changes = harden(original, Accounts())

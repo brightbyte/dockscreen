@@ -201,7 +201,7 @@ def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject |
 
 
 def decide(cleared_project: ClearedProject, screener: Screener, command: Command, args: Sequence[str] = (),
-           chosen_services: frozenset[str] = frozenset()) -> Decisions:
+           chosen_services: frozenset[str] = frozenset(), is_build_requested: bool = False) -> Decisions:
     """Finds out what screening needs to know about the services of the hardened project
     (serviceinfo.prepare), and decides their users (Screener.decide). It does this only after compose has
     read the generated file back as the project's definition.
@@ -212,7 +212,7 @@ def decide(cleared_project: ClearedProject, screener: Screener, command: Command
     - cleared_project: the project, as the function check cleared it
     - screener: the Screener to pull, build, look and decide with
     - command: writes the generated file (generated_files())
-    - args, chosen_services: as serviceinfo.prepare takes them
+    - args, chosen_services, is_build_requested: as serviceinfo.prepare takes them
     """
     project = cleared_project.loaded_project.hardened_project
     compose_command = command(project.definition)
@@ -220,7 +220,7 @@ def decide(cleared_project: ClearedProject, screener: Screener, command: Command
     if read_back_problem:
         return screener.decide(project, None, [Finding(read_back_problem, Verdict.FAILED)])
     service_images, failures = serviceinfo.prepare(compose_command, project, list(args), screener,
-                                                   chosen_services)
+                                                   chosen_services, is_build_requested)
     return screener.decide(project, service_images, failures)
 
 

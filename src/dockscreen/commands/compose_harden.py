@@ -37,8 +37,8 @@ def harden(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     The patch applies to the merged config as dockscreen will run it, with its defaults included. It holds
     only the changes needed on top of that config to pass the audit, and one comment names the defaults that
     dockscreen adds itself. Mount sources outside the project become placeholders for you to edit. The patch
-    lists the problems without a safe automatic fix as comments. harden first pulls and builds the images, as
-    `up` would, to find the services that need a user of their own.
+    lists the problems without a safe automatic fix as comments. harden first pulls the images, as `up` would,
+    to find the services that need a user of their own; it builds none.
 
     Where a user has to be set, harden sets `${UID}:${GID}`, which is your own. So harden checks the result as
     if you gave --allow-me, and the patch says that it needs --allow-me.

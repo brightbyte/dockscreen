@@ -98,7 +98,7 @@ Not defects to fix; the design records them as known gaps or as choices.
 - `docker run --group-add` is trusted like the rest of the command line, and `audit` reports it. An older daemon resolves a numeric value as a group name from the image first.
 - The project mount is read-write, so a container can write files that run on the host, such as `.git/hooks`, as whatever user it runs as.
 - The project name check compares containers only, because volumes and networks carry no directory label. Once a project's containers are all gone, another project can take over its volumes by name. A name given with `-p` or `COMPOSE_PROJECT_NAME` in the environment is the user's choice and is not checked.
-- `image_repos` does not reach builds: a Dockerfile can start `FROM` any image, and its `RUN` steps can fetch anything. dockscreen does not read Dockerfiles; `FROM` can come from an `ARG`, a named context or a remote context. `docker compose pull` is passed through, so it can download an unlisted image, which the check still stops from running.
+- `image_repos` does not reach builds: a Dockerfile can start `FROM` any image, and its `RUN` steps can fetch anything. dockscreen does not read Dockerfiles; `FROM` can come from an `ARG`, a named context or a remote context. A build runs only when the command line asks for one, so the user chooses when. `docker compose pull` is passed through, so it can download an unlisted image, which the check still stops from running.
 - A daemon's behaviour on ids above 2147483647, on `group_add` and on `type: tmpfs` volumes with `bind` is unverified; the policy refuses them whatever the daemon does.
 
 ## Checked and fine

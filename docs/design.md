@@ -321,7 +321,8 @@ For `up`, `create`, `run`, `watch`, `scale` and `alpha`, dockscreen screens the 
    Once that passes, the policy also checks the project's name (`inspect.name_conflicts`, which calls `Policy.check_project_name` with the directories that `inspect.working_directories` gets from docker). If dockscreen cannot ask docker, that is a failure, not a refusal. The name is the project's choice (`name:`, or `COMPOSE_PROJECT_NAME` in its `.env`). It decides which volumes, networks and containers compose uses, replaces and removes. So the policy refuses a name that containers of other projects already have. The containers of a project, running or not, record the directory they were made from in their `com.docker.compose.project.working_dir` label. A container made from another directory, or one without the label, is a conflict. `-p` and `COMPOSE_PROJECT_NAME` in the environment are the user's choice, and dockscreen does not check them. `down`, `rm`, `stop`, `kill`, `restart`, `start`, `pause` and `unpause` get only this check, before compose runs.
 4. `serviceinfo.prepare`, with `imageusers` for the images:
    - asks compose which services will start (`config --services`);
-   - pulls or builds their images by the project's own `pull_policy`, so automatic updates keep working;
+   - pulls their images by the project's own `pull_policy`, so automatic updates keep working;
+   - builds the images of services with `build:` only when the command line asks for it (`--build`, `watch`), and otherwise refuses a service whose image is not built yet. Hardening replaces `pull_policy: build` by `missing`, so compose does not rebuild behind dockscreen's back either. A build runs the project's Dockerfile, which no rule reads;
    - for each service without `user:`, creates a container with `--pull=never` and looks at its image as far as the policy needs (`Screener.look`, which gives `project.ServiceImages`). The policy decides from these facts once, as for `docker run` (below). The decisions are the project's `Decisions` (`Screener.decide`);
    - skips the service that `run -u uid:gid` names: the command line chose its user.
 5. `projectscreening.finish`, which makes the substitutions of `decisions.Decisions.changes` (`Policy.user_changes`):
@@ -478,7 +479,7 @@ The point is less to keep in mind: one way from a rule to the running thing. A c
 | Image sections by repository, checked by repo digest | by name only; by digest | trusts the maintainer, not one image; locally built images get no image section |
 | One config file, trusted completely | environment variables | the file needs strict ownership; an agent running as the invoking user can still edit it |
 | `pull_policy: never` only in the generated file | pin in the project or in `harden` output | none; pinning in the project would silently stop its updates |
-| Pull and build before deciding | decide only on images already present | `up`, `audit` and `harden` can pull and build, but only after the static checks pass |
+| Pull and build before deciding | decide only on images already present | `up`, `audit` and `harden` can pull, but only after the static checks pass; they build only when the command line asks |
 | Wrapper on `PATH` | daemon authorization plugin | anything that talks to the socket directly is not covered |
 | Remote daemons refused | check anyway | dockscreen does not work with remote contexts |
 

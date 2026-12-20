@@ -1,8 +1,10 @@
 """Feature: a service that sets no user runs as a user dockscreen decided from its image, pinned as numbers
 
 Rules (serviceinfo, imageusers, rules.userrules):
-- the images are pulled or built first, as `up` would by the project's pull policy, and each one's user is
-  read from the image as docker reads it;
+- the images are pulled first, as `up` would by the project's pull policy, and each one's user is read
+  from the image as docker reads it;
+- an image the project builds is built only when the command line asks (`--build`); one that is not built
+  yet is refused, and `pull_policy: build` does not rebuild it;
 - an image that would run as root runs as the default user instead (65534:65534 unless configured), with
   HOME set to default_home unless the service sets one;
 - another image user is checked by the id rules, with the service's mounts, and refused if they refuse it;
@@ -31,6 +33,7 @@ from steps import (
     then_failed,
     then_generated_service,
     then_handed_off,
+    then_nothing_acquired,
     then_nothing_handed_off,
     then_passed,
     then_refused,
@@ -183,7 +186,7 @@ def test_an_image_section_does_not_apply_to_an_image_another_service_builds(worl
                   user="65534:65534")
     given_service(world, "app", image="dockscreen-e2e/lookalike:built", pull_policy="never",
                   volumes=["./:/project"])
-    when_dockscreen(world, "compose", "up")
+    when_dockscreen(world, "compose", "up", "--build")
     world.docker("image", "rm", "dockscreen-e2e/lookalike:built")
     then_refused(world, f"the image's uid {free} is not in the nobody range 65530-65534")
     then_nothing_handed_off(world)
@@ -271,6 +274,29 @@ def test_a_built_image_is_built_and_pinned_by_name(world):
     service = then_generated_service(world)
     assert service["user"] == "65533:65533"
     assert "image" not in service or not service["image"].startswith("sha256:")
+    world.docker("image", "rm", f"{world.name}-app")
+
+
+def test_an_image_that_is_not_built_is_refused_unless_the_command_line_asks_for_a_build(world):
+    given_image(world, ALPINE)
+    given_file(world, "Dockerfile", f"FROM {ALPINE}\nUSER 65533:65533\n")
+    given_service(world, "app", build={"context": "."}, pull_policy="build")
+    when_dockscreen(world, "compose", "up")
+    then_refused(world, "service app needs to build its image: run `docker compose build app`")
+    then_nothing_acquired(world)
+    then_nothing_handed_off(world)
+
+
+def test_pull_policy_build_does_not_rebuild_an_image_that_is_there(world):
+    given_image(world, ALPINE)
+    given_file(world, "Dockerfile", f"FROM {ALPINE}\nUSER 65533:65533\n")
+    given_service(world, "app", build={"context": "."}, pull_policy="build")
+    world.docker("build", "--quiet", "--tag", f"{world.name}-app", str(world.project_dir))
+    when_dockscreen(world, "compose", "up")
+    then_passed(world)
+    then_said(world, "service app: pull_policy: build followed only with --build")
+    assert not [c for c in world.calls if "build" in c.argv], world.report()
+    assert then_generated_service(world)["pull_policy"] == "never"
     world.docker("image", "rm", f"{world.name}-app")
 
 

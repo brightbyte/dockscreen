@@ -1,4 +1,4 @@
-"""`audit` pulls and builds as `up` would, then says what happens to services without a user."""
+"""`audit` pulls as `up` would, builds nothing, then says what happens to services without a user."""
 
 from fakes import ME, FakeImages, compose_line, compose_project, make_runtime
 

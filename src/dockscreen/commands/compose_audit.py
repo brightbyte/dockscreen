@@ -20,7 +20,7 @@ HARDEN_HINT = "the harden subcommand prints a compose override file with these f
 
 
 def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
-    """Runs the checks that screen `up`, without starting anything. Pulls and builds images as `up` would.
+    """Runs the checks that screen `up`, without starting anything. Pulls images as `up` would; builds none.
 
     Exit status 0 if `up` would run, 1 if it would refuse, 3 if the audit failed to get that far
     (Report.verdict). --brief prints only the verdict, in one line.
