@@ -163,3 +163,10 @@ def test_user_flags_after_the_image_belong_to_the_command():
 
 def test_no_user_flag_means_not_given():
     assert not parse("-it", "img").users.is_user_chosen
+
+
+def test_the_files_docker_reads_on_the_host_are_recorded_by_their_compose_key():
+    parsed = parse("--env-file", "a.env", "--env-file=/b.env", "--label-file", "l", "-e", "A=1", "img",
+                   "--env-file", "c")  # the last one is the image's command
+    assert dict(parsed.host_files) == {"env_file": ("a.env", "/b.env"), "label_file": ("l",)}
+    assert list(parsed.create_args)[:3] == ["--env-file", "a.env", "--env-file=/b.env"]  # passed on as given

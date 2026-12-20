@@ -6,7 +6,9 @@ The method Container.as_service reads the requests back into the compose service
 meaning, so that the policy for compose services can judge them, with the same wording.
 """
 
-from collections.abc import Sequence
+import os
+from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Any, NamedTuple, Self
 
 from dockscreen.model import mounts
@@ -37,7 +39,7 @@ SERVICE_FIELDS = {
 class Container(NamedTuple):
     """View of a container as docker inspect shows it, for judging its requests in the same way as a compose
     service's (JudgedService). It holds what docker inspect shows, the directory that its bind mounts are
-    judged against, and the origin of its user.
+    judged against, the origin of its user, and the files on the host that its command line had docker read.
 
     Everything else it has comes from the command line that created it. A container that could not be
     inspected comes from the classmethod placeholder and has only its id.
@@ -48,10 +50,14 @@ class Container(NamedTuple):
       existed before. Docker does not record where it created a container, and its labels prove nothing,
       since an image can set them.
     - user_origin: where its user comes from
+    - host_files: the files on the host that the command line that created it had docker read, as given,
+      by the compose key that names such files (env_file, label_file); docker records only their content.
+      Empty for a container that existed before.
     """
     info: dict[str, Any]
     directory: str | None
     user_origin: Origin = Origin.COMMAND_LINE
+    host_files: Mapping[str, tuple[str, ...]] = MappingProxyType({})
 
     @classmethod
     def placeholder(cls, container: str, directory: str | None) -> Self:
@@ -132,6 +138,9 @@ class Container(NamedTuple):
             service["image"] = image
         if networks := self.network_names:
             service["network_mode"] = networks[0] if len(networks) == 1 else networks
+        for key, paths in self.host_files.items():
+            # docker reads a relative path from the directory the command line ran in
+            service[key] = [os.path.join(self.directory or "", path) for path in paths]
         if host_config.get("VolumesFrom"):
             service["volumes_from"] = [f"container:{source}" for source in host_config["VolumesFrom"]]
         if mounts := self.mounts:

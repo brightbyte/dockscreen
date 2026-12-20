@@ -45,7 +45,7 @@ Content from outside the project reaches a container without a mount:
 
 | Key | Example | Defense |
 |---|---|---|
-| `env_file`, `label_file` | `~/.aws/credentials` | inside the project (`servicerules._check_host_files`); dockscreen loads the config with `--no-env-resolution` so the path stays visible |
+| `env_file`, `label_file` | `~/.aws/credentials` | inside the project (`servicerules._check_host_files`); dockscreen loads the config with `--no-env-resolution` so the path stays visible. For `docker run --env-file` and `--label-file` under `--strict-screen`, docker keeps only the content, so the paths come from the command line (`runargs.HOST_FILE_OPTIONS`, `Container.host_files`) and must be inside the current directory |
 | `secrets`, `configs` | `file: ~/.ssh/id_ed25519`, `environment: AWS_SECRET_ACCESS_KEY` | file inside the project, no variables, not external (`ProjectRules._check_file_source`) |
 | `develop.watch` | `path: ~/.aws`, `action: sync` | inside the project (`ServiceRules._check_develop`) |
 | `volumes_from` | `container:other` | only services of the project (`ServiceRules._check_volumes_from`) |

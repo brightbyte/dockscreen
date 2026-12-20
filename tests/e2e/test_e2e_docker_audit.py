@@ -72,6 +72,10 @@ def test_a_root_image_runs_as_the_default_user(world):
     pytest.param(["--mount", "type=bind,source=/etc,target=/h"], "bind mount '/etc' is outside",
                  id="--mount"),
     pytest.param(["--user=0:0"], "user '0:0': uid 0 is root", id="--user root"),
+    # docker reads these files on the host and keeps only their content; /etc/hostname is a valid env file
+    pytest.param(["--env-file", "/etc/hostname"], "env_file '/etc/hostname' is outside", id="--env-file"),
+    pytest.param(["--label-file", "/etc/hostname"], "label_file '/etc/hostname' is outside",
+                 id="--label-file"),
 ])
 def test_what_the_command_line_asks_for_fails_the_audit_only_when_strict(world, args, finding):
     given_image(world, ALPINE)

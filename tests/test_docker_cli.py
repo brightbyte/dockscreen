@@ -379,3 +379,18 @@ def test_every_network_of_a_strict_run_is_judged_and_may_be_the_projects(capsys)
     assert dispatch(["--strict-screen", "run", "img"], joined("none", "proj_default"), cwd="/work")[0] == 42
     assert dispatch(["--strict-screen", "run", "img"], joined("proj_default", "shared"), cwd="/work")[0] == 1
     assert "external network 'shared' may belong to another project" in capsys.readouterr().err
+
+
+# --- files that docker reads on the host -------------------------------------------
+
+@pytest.mark.parametrize("option", ["--env-file", "--label-file"])
+def test_a_strict_run_refuses_a_file_outside_the_current_directory_that_docker_would_read(option, capsys):
+    def isolated():
+        return FakeDocker(image_user="nobody", info_extra={"HostConfig": {"NetworkMode": "none"}})
+
+    key = option.removeprefix("--").replace("-", "_")
+    assert dispatch(["--strict-screen", "run", option, "/home/me/.aws/credentials", "img"], isolated(),
+                    cwd="/work") == (1, [])
+    assert f"{key} '/home/me/.aws/credentials' is outside /work" in capsys.readouterr().err
+    assert dispatch(["--strict-screen", "run", option, "app.env", "img"], isolated(), cwd="/work")[0] == 42
+    assert dispatch(["run", option, "/home/me/.aws/credentials", "img"], isolated(), cwd="/work")[0] == 42

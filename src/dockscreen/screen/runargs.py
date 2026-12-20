@@ -12,6 +12,7 @@ UserOption, as the module userargs does, until the policy resolves them.
 """
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Generic, NamedTuple
 
 from dockscreen.host import hostusers
@@ -40,6 +41,9 @@ LONG_VALUE_FLAGS = frozenset({
 SHORT_VALUE_FLAGS = frozenset("acehlmpuvw")
 # Every option that takes the next argument as its value, ours included, as it is typed.
 VALUE_OPTIONS = LONG_VALUE_FLAGS | {commandline.AS_OPTION} | {f"-{c}" for c in SHORT_VALUE_FLAGS}
+# The options that have docker read a file on this host, by the compose key that names such files. Docker
+# puts the file's content into the container and keeps no path, so the policy judges the paths as given.
+HOST_FILE_OPTIONS = MappingProxyType({"--env-file": "env_file", "--label-file": "label_file"})
 # Options of `docker exec` that take a value in the next argument, as userargs reads them.
 EXEC_VALUE_FLAGS = frozenset({
     "--detach-keys", "-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir",
@@ -71,6 +75,8 @@ class RunArgs(NamedTuple, Generic[ArgT]):
     - should_detach: whether `-d` or `--detach` was given
     - detach_keys: the value of `--detach-keys`, or None
     - users: what the command line says about the user before the image (GivenUsers)
+    - host_files: the files that the command line has docker read on this host, as given, by the compose key
+      that names such files (HOST_FILE_OPTIONS). Docker records their content, not the paths.
     """
     create_args: tuple[ArgT, ...]
     image: str
@@ -78,13 +84,14 @@ class RunArgs(NamedTuple, Generic[ArgT]):
     should_detach: bool
     detach_keys: str | None
     users: userargs.GivenUsers
+    host_files: Mapping[str, tuple[str, ...]] = MappingProxyType({})
 
     def with_users_resolved(self, resolutions: Mapping[UserOption, Resolution]) -> "RunArgs[str]":
         """Returns this record with --as and --as-me replaced by `--user=uid:gid`
         (userargs.resolve_user_options).
         """
         return RunArgs(userargs.resolve_user_options(self.create_args, resolutions), self.image, self.command,
-                       self.should_detach, self.detach_keys, self.users)
+                       self.should_detach, self.detach_keys, self.users, self.host_files)
 
 
 class _State:
@@ -94,6 +101,7 @@ class _State:
         self.kept_args: list[Arg] = []
         self.should_detach = False
         self.detach_keys: str | None = None
+        self.host_files: dict[str, list[str]] = {}
 
 
 def parse(args: Sequence[str], me: tuple[int, int], accounts: hostusers.HostAccounts) -> RunArgs[Arg]:
@@ -125,8 +133,9 @@ def parse(args: Sequence[str], me: tuple[int, int], accounts: hostusers.HostAcco
             break
     if i >= len(args):
         raise ParseError("no image found in the command line")
+    host_files = MappingProxyType({key: tuple(paths) for key, paths in state.host_files.items()})
     return RunArgs((*state.kept_args, *args[i:]), args[i], tuple(args[i + 1:]), state.should_detach,
-                   state.detach_keys, users)
+                   state.detach_keys, users, host_files)
 
 
 def _parse_long(args: Sequence[str], i: int, state: _State) -> int:
@@ -158,6 +167,8 @@ def _parse_long(args: Sequence[str], i: int, state: _State) -> int:
             state.kept_args.append(value)
         if name == "--user":
             state.users.record_numeric(value)
+        if name in HOST_FILE_OPTIONS:
+            state.host_files.setdefault(HOST_FILE_OPTIONS[name], []).append(value)
     return i + 1
 
 

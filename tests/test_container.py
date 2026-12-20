@@ -40,3 +40,10 @@ def test_its_definition_has_its_user_unless_that_comes_from_its_image():
     assert "user" not in from_image.definition
     origins = (from_image.origin_of("user"), from_image.origin_of("cap_drop"))
     assert origins == (Origin.IMAGE, Origin.COMMAND_LINE)
+
+
+def test_as_service_names_the_files_the_command_line_had_docker_read_from_its_directory():
+    found = Container({"Config": {}, "HostConfig": HARDENED}, "/work",
+                      host_files={"env_file": ("a.env", "/b.env"), "label_file": ("l",)})
+    service = found.as_service(includes_user=False)
+    assert service["env_file"] == ["/work/a.env", "/b.env"] and service["label_file"] == ["/work/l"]

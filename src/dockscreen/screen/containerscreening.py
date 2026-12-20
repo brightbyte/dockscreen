@@ -61,7 +61,7 @@ def create(screener: Screener, run_args: runargs.RunArgs[str], changes: CommandL
     container, image = Container.placeholder(container_id, here), Image(run_args.image)
     try:
         info = screener.docker.inspect_container(container_id)
-        container = Container(info, here, _user_origin(run_args, first_decision))
+        container = Container(info, here, _user_origin(run_args, first_decision), run_args.host_files)
         problems = _verify_split(container.info, run_args)  # a misread command line may hide a --user
         if problems:
             decision = UserDecision(None, image, (), tuple(problems))
