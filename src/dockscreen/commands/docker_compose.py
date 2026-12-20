@@ -17,6 +17,7 @@ from dockscreen.commands import (
     compose_forward,
     compose_harden,
     compose_lifecycle,
+    compose_list_ports,
     compose_run,
     compose_up,
     helptext,
@@ -63,6 +64,7 @@ COMMANDS: Mapping[str, Callable[[commandline.CommandLine, Runtime], int]] = Mapp
     "harden": compose_harden.harden,
     "fix": compose_harden.harden,
     "forward": compose_forward.forward,
+    "list-ports": compose_list_ports.list_ports,
 })
 ALIASES = MappingProxyType({"fix": "harden"})  # alias -> command it stands for
 # dockscreen's own help, for its own commands and for the commands it screens
@@ -70,6 +72,7 @@ COMMAND_HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyTy
     "audit": compose_audit.help,
     "harden": compose_harden.help,
     "forward": compose_forward.help,
+    "list-ports": compose_list_ports.help,
 })
 SCREENED_HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyType({
     "up": compose_up.help, "watch": compose_up.help, "scale": compose_up.help, "alpha": compose_up.help,

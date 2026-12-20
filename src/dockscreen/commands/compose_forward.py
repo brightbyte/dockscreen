@@ -21,6 +21,7 @@ from typing import Any, NamedTuple
 from dockscreen.commands import helptext
 from dockscreen.host.docker import Docker, DockerError, is_remote
 from dockscreen.host.runtime import Runtime
+from dockscreen.model.project import Project
 from dockscreen.policy import ports
 from dockscreen.policy.ports import PortMapping
 from dockscreen.screen import inspect
@@ -78,23 +79,12 @@ def forward(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     address, services = parsed
     global_args = list(parent_cli.lead_args)
     docker = runtime.docker
-    if is_remote(global_args, docker) or docker.is_rootless():
+    if not can_reach_containers(global_args, docker):
         return _stop("forward needs a local, rootful docker", NOT_REACHABLE_HELP)
-    try:
-        project = inspect.project(global_args, runtime)
-        mappings = ports.published_ports(project.definition, services)
-    except DockerError as e:
-        messages.print_notice(e)
+    loaded = project_ports(global_args, runtime, services)
+    if loaded is None:
         return 1
-    except inspect.ProjectRefusal as e:
-        for found in e.findings:
-            messages.print_notice(found)
-        return 1
-    except ValueError as e:
-        return _stop(str(e))
-    unknown_services = sorted(set(services) - set(project.definition.get("services") or {}))
-    if unknown_services:
-        return _stop(f"no such service: {', '.join(unknown_services)}")
+    project, mappings = loaded
     for mapping in mappings:
         if mapping.protocol != "tcp":
             messages.print_notice(messages.Message(messages.WARN,
@@ -112,6 +102,47 @@ def forward(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(_serve(listeners, connect))
     return 0
+
+
+def can_reach_containers(global_args: Sequence[str], docker: Docker) -> bool:
+    """Tells whether this host reaches the containers' own addresses: the daemon is this host's own, and
+    rootful.
+
+    Parameters:
+    - global_args: the compose options before the subcommand
+    - docker: the docker to ask
+    """
+    return not is_remote(global_args, docker) and not docker.is_rootless()
+
+
+def project_ports(global_args: Sequence[str], runtime: Runtime, services: Sequence[str]
+                  ) -> tuple[Project, list[PortMapping]] | None:
+    """Returns the project that global_args select and the ports its services publish, or None after
+    printing why there are none to give.
+
+    Parameters:
+    - global_args: the compose options before the subcommand, which select the project
+    - runtime: the Runtime of the command
+    - services: the services whose ports to give; empty for all
+    """
+    try:
+        project = inspect.project(global_args, runtime)
+        mappings = ports.published_ports(project.definition, services)
+    except DockerError as e:
+        messages.print_notice(e)
+        return None
+    except inspect.ProjectRefusal as e:
+        for found in e.findings:
+            messages.print_notice(found)
+        return None
+    except ValueError as e:
+        _stop(str(e))
+        return None
+    unknown_services = sorted(set(services) - set(project.definition.get("services") or {}))
+    if unknown_services:
+        _stop(f"no such service: {', '.join(unknown_services)}")
+        return None
+    return project, mappings
 
 
 def _stop(text: str, help: str | None = None) -> int:
@@ -200,7 +231,7 @@ def _container_address(docker: Docker, project_name: str, service: str) -> str |
     """Returns an IPv4 address of a running container of the service, or None if it has none."""
     try:
         for container in docker.running_containers({PROJECT_LABEL: project_name, SERVICE_LABEL: service}):
-            address = _address_of(docker.inspect_container(container))
+            address = address_of(docker.inspect_container(container))
             if address:
                 return address
     except DockerError:
@@ -208,7 +239,7 @@ def _container_address(docker: Docker, project_name: str, service: str) -> str |
     return None
 
 
-def _address_of(container: dict[str, Any]) -> str | None:
+def address_of(container: dict[str, Any]) -> str | None:
     """Returns the first IPv4 address that `docker container inspect` gives for the container, or None."""
     networks = (container.get("NetworkSettings") or {}).get("Networks") or {}
     return next((n["IPAddress"] for n in networks.values() if (n or {}).get("IPAddress")), None)
