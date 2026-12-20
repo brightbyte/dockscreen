@@ -15,7 +15,7 @@ class ConfigSection(NamedTuple):
 
     Attributes:
     - user, default_user, default_home, nobody_range, mount_dirs, security_opts, network_modes,
-      external_networks: as in Config
+      external_networks, image_repos: as in Config
     """
     user: tuple[int, int] | None = None
     default_user: tuple[int, int] | None = None
@@ -25,6 +25,7 @@ class ConfigSection(NamedTuple):
     security_opts: tuple = ()
     network_modes: tuple = ()
     external_networks: tuple = ()
+    image_repos: tuple = ()
 
 
 class Config(NamedTuple):
@@ -46,6 +47,8 @@ class Config(NamedTuple):
     - network_modes: the network access a project may have besides internal networks: "bridge" (networks
       that reach outside, network_mode bridge) and "host" (network_mode host)
     - external_networks: the names of the networks, made outside the project, that it may join
+    - image_repos: the repositories a project's services may pull images from, normalised
+      (image.repository_pattern); empty for any repository
     - docker: the absolute path of the real docker, or None
     - subnet_pool: the IPv4 range that dockscreen takes a network's subnet from, when a service reaches the
       host from an internal network (policy.hostgateway)
@@ -61,6 +64,7 @@ class Config(NamedTuple):
     security_opts: tuple = ()
     network_modes: tuple = ()
     external_networks: tuple = ()
+    image_repos: tuple = ()
     docker: str | None = None
     subnet_pool: str = "172.31.0.0/16"
     images: MappingProxyType = MappingProxyType({})

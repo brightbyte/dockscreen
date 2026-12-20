@@ -79,6 +79,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     security_opts: tuple = ()  # allowed besides no-new-privileges (security_opts in the config file)
     network_modes: tuple = ()  # "bridge" and "host" allow those besides internal networks (config file)
     external_networks: tuple = ()  # networks made outside the project that it may join (config file)
+    image_repos: tuple = ()  # the repositories services may pull images from; empty for any (config file)
     # The user the config file sets for this service (its image's or project's, or the top level's):
     # its uid and gid are allowed ids for the service too, whoever names them.
     configured_user: tuple | None = None
@@ -104,7 +105,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         """
         return cls(ids, settings.mount_dirs, config_file=config_file, nobody_range=settings.nobody_range,
                    security_opts=settings.security_opts, network_modes=settings.network_modes,
-                   external_networks=settings.external_networks, configured_user=settings.user,
+                   external_networks=settings.external_networks, image_repos=settings.image_repos,
+                   configured_user=settings.user,
                    default_user=settings.default_user, default_home=settings.default_home,
                    default_origin=_origin_of(settings, "default_user"))
 
@@ -143,8 +145,9 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
             problems += finding.refusals(["config has no project name"])
         for service in project.services:
             service_policy = self.for_service(service.name)
-            mode_problems = service_policy._check_service_network_mode(service, project.directory)
-            service_findings = [*service_policy.check_service(service), *finding.refusals(mode_problems)]
+            project_problems = [*service_policy._check_service_network_mode(service, project.directory),
+                                *service_policy._check_service_image(service, project.directory)]
+            service_findings = [*service_policy.check_service(service), *finding.refusals(project_problems)]
             problems += finding.with_subject(service_findings, f"service {service.name}")
         for key, volume in project.volumes.items():
             volume_problems = self._check_volume(key, volume, name, project.directory)

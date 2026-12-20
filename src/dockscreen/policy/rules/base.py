@@ -65,6 +65,7 @@ class RuleBase:
     security_opts: tuple
     network_modes: tuple
     external_networks: tuple
+    image_repos: tuple
     configured_user: tuple | None
     nobody_range: tuple[int, int]
     default_user: tuple[int, int]

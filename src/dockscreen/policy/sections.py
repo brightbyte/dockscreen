@@ -19,7 +19,7 @@ from dockscreen.model.image import repository
 from dockscreen.model.settings import Config, ConfigSection, SectionMatch
 
 # The settings whose sections add to the lists before them, instead of replacing them.
-LIST_KEYS = ("mount_dirs", "security_opts", "network_modes", "external_networks")
+LIST_KEYS = ("mount_dirs", "security_opts", "network_modes", "external_networks", "image_repos")
 
 
 def effective_settings(config: Config, repository: str | None = None, directory: str | None = None) -> Config:

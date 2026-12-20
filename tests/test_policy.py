@@ -476,6 +476,28 @@ def test_network_mode_host_is_refused_unless_host_is_allowed(project):
                               {"services": {"web": service(pid="host")}}), "pid: host shares a namespace")
 
 
+def test_images_are_refused_from_repositories_that_image_repos_does_not_list(project):
+    def problems(image, image_repos, **keys):
+        services = {"services": {"web": service(image=image, **keys)}}
+        return check_with(network_policy(image_repos=image_repos), project, services)
+
+    assert problems("ghcr.io/acme/app:1", ()) == []  # nothing listed: any repository
+    assert problems("mariadb:11", ("docker.io/library/*",)) == []
+    assert problems("mariadb@sha256:abc", ("docker.io/library/mariadb",)) == []
+    assert_refused(problems("ghcr.io/acme/app:1", ("docker.io/library/*",)),
+                   "image 'ghcr.io/acme/app:1' is from ghcr.io/acme/app, which image_repos does not list; "
+                   "to allow it, add 'ghcr.io/acme/app' to image_repos under "
+                   f'[projects."{project}"] in {CONFIG_FILE}')
+    # a built image is not pulled
+    assert problems("ghcr.io/acme/app:1", ("docker.io/library/*",), build={"context": "."}) == []
+
+
+def test_an_image_that_dockscreen_pinned_by_id_is_not_judged_by_its_repository(project):
+    pinned = project_of({"name": "proj", "services": {"web": service(image="sha256:0123abcd")}}, project,
+                        {"web": {"image": Origin.DOCKSCREEN}})
+    assert texts(network_policy(image_repos=("docker.io/library/*",)).check_project(pinned)) == []
+
+
 def test_external_networks_are_allowed_where_the_config_names_them(project):
     policy = network_policy(external_networks=("shared_egress",))
     # what the network reaches is up to whoever made it, so internal does not matter

@@ -105,6 +105,7 @@ default_home = "/tmp"             # its HOME; "" leaves HOME alone
 nobody_range = [65530, 65534]      # ids any project or image may use, mounts or not
 mount_dirs = ["/srv/shared-data"]  # where bind mounts may come from, besides the project
 security_opts = []                 # security options allowed besides no-new-privileges
+image_repos = ["library/*"]        # where services may pull images from; empty: anywhere
 user = "1000:1000"                 # the user every image runs as, unless the service or you choose one
 docker = "/usr/bin/docker"         # the real docker, if not the next one on PATH
 
@@ -117,7 +118,9 @@ network_modes = ["bridge"]         # its networks may reach outside; "host" allo
 external_networks = ["shop_proxy"] # networks made elsewhere that it may join with external: true
 ```
 
-Every setting except `docker` can also go in a project section, and every one except `docker`, `network_modes` and `external_networks` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`) is added to the one before. Nothing stops a section from allowing too much: that is your call.
+Every setting except `docker` can also go in a project section, and every one except `docker`, `network_modes`, `external_networks` and `image_repos` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`) is added to the one before.
+
+`image_repos` lists the repositories that a project's services may pull their images from: a repository (`mariadb` is Docker Hub's `docker.io/library/mariadb`), every repository below a path (`library/*`, `ghcr.io/*`), or `*` for any. While it is empty, any repository is allowed. dockscreen refuses an image from an unlisted repository before it pulls anything. It does not check the images that a service's Dockerfile builds `FROM`, nor the image of a `docker run` command line, which is yours. Nothing stops a section from allowing too much: that is your call.
 
 When dockscreen refuses something the config file could allow (a bind mount outside the project, an image's own user), the message names the setting and your config file.
 

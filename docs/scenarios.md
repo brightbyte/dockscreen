@@ -192,6 +192,17 @@ Plain `docker create`, or a project's script, makes a container; `docker start` 
 - Defense: `start` and `restart` judge the existing container, which dockscreen cannot rewrite (`containerscreening.check_existing`). They refuse a container whose user dockscreen would have replaced. Compose's own `start` and `restart` pass through: a known gap.
 - Tests: unit `test_docker_start.py::test_existing_containers_cannot_be_rewritten_so_a_root_image_is_refused`; e2e `test_e2e_docker_start.py::test_a_container_that_would_run_as_root_is_refused`.
 
+## Images
+
+Goal: run an image the user has not vetted, from a registry or publisher the user does not trust.
+
+### I1. An image from an unlisted repository
+
+`image: ghcr.io/someone/tool`, or a typosquatted `mariadbb`, where the user's config lists only the repositories it trusts in `image_repos`.
+
+- Defense: the policy refuses a service's image from a repository that `image_repos` does not list, before audit or `up` pulls it (`ProjectRules._check_service_image`). Names are compared normalised, as docker reads them (`image.repository_pattern`, `image.is_listed`). Known gaps: a service that builds its image is not checked, and its Dockerfile can start `FROM` any image; `docker compose pull` is passed through unchecked, though nothing it pulls runs without the check.
+- Tests: unit `test_images.py::test_image_repos_entries_are_normalised_as_references_are`, `::test_a_repository_is_listed_by_its_name_or_a_path_above_it`, `test_policy.py::test_images_are_refused_from_repositories_that_image_repos_does_not_list`; e2e `test_e2e_compose_image_repos.py`.
+
 ## Builds
 
 Goal: a build that reads host files into an image, writes to the host, or uses the user's credentials.

@@ -11,10 +11,12 @@ read the image's passwd and group files from the container. Those files decide t
 (UserIdentity).
 
 dockscreen reads a reference as docker reads it, normalised (split_reference): `mariadb` is
-docker.io/library/mariadb.
+docker.io/library/mariadb. The repositories that the config file allows images from are normalised the same
+way (repository_pattern, is_listed).
 """
 
 import re
+from collections.abc import Iterable
 from typing import NamedTuple, Self
 
 from dockscreen.model.origin import Origin
@@ -23,6 +25,10 @@ DEFAULT_DOMAIN = "docker.io"
 LEGACY_DOMAINS = frozenset({"index.docker.io", "registry-1.docker.io"})
 # distribution/reference: a path component is lower-case alphanumerics and separators.
 COMPONENT = re.compile(r"^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$")
+# The entry of image_repos that lists every repository.
+ALL_REPOSITORIES = "*"
+# The end of an entry of image_repos that lists every repository below a path.
+BELOW = "/*"
 
 
 class Image(NamedTuple):
@@ -128,7 +134,7 @@ def split_reference(reference: str) -> tuple[str, str, str]:
         name, _, tag = name.rpartition(":")
     first_part, slash, remainder = name.partition("/")
     # docker's rule: the first component is a registry only if it looks like a host
-    if slash and ("." in first_part or ":" in first_part or first_part == "localhost"):
+    if slash and _is_domain(first_part):
         domain, path = first_part, remainder
     else:
         domain, path = DEFAULT_DOMAIN, name
@@ -149,7 +155,40 @@ def repository(reference: str) -> str | None:
         return None
 
 
-def _display_name(repository: str) -> str:
+def repository_pattern(entry: str) -> str:
+    """Returns an entry of image_repos, normalised as split_reference does: a repository (`mariadb` is
+    docker.io/library/mariadb), every repository below a path (`library/*` is docker.io/library/*,
+    `ghcr.io/*` is every repository on ghcr.io), or every repository (ALL_REPOSITORIES).
+
+    Raises ValueError for anything else, such as a tag, a digest, or a `*` that is not a whole last component.
+    """
+    if entry == ALL_REPOSITORIES:
+        return entry
+    path = entry.removesuffix(BELOW)
+    if path != entry and _is_domain(path):
+        return f"{DEFAULT_DOMAIN if path in LEGACY_DOMAINS else path}{BELOW}"
+    # A path is normalised as the repositories below it are: `library` alone would be read as a repository.
+    placeholder = "/x" if path != entry else ""
+    name, tag, digest = split_reference(path + placeholder)
+    if tag or digest:
+        raise ValueError(f"{entry!r} names an image; leave out the tag or digest")
+    return name.removesuffix(placeholder) + (BELOW if placeholder else "")
+
+
+def is_listed(repository: str, patterns: Iterable[str]) -> bool:
+    """Tells whether one of patterns (repository_pattern) lists the normalised repository."""
+    return any(p in (ALL_REPOSITORIES, repository) or (p.endswith(BELOW) and repository.startswith(p[:-1]))
+               for p in patterns)
+
+
+def _is_domain(text: str) -> bool:
+    """Tells whether text, a first component of a reference, names a registry: docker reads it as one only if
+    it looks like a host.
+    """
+    return "/" not in text and ("." in text or ":" in text or text == "localhost")
+
+
+def display_name(repository: str) -> str:
     """Returns a normalised repository as people write it: `mariadb` for docker.io/library/mariadb."""
     for prefix in (f"{DEFAULT_DOMAIN}/library/", f"{DEFAULT_DOMAIN}/"):
         if repository.startswith(prefix):
@@ -169,4 +208,4 @@ def section_hint(reference: str, config_file: str, is_built: bool = False) -> st
     name = repository(reference)
     if is_built or not name:
         return None
-    return f"set user under [images.\"{_display_name(name)}\"] in {config_file}"
+    return f"set user under [images.\"{display_name(name)}\"] in {config_file}"

@@ -23,16 +23,17 @@ from collections.abc import Callable, Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
 
-from dockscreen.model.image import split_reference
+from dockscreen.model.image import repository_pattern, split_reference
 from dockscreen.model.settings import Config, ConfigSection
 from dockscreen.util import ids, messages
 
 SYSTEM_FILE = "/etc/dockscreen/config.toml"
 # What the top level, an image section and a project section may set.
 SETTINGS = frozenset({"user", "default_user", "default_home", "nobody_range", "mount_dirs", "security_opts",
-                      "network_modes", "external_networks"})
+                      "network_modes", "external_networks", "image_repos"})
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
-PROJECT_SETTINGS = frozenset({"network_modes", "external_networks"})
+# An image section could not widen image_repos either: the image it would apply to is the one being judged.
+PROJECT_SETTINGS = frozenset({"network_modes", "external_networks", "image_repos"})
 NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "subnet_pool", "images", "projects"}
 
@@ -190,6 +191,8 @@ def _section(path: str, section_name: str, data: object) -> ConfigSection:
         if not isinstance(value, list) or not all(isinstance(n, str) and n for n in value):
             raise ConfigError(f"{prefix}external_networks must be a list of network names")
         fields["external_networks"] = tuple(value)
+    if "image_repos" in data:
+        fields["image_repos"] = _image_repos(prefix, data["image_repos"])
     return ConfigSection(**fields)
 
 
@@ -253,6 +256,18 @@ def _id_range(path: str, value: Any) -> tuple[int, ...]:
         raise ConfigError(f"{path}: nobody_range must be [low, high] with 0 < low <= high < 4294967295, "
                           "leaving out 65535")
     return tuple(value)
+
+
+def _image_repos(prefix: str, value: object) -> tuple[str, ...]:
+    """Returns the entries of image_repos in value, normalised (image.repository_pattern); raises ConfigError,
+    starting with prefix, if value is not a list of them.
+    """
+    if not isinstance(value, list) or not all(isinstance(e, str) for e in value):
+        raise ConfigError(f"{prefix}image_repos must be a list of repositories")
+    try:
+        return tuple(repository_pattern(e) for e in value)
+    except ValueError as e:
+        raise ConfigError(f"{prefix}image_repos: {e}") from None
 
 
 def _subnet_pool(path: str, value: object) -> str:

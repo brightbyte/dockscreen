@@ -431,6 +431,7 @@ The config files are TOML, which dockscreen reads with `tomllib`. The user's fil
 | `security_opts` | none | security options allowed besides no-new-privileges |
 | `network_modes` | none | network access besides internal networks: `bridge` (networks that reach outside, `network_mode: bridge`), `host` (`network_mode: host`); not in image sections |
 | `external_networks` | none | networks made outside a project that it may join with `external: true`; not in image sections |
+| `image_repos` | none (any) | repositories a compose service may pull its image from: `REPOSITORY`, `PATH/*` or `*`, normalised as docker reads references (`image.repository_pattern`); a built image and its `FROM` are not checked; not in image sections |
 | `docker` | the next `docker` on `PATH` | absolute path of the real docker; top level only |
 | `subnet_pool` | `172.31.0.0/16` | the IPv4 range a project's internal network gets a /24 subnet from when a service maps a name to `host-gateway` (`hostgateway`); top level only |
 | `[images."REPOSITORY"]` | none | the settings above, for images pulled from the repository (no tag) |

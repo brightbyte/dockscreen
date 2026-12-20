@@ -32,4 +32,41 @@ def test_what_is_not_a_reference_is_an_error(reference):
     ("ghcr.io/acme/app", "ghcr.io/acme/app"),
 ])
 def test_shown(repository, shown):
-    assert image._display_name(repository) == shown
+    assert image.display_name(repository) == shown
+
+
+@pytest.mark.parametrize("entry, pattern", [
+    ("mariadb", "docker.io/library/mariadb"),
+    ("ghcr.io/acme/app", "ghcr.io/acme/app"),
+    ("library/*", "docker.io/library/*"),
+    ("bitnami/*", "docker.io/bitnami/*"),
+    ("docker.io/*", "docker.io/*"),
+    ("index.docker.io/*", "docker.io/*"),
+    ("ghcr.io/*", "ghcr.io/*"),
+    ("registry:5000/team/*", "registry:5000/team/*"),
+    ("*", "*"),
+])
+def test_image_repos_entries_are_normalised_as_references_are(entry, pattern):
+    assert image.repository_pattern(entry) == pattern
+
+
+@pytest.mark.parametrize("entry", ["mariadb:11", "mariadb@sha256:abc", "ghcr.io/*/app", "ghcr.io/acme*",
+                                   "*/*", "Mariadb", ""])
+def test_what_is_not_a_repository_or_a_path_is_not_an_image_repos_entry(entry):
+    with pytest.raises(ValueError):
+        image.repository_pattern(entry)
+
+
+@pytest.mark.parametrize("repository, patterns, is_listed", [
+    ("docker.io/library/mariadb", ["docker.io/library/mariadb"], True),
+    ("docker.io/library/mariadb", ["docker.io/library/*"], True),
+    ("docker.io/library/mariadb", ["docker.io/*"], True),
+    ("docker.io/library/mariadb", ["*"], True),
+    ("docker.io/library/mariadbx", ["docker.io/library/mariadb"], False),
+    ("docker.io/libraryx/mariadb", ["docker.io/library/*"], False),
+    ("ghcr.io/acme/app", ["docker.io/*"], False),
+    ("ghcr.io.evil.example/acme/app", ["ghcr.io/*"], False),
+    ("docker.io/library/mariadb", [], False),
+])
+def test_a_repository_is_listed_by_its_name_or_a_path_above_it(repository, patterns, is_listed):
+    assert image.is_listed(repository, patterns) is is_listed

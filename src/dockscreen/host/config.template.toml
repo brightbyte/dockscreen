@@ -40,6 +40,13 @@
 #external_networks = []
 #external_networks = ["shared_egress"]
 
+# The repositories that a project's services may pull images from: a repository ("mariadb" is Docker Hub's
+# docker.io/library/mariadb), every repository below a path ("library/*", "ghcr.io/*"), or "*" for every
+# repository. Empty: any repository. dockscreen does not check the images that a service builds its image
+# from (FROM), nor the image of a `docker run` command line. Not in image sections.
+#image_repos = []
+#image_repos = ["library/*", "docker-registry.wikimedia.org/*"]
+
 # The real docker, as an absolute path. By default, the next docker on PATH that is not the wrapper.
 #docker = "/usr/bin/docker"
 
