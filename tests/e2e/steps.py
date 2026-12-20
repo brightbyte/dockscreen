@@ -43,6 +43,9 @@ from realdocker import (
 
 # What ends dockscreen's output, by verdict (policy.report).
 PASSED, REFUSED, FAILED = "✔ audit passed", "⊖ denied by audit", "✘ audit failed"
+# The call that asks whether docker is rootless (Docker.is_rootless), which most commands make first. It only
+# reads, so the scenarios leave it out of the calls they check.
+ROOTLESS_PROBE = ["info", "--format", "{{json .SecurityOptions}}"]
 # Labels the containers the scenarios create themselves, so that they can be found and removed.
 LABEL = "dockscreen-e2e"
 
@@ -75,7 +78,7 @@ class World:
         self._runs = 0
 
     def run(self, *args: str) -> Result:
-        """Runs dockscreen with args, and keeps its Result and the calls it made."""
+        """Runs dockscreen with args, and keeps its Result and its calls to docker, but ROOTLESS_PROBE."""
         if self.compose is not None:
             # without \u escapes, which compose's YAML parser reads only in the Basic Multilingual Plane
             text = json.dumps(self.compose, indent=2, ensure_ascii=False)
@@ -84,7 +87,7 @@ class World:
         calls = self.base / f"calls-{self._runs}.jsonl"
         self.result = run_dockscreen(args, self.cwd, self.config_file, self._config(), self.env,
                                      self.docker.binary, calls)
-        self.calls = read_calls(calls)
+        self.calls = [c for c in read_calls(calls) if c.argv != ROOTLESS_PROBE]
         self.containers += [c.created for c in self.calls if c.created]
         return self.result
 
