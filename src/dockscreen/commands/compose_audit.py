@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dockscreen.commands import helptext
 from dockscreen.host.docker import DockerError
 from dockscreen.host.runtime import Runtime
+from dockscreen.policy import ports
 from dockscreen.policy.report import Report
 from dockscreen.screen import inspect, projectscreening
 from dockscreen.screen.screener import Screener
@@ -48,7 +49,9 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     outcome, lines = _audit_images(loaded_project, screener, is_brief)
     if not is_brief:
         around = projectscreening.surroundings(loaded_project, screener)
-        report_lines: list[str | messages.HasMark] = [*loaded_project.hardening.notices(), *around, *lines]
+        unpublished = ports.unpublished_notices(loaded_project.hardened_project.definition)
+        report_lines: list[str | messages.HasMark] = [*loaded_project.hardening.notices(), *unpublished,
+                                                      *around, *lines]
         for line in report_lines:
             messages.print_line(line)
         if outcome.findings or loaded_project.hardening:

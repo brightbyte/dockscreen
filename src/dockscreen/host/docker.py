@@ -187,6 +187,18 @@ class Docker:
         """Removes container, running or not, ignoring failures."""
         self.run(["rm", "--force", "--", container], capture_output=True)
 
+    def running_containers(self, labels: Mapping[str, str]) -> list[str]:
+        """Returns the ids of the running containers that have every label in labels, with its value.
+
+        Raises DockerError if docker cannot say.
+        """
+        filters = [arg for label, value in labels.items() for arg in ("--filter", f"label={label}={value}")]
+        result = self.run(["ps", "--quiet", "--no-trunc", "--filter", "status=running", *filters],
+                          capture_output=True, text=True)
+        if result.returncode != 0:
+            raise DockerError("docker ps failed", result.stderr.strip())
+        return result.stdout.split()
+
     def label_values(self, label: str, value: str, wanted_label: str) -> list[str]:
         """Returns the values of wanted_label on the containers, running or not, whose label is set to value.
 

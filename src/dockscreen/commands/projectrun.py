@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from dockscreen.host.docker import DockerError
 from dockscreen.host.runtime import Runtime
-from dockscreen.policy import userdecisionview
+from dockscreen.policy import ports, userdecisionview
 from dockscreen.policy.notice import Notice
 from dockscreen.policy.report import Report
 from dockscreen.screen import inspect, projectscreening, userargs
@@ -55,7 +55,8 @@ def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs
     project_policy = screener.policy(loaded_project.directory)
     project_notices = [*notices, *projectscreening.surroundings(loaded_project, screener),
                        userdecisionview.root_default_notice(project_policy.default_user),
-                       *loaded_project.hardening.notices()]
+                       *loaded_project.hardening.notices(),
+                       *ports.unpublished_notices(loaded_project.hardened_project.definition)]
     check_result = projectscreening.check(loaded_project, screener)
     if isinstance(check_result, Report):
         check_result.show_screening()

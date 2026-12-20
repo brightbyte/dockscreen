@@ -82,10 +82,10 @@ def needs_addresses(definition: Mapping[str, Any]) -> bool:
     service maps a name to host-gateway, and every network it is on is internal or external.
     """
     networks = definition.get("networks") or {}
-    return any(_maps_host_gateway(service.get("extra_hosts")) and _service_networks(service)
+    return any(_maps_host_gateway(service.get("extra_hosts")) and service_networks(service)
                and all((networks.get(key) or {}).get("internal") or (networks.get(key) or {}).get("external")
-                       for key in _service_networks(service))
-               for service in _services(definition).values())
+                       for key in service_networks(service))
+               for service in services_of(definition).values())
 
 
 def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
@@ -107,9 +107,9 @@ def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
     pins: list[Substitution] = []
     mappings: list[Substitution] = []
     taken = [*(n.subnet for n in space.networks.values() if n.subnet), *space.routes]
-    for name, service in _services(definition).items():
+    for name, service in services_of(definition).items():
         extra_hosts = service.get("extra_hosts")
-        keys = _service_networks(service)
+        keys = service_networks(service)
         if not _maps_host_gateway(extra_hosts) or not keys \
                 or not all(_is_internal(project_networks.get(key) or {}, space) for key in keys):
             continue
@@ -125,12 +125,12 @@ def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
     return ProjectPatch.of([*pins, *mappings])
 
 
-def _services(definition: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+def services_of(definition: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Returns the services of definition, with {} for a service that compose wrote as null."""
     return {name: service or {} for name, service in (definition.get("services") or {}).items()}
 
 
-def _service_networks(service: Mapping[str, Any]) -> list[str]:
+def service_networks(service: Mapping[str, Any]) -> list[str]:
     """Returns the keys of the networks service is on, in the order compose gives them. A service with a
     network_mode is on none of the project's networks, and one that names none is on the default network.
     """

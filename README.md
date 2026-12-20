@@ -60,7 +60,8 @@ Compose interpolates the files it reads, so dockscreen writes the generated file
 
 A compose project's networks are internal: dockscreen makes every network the project makes internal, so its
 containers reach each other and the host's address on the network, nothing else, and ports cannot be
-published. `--allow-bridge` before the
+published: dockscreen warns about such ports before it runs the project, and `compose forward` forwards them
+from this host instead. `--allow-bridge` before the
 subcommand lets its networks reach outside for one run, and `network_mode: bridge` too; `network_modes =
 ["bridge"]` in the project's section of the config file does the same for every run;
 `["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
@@ -89,6 +90,7 @@ The restrictions imposed by docker-fw can be bypassed using `--network host`, or
 | Command | |
 |---|---|
 | `dockscreen compose audit [--brief]` | run the checks and report, without starting anything (it pulls and builds) |
+| `dockscreen compose forward [--address ADDRESS] [SERVICE...]` | forward the TCP ports the services publish from 127.0.0.1 (or ADDRESS) to their containers, until interrupted; for ports that internal networks do not publish |
 | `dockscreen compose harden` (also `fix`) | print a compose override that fixes the problems that have a safe fix; the rest is listed as comments |
 | `dockscreen audit [--brief] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
 
