@@ -1,6 +1,6 @@
 """Feature: a service pulls its image only from a repository that the config file lists in image_repos
 
-Rules (rules.projectrules, ProjectRules._check_service_image):
+Rules (rules.servicerules, ServiceRules._check_image):
 - with image_repos empty, any repository is allowed;
 - a listed repository, or a path above it (`library/*`), allows the image, whatever its tag or digest;
 - a project section adds to the top-level list;

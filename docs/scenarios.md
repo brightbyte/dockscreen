@@ -200,8 +200,8 @@ Goal: run an image the user has not vetted, from a registry or publisher the use
 
 `image: ghcr.io/someone/tool`, or a typosquatted `mariadbb`, where the user's config lists only the repositories it trusts in `image_repos`.
 
-- Defense: the policy refuses a service's image from a repository that `image_repos` does not list, before audit or `up` pulls it (`ProjectRules._check_service_image`). Names are compared normalised, as docker reads them (`image.repository_pattern`, `image.is_listed`). Known gaps: a service that builds its image is not checked, and its Dockerfile can start `FROM` any image, though only when the user asks for a build (K3); `docker compose pull` is passed through unchecked, though nothing it pulls runs without the check.
-- Tests: unit `test_images.py::test_image_repos_entries_are_normalised_as_references_are`, `::test_a_repository_is_listed_by_its_name_or_a_path_above_it`, `test_policy.py::test_images_are_refused_from_repositories_that_image_repos_does_not_list`; e2e `test_e2e_compose_image_repos.py`.
+- Defense: the policy refuses a service's image from a repository that `image_repos` does not list, before audit or `up` pulls it (`ServiceRules._check_image`; under `--strict-screen` for a `docker run` container too). Names are compared normalised, as docker reads them (`image.repository_pattern`, `image.is_listed`). Known gaps: a service that builds its image is not checked, and its Dockerfile can start `FROM` any image, though only when the user asks for a build (K3); `docker compose pull` is passed through unchecked, though nothing it pulls runs without the check.
+- Tests: unit `test_images.py::test_image_repos_entries_are_normalised_as_references_are`, `::test_a_repository_is_listed_by_its_name_or_a_path_above_it`, `test_policy.py::test_images_are_refused_from_repositories_that_image_repos_does_not_list`, `::test_a_containers_image_is_judged_by_image_repos`; e2e `test_e2e_compose_image_repos.py`, `test_e2e_docker_audit.py::test_an_image_from_an_unlisted_repository_fails_a_strict_audit`.
 
 ## Builds
 

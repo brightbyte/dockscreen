@@ -144,9 +144,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         if not name:  # volumes and networks are scoped to the project by its name
             problems += finding.refusals(["config has no project name"])
         for service in project.services:
-            service_policy = self.for_service(service.name)
-            image_problems = service_policy._check_service_image(service, project.directory)
-            service_findings = [*service_policy.check_service(service), *finding.refusals(image_problems)]
+            service_findings = self.for_service(service.name).check_service(service)
             problems += finding.with_subject(service_findings, f"service {service.name}")
         for key, volume in project.volumes.items():
             volume_problems = self._check_volume(key, volume, name, project.directory)

@@ -7,16 +7,13 @@ import os
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from dockscreen.model import image
 from dockscreen.model.mounts import BIND_FLAGS, mount_flags
-from dockscreen.model.origin import Origin
 from dockscreen.model.project import ProjectLocation
 from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules.base import (
     BRIDGE_OPTION_HINT,
-    JudgedService,
     RuleBase,
     is_inside,
     is_inside_any,
@@ -147,27 +144,6 @@ class ProjectRules(RuleBase):
         do not matter: compose uses the network as it exists.
         """
         return self._external_network_problems(network.get("name") or key, directory)
-
-    def _check_service_image(self, service: JudgedService, directory: str) -> list[str]:
-        """Returns a problem if the service pulls its image from a repository that image_repos does not list,
-        when it lists any. A service that builds its image is not pulled: dockscreen builds it instead
-        (screen.imageusers), and the images its Dockerfile starts FROM are not checked. Only compose services
-        get this check: the command line of `docker run` is trusted.
-
-        An image that dockscreen pinned by id passed this check by the name it replaced.
-        """
-        reference = service.definition.get("image")
-        if (not self.image_repos or "build" in service.definition or not isinstance(reference, str)
-                or service.origin_of("image") is Origin.DOCKSCREEN):
-            return []
-        repository = image.repository(reference)
-        if repository is None:
-            return [f"image {reference!r} is not an image reference"]
-        if image.is_listed(repository, self.image_repos):
-            return []
-        name = image.display_name(repository)
-        return [self._with_config_hint(f"image {reference!r} is from {name}, which image_repos does not list",
-                                       f"{name!r} to image_repos", directory)]
 
     def _check_file_sources(self, config: dict[str, Any], directory: str) -> list[Finding]:
         """Checks the top-level secrets and configs of the project in directory. Building and running the

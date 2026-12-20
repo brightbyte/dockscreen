@@ -673,6 +673,29 @@ def test_a_containers_network_is_judged_as_a_services_network_mode(mode, setting
     assert texts(found) == ([problem] if problem else [])
 
 
+@pytest.mark.parametrize("image, problem", [
+    ("mariadb:11", None),
+    ("ghcr.io/acme/app:1", ("image 'ghcr.io/acme/app:1' is from ghcr.io/acme/app, which image_repos does not "
+                            f"list; to allow it, add 'ghcr.io/acme/app' to image_repos {WORK_SECTION}")),
+    ("sha256:0123abcd", "image 'sha256:0123abcd' is an id, which names no repository"),
+])
+def test_a_containers_image_is_judged_by_image_repos(image, problem):
+    listed = {"image_repos": ("docker.io/library/*",)}
+    found = check_container(trust=STRICT_ORIGINS, image=image, settings=listed, NetworkMode="none")
+    assert texts(found) == ([problem] if problem else [])
+    assert check_container(trust=STRICT_ORIGINS, image=image, settings={}, NetworkMode="none") == []
+
+
+def test_a_container_and_a_service_with_the_same_requests_get_the_same_findings(project):
+    settings = {"image_repos": ("docker.io/library/*",), "network_modes": ()}
+    container = check_container(trust=STRICT_ORIGINS, image="ghcr.io/acme/app:1", settings=settings,
+                                NetworkMode="bridge")
+    compose = check_with(network_policy(**settings), project, {"services": {"web": service(
+        image="ghcr.io/acme/app:1", network_mode="bridge")}})
+    assert [t.split("; to allow it")[0] for t in texts(container)] == [
+        t.removeprefix("service web: ").split("; to allow it")[0] for t in compose]
+
+
 def test_a_containers_bind_mounts_are_judged_against_the_current_directory_once_each():
     found = check_container(Binds=["/etc:/etc:ro", "/work/src:/src"],
                             Mounts=[{"Type": "bind", "Source": "/etc", "Target": "/etc"}])

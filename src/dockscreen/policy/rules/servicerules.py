@@ -20,6 +20,8 @@ from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from dockscreen.host import idmapping
+from dockscreen.model import image
+from dockscreen.model.origin import Origin
 from dockscreen.policy.rules.base import (
     BRIDGE_OPTION_HINT,
     JudgedService,
@@ -89,6 +91,7 @@ NAMESPACE_KEYS = ("pid", "ipc", "uts", "userns_mode", "cgroup", "network_mode")
 # The network modes that put a container on docker's default bridge: `default` is what docker records for a
 # container created without --network.
 BRIDGE_MODES = frozenset({"bridge", "default"})
+IMAGE_ID_PREFIX = "sha256:"
 
 # Service keys whose value cannot widen access beyond the container. Network exposure (ports, extra_hosts,
 # dns, logging) is deliberately not restricted. Some keys are only harmless because of other rules:
@@ -101,7 +104,7 @@ HARMLESS_SERVICE_KEYS = frozenset({
     "annotations", "attach", "blkio_config", "command", "configs", "container_name", "cpu_count",
     "cpu_percent", "cpu_period", "cpu_quota", "cpu_rt_period", "cpu_rt_runtime", "cpu_shares", "cpus",
     "cpuset", "depends_on", "dns", "dns_opt", "dns_search", "domainname", "entrypoint", "environment",
-    "expose", "extra_hosts", "healthcheck", "hostname", "image", "init", "isolation", "labels", "links",
+    "expose", "extra_hosts", "healthcheck", "hostname", "init", "isolation", "labels", "links",
     "logging", "mac_address", "mem_limit", "mem_reservation", "mem_swappiness", "memswap_limit",
     "networks", "oom_kill_disable", "oom_score_adj", "pids_limit", "platform", "ports", "profiles",
     "pull_policy", "read_only", "restart", "scale", "secrets", "shm_size", "stdin_open",
@@ -162,6 +165,26 @@ class ServiceRules(RuleBase):
         if mode == "host" or mode.startswith("container:"):
             return [f"network_mode: {mode} shares a namespace outside the project"]
         return self._external_network_problems(mode, service.directory)
+
+    def _check_image(self, value: Any, service: JudgedService) -> list[str]:
+        """Checks image: when image_repos lists any repository, the image must come from one it lists. A
+        service that builds its image is not pulled: dockscreen builds it instead (screen.imageusers), and the
+        images its Dockerfile starts FROM are not checked. An image that dockscreen pinned by id passed this
+        check by the name it replaced.
+        """
+        if (not self.image_repos or "build" in service.definition or not isinstance(value, str)
+                or service.origin_of("image") is Origin.DOCKSCREEN):
+            return []
+        if value.startswith(IMAGE_ID_PREFIX):
+            return [f"image {value!r} is an id, which names no repository"]
+        repository = image.repository(value)
+        if repository is None:
+            return [f"image {value!r} is not an image reference"]
+        if image.is_listed(repository, self.image_repos):
+            return []
+        name = image.display_name(repository)
+        return [self._with_config_hint(f"image {value!r} is from {name}, which image_repos does not list",
+                                       f"{name!r} to image_repos", service.directory)]
 
     def check_security_opt(self, value: Any, service: JudgedService) -> list[str]:
         """Checks security_opt. Returns the options that are not allowed, and a problem if no-new-privileges
@@ -373,6 +396,7 @@ SERVICE_CHECKS: dict[str, Check] = {
     "runtime": ServiceRules._check_runtime,
     **{key: _check_namespace(key) for key in NAMESPACE_KEYS if key != "network_mode"},
     "network_mode": ServiceRules._check_network_mode,
+    "image": ServiceRules._check_image,
     "volumes": ServiceRules._check_mounts,
     "volumes_from": ServiceRules._check_volumes_from,
     "build": BuildRules._check_build,

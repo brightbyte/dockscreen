@@ -118,6 +118,8 @@ class Container(NamedTuple):
         service = {key: host_config[field] for field, key in SERVICE_FIELDS.items() if host_config.get(field)}
         service.setdefault("cap_drop", [])
         service.setdefault("security_opt", [])
+        if image := (self.info.get("Config") or {}).get("Image"):
+            service["image"] = image
         if host_config.get("VolumesFrom"):
             service["volumes_from"] = [f"container:{source}" for source in host_config["VolumesFrom"]]
         if mounts := self.mounts:

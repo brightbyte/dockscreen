@@ -6,7 +6,8 @@ Rules (docker_run.audit, Policy.check_container):
   2 a command line that cannot be read;
 - what the command line asks for that a project or an image could not have is pointed out; it fails the
   audit only with --strict-screen, since the command line is trusted. That includes docker's default bridge,
-  which --allow-bridge allows, and a network by name that external_networks does not list;
+  which --allow-bridge allows, a network by name that external_networks does not list, and an image from a
+  repository that image_repos does not list;
 - --brief prints the verdict alone, on one line.
 """
 
@@ -98,6 +99,16 @@ def test_a_network_by_name_fails_a_strict_audit_unless_external_networks_lists_i
     given_config(world, f"external_networks = [{toml_string(network)}]")
     when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
     then_passed(world)
+
+
+def test_an_image_from_an_unlisted_repository_fails_a_strict_audit(world):
+    given_image(world, ALPINE)
+    given_config(world, 'image_repos = ["ghcr.io/*"]')
+    when_dockscreen(world, "audit", "--network=none", ALPINE, "true")
+    then_passed(world)
+    then_said(world, "command line: image 'alpine:3.20' is from alpine, which image_repos does not list")
+    when_dockscreen(world, "--strict-screen", "audit", "--network=none", ALPINE, "true")
+    then_refused(world, "image 'alpine:3.20' is from alpine, which image_repos does not list")
 
 
 def test_a_bind_mount_of_the_current_directory_is_no_finding(world):
