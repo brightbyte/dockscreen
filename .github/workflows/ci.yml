@@ -1,7 +1,7 @@
-# The unit tests and ruff run on the oldest and the newest Python dockscreen supports. The end-to-end tests
-# need a docker daemon, which GitHub's Ubuntu runners have (rootful, with compose). They run as a user of
-# their own, made here, so that its ids, its home directory and its /etc/subuid range are what the tests
-# expect, whatever the runner's own user looks like. See tests/e2e/README.md.
+# The unit tests run on the oldest and the newest Python dockscreen supports; ruff and mypy on the newest.
+# The end-to-end tests need a docker daemon, which GitHub's Ubuntu runners have (rootful, with compose).
+# They run as a user of their own, made here, so that its ids, its home directory and its /etc/subuid range
+# are what the tests expect, whatever the runner's own user looks like. See tests/e2e/README.md.
 
 name: CI
 
@@ -28,15 +28,17 @@ jobs:
       - run: pip install --quiet pytest
       - run: python -m pytest -q
 
-  ruff:
+  # Pinned: ruff's default rules grow between releases, so an unpinned ruff can fail on unchanged code.
+  lint:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14"
-      - run: pip install --quiet ruff
+      - run: pip install --quiet ruff==0.17.5 mypy==2.4.1
       - run: ruff check .
+      - run: mypy src
 
   e2e:
     runs-on: ubuntu-24.04

@@ -335,8 +335,8 @@ def access_problems(project, mode, user="65534:65534", directory=None, **mount):
 def test_a_bind_mount_that_the_services_ids_may_not_write_must_be_read_only(project):
     assert access_problems(project, 0o755, read_only=True) == []
     assert access_problems(project, 0o755) == [
-        f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
-        "mount it read-only"]
+        (f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
+         "mount it read-only")]
     assert access_problems(project, 0o777) == []
 
 
@@ -359,8 +359,8 @@ def test_with_rootless_docker_a_bind_mount_is_judged_by_the_ids_the_host_sees(pr
 
     assert problems("0:0") == []  # container root is the invoking user, who owns the directory
     assert problems("65534:65534") == [
-        f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
-        "mount it read-only"]
+        (f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
+         "mount it read-only")]
 
 
 def test_a_relative_bind_source_is_judged_in_the_project_directory(project):

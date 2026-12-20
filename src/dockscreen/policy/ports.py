@@ -84,7 +84,9 @@ def _mapping(service: str, port: Any) -> PortMapping:
     Raises ValueError if a port is not a number.
     """
     if not isinstance(port, Mapping):
-        raise ValueError(f"service {service}: ports entry {port!r} is not in compose's long syntax")
+        # A ValueError, as below: callers report it as a project they cannot read.
+        raise ValueError(  # noqa: TRY004
+            f"service {service}: ports entry {port!r} is not in compose's long syntax")
     published = port.get("published")
     try:
         target = int(port["target"])

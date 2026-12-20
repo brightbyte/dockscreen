@@ -89,8 +89,8 @@ SCREENED_COMPOSE = (
     "- no privileges: privileged, cap_add, devices, host namespaces, other security options",
     "- users the project or its images choose must pass the id rules; dockscreen pulls images first",
     "- cap_drop: [ALL] and no-new-privileges added where they are missing",
-    "- networks made internal, unless --allow-bridge or the config allows bridge; `compose forward` "
-    "forwards the ports they do not publish",
+    ("- networks made internal, unless --allow-bridge or the config allows bridge; `compose forward` "
+     "forwards the ports they do not publish"),
     VERDICT,
 )
 BUILD_RULES = (("Builds may not read outside the project, use the host network, run privileged or forward "

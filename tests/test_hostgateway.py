@@ -43,10 +43,10 @@ def test_host_gateway_resolves_to_the_host_on_a_new_internal_network_whose_subne
     assert changed["networks"]["default"]["ipam"]["config"][0]["gateway"] == gateway
     assert changed["services"]["php"]["extra_hosts"] == [f"host.docker.internal={gateway}", "db=10.0.0.5"]
     assert texts(patch.notices()) == [
-        f"network default: assigned it a free subnet, {subnet}, so that its services reach the host at "
-        f"{gateway} for host-gateway in extra_hosts",
-        f"service php: host.docker.internal resolves to {gateway}, the host's address on internal network "
-        "default, not to host-gateway, which cannot be reached from there"]
+        (f"network default: assigned it a free subnet, {subnet}, so that its services reach the host at "
+         f"{gateway} for host-gateway in extra_hosts"),
+        (f"service php: host.docker.internal resolves to {gateway}, the host's address on internal network "
+         "default, not to host-gateway, which cannot be reached from there")]
 
 
 def test_a_network_gets_the_same_subnet_each_time_and_another_network_another():
@@ -112,8 +112,8 @@ def test_an_internal_external_network_gives_the_address_docker_has_for_it():
                                         "extra_hosts": {"host.docker.internal": "host-gateway"}})
 
     changed, _ = apply(definition, space(daemon_network("abox_isolated", "10.8.0.0/24")))
-    unknown, unknown_patch = apply(definition, space())
-    bridged, bridged_patch = apply(
+    _, unknown_patch = apply(definition, space())
+    _, bridged_patch = apply(
         definition, space(daemon_network("abox_isolated", "10.8.0.0/24", is_internal=False)))
 
     assert changed["networks"] == networks  # docker made it: nothing to pin

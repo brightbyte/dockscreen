@@ -105,7 +105,8 @@ def make_runtime(**fields):
         fields["docker"] = FakeImages()
         fake_compose(fields["docker"])
     defaults = {"settings": Config(), "accounts": Accounts(), "subordinate": NoSubordinate(),
-                "me": ME, "mapping": IdMapping.new_for_testing(ME), "env": os.environ, "home": os.path.expanduser("~"), "cwd": os.getcwd()}
+                "me": ME, "mapping": IdMapping.new_for_testing(ME), "env": os.environ,
+                "home": os.path.expanduser("~"), "cwd": os.getcwd()}
     return Runtime(**{**defaults, **fields})
 
 
