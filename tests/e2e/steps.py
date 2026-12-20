@@ -252,6 +252,20 @@ def given_project_container(world: World, name: str, working_dir: str | None) ->
     return given_container(world, given_image(world, ALPINE), "true", labels=labels)
 
 
+def given_project_network(world: World, key: str, working_dir: str, is_internal: bool = True) -> str:
+    """Given a network that compose would have made as key of the scenario's project, with one container of
+    that project made in working_dir; returns the network's name.
+    """
+    network = f"{world.name}_{key}"
+    labels = {LABEL: "1", "com.docker.compose.project": world.name, "com.docker.compose.network": key}
+    created = world.docker("network", "create", *(["--internal"] if is_internal else []),
+                           *(f"--label={k}={v}" for k, v in labels.items()), network)
+    assert created.status == 0, created.stderr
+    world.networks.append(network)
+    given_project_container(world, world.name, working_dir)
+    return network
+
+
 def given_running_service(world: World, service: str, image: str) -> str:
     """Given a running container of image, made by plain docker as compose would make it for service of the
     scenario's project, alone on an internal network; returns the container's address there.

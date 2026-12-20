@@ -122,6 +122,13 @@ class Docker:
         """Returns `docker image inspect` of ref, as a dict. Raises DockerError if there is no such image."""
         return self._inspect("image", ref)
 
+    def inspect_network(self, ref: str) -> dict[str, Any]:
+        """Returns `docker network inspect` of ref, as a dict.
+
+        Raises DockerError if there is no such network.
+        """
+        return self._inspect("network", ref)
+
     def networks(self) -> list[dict[str, Any]]:
         """Returns `docker network inspect` of every network the daemon has, as dicts.
 

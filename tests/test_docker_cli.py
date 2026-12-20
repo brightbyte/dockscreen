@@ -343,3 +343,27 @@ def test_dockscreen_version_says_that_dockscreen_wraps_docker_and_hands_nothing_
     (["--strict-screen", "dockscreen", "version"], 1), (["--allow-me", "dockscreen", "version"], 1)])
 def test_dockscreen_refuses_what_it_does_not_know(argv, status):
     assert dispatch(argv) == (status, [])
+
+
+# --- a network of the current directory's compose project -------------------------
+
+def project_network(name="proj_default", project="proj", key="default", internal=True):
+    labels = {"com.docker.compose.project": project, "com.docker.compose.network": key}
+    return {"Name": name, "Internal": internal, "Labels": labels}
+
+
+@pytest.mark.parametrize("network, project_dirs, status, said", [
+    (project_network(), {"proj": ["/work"]}, 42, None),
+    (project_network(), {"proj": ["/work", "/elsewhere"]}, 1, "external network 'proj_default' may belong"),
+    (project_network(), {}, 1, "external network 'proj_default' may belong"),  # no containers: no proof
+    (project_network(name="proj_default", key="other"), {"proj": ["/work"]}, 1, "external network"),
+    (project_network(internal=False), {"proj": ["/work"]}, 1,
+     "network 'proj_default' of this directory's project is not internal"),
+])
+def test_a_strict_run_may_join_a_network_of_the_current_directorys_project(network, project_dirs, status,
+                                                                           said, capsys):
+    docker = FakeDocker(image_user="nobody", info_extra={"HostConfig": {"NetworkMode": "proj_default"}},
+                        networks={"proj_default": network}, project_dirs=project_dirs)
+    assert dispatch(["--strict-screen", "run", "img"], docker, cwd="/work")[0] == status
+    if said:
+        assert said in capsys.readouterr().err

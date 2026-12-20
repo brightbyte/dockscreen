@@ -147,9 +147,10 @@ class ServiceRules(RuleBase):
     def _check_network_mode(self, value: Any, service: JudgedService) -> list[str]:
         """Checks network_mode, which `docker run --network` sets as well. The host's network passes where
         network_modes allows "host", and docker's default bridge where it allows "bridge": the bridge reaches
-        outside the project, as a network that is not internal does. A network by name is one that the
-        project or the command line did not make, so external_networks must name it. Another container's
-        network is refused.
+        outside the project, as a network that is not internal does. A network by name that the current
+        directory's compose project made (own_networks) passes as it does for that project's services: if it
+        is internal, or network_modes allows "bridge". Any other network by name was made outside, so
+        external_networks must name it. Another container's network is refused.
         """
         mode = str(value)
         if mode == "none" or mode.startswith("service:"):
@@ -164,6 +165,13 @@ class ServiceRules(RuleBase):
             return []
         if mode == "host" or mode.startswith("container:"):
             return [f"network_mode: {mode} shares a namespace outside the project"]
+        if mode in self.own_networks:
+            if self.own_networks[mode] or "bridge" in self.network_modes:
+                return []
+            problem = (f"network {mode!r} of this directory's project is not internal, so it reaches outside "
+                       "it")
+            return [self._with_config_hint(problem, '"bridge" to network_modes', service.directory,
+                                           BRIDGE_OPTION_HINT)]
         return self._external_network_problems(mode, service.directory)
 
     def _check_image(self, value: Any, service: JudgedService) -> list[str]:

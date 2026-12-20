@@ -6,8 +6,9 @@ Rules (docker_run.audit, Policy.check_container):
   2 a command line that cannot be read;
 - what the command line asks for that a project or an image could not have is pointed out; it fails the
   audit only with --strict-screen, since the command line is trusted. That includes docker's default bridge,
-  which --allow-bridge allows, a network by name that external_networks does not list, and an image from a
-  repository that image_repos does not list;
+  which --allow-bridge allows, a network by name that external_networks does not list unless the current
+  directory's compose project made it internal, and an image from a repository that image_repos does not
+  list;
 - --brief prints the verdict alone, on one line.
 """
 
@@ -18,6 +19,7 @@ from steps import (
     given_config,
     given_image,
     given_outside_dir,
+    given_project_network,
     my_ids,
     my_name,
     then_nothing_handed_off,
@@ -99,6 +101,23 @@ def test_a_network_by_name_fails_a_strict_audit_unless_external_networks_lists_i
     given_config(world, f"external_networks = [{toml_string(network)}]")
     when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
     then_passed(world)
+
+
+@pytest.mark.parametrize(("is_here", "is_internal", "problem"), [
+    pytest.param(True, True, None, id="this directory's, internal"),
+    pytest.param(True, False, "of this directory's project is not internal", id="this directory's, outside"),
+    pytest.param(False, True, "may belong to another project", id="another directory's"),
+])
+def test_a_network_of_this_directorys_project_passes_a_strict_audit_if_internal(world, is_here, is_internal,
+                                                                                problem):
+    given_image(world, ALPINE)
+    working_dir = str(world.cwd.resolve()) if is_here else "/elsewhere"
+    network = given_project_network(world, "default", working_dir, is_internal)
+    when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
+    if problem:
+        then_refused(world, problem)
+    else:
+        then_passed(world)
 
 
 def test_an_image_from_an_unlisted_repository_fails_a_strict_audit(world):

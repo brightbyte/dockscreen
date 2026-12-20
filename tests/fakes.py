@@ -186,7 +186,8 @@ class FakeDocker(Executing):
 
     def __init__(self, image_user="", container_user=None, image="img", command=None, passwd=PASSWD,
                  group=GROUP, open_stdin=False, create_code=0, context="default", image_missing=False,
-                 info_extra=None, repo_digests=None, image_env=None, env_file=None, endpoints=None):
+                 info_extra=None, repo_digests=None, image_env=None, env_file=None, endpoints=None,
+                 networks=None, project_dirs=None):
         self.image_user = image_user
         self.container_user = image_user if container_user is None else container_user
         self.image, self.command = image, command or []
@@ -199,6 +200,8 @@ class FakeDocker(Executing):
         self.image_env = image_env or []        # the image's ENV, as NAME=value
         self.env_file = env_file or []          # what an --env-file of the command line would add
         self.env = [*self.image_env, *self.env_file]
+        self.networks = networks or {}  # name -> what docker network inspect shows of it
+        self.project_dirs = project_dirs or {}  # compose project -> the working_dir labels of its containers
         self.calls = []
         self.executed, self.forwarded = [], []
 
@@ -248,7 +251,12 @@ class FakeDocker(Executing):
         return self.endpoints.get(name)
 
     def label_values(self, label, value, wanted):
-        return []
+        return list(self.project_dirs.get(value, []))
+
+    def inspect_network(self, ref):
+        if ref not in self.networks:
+            raise DockerError(f"No such network: {ref}")
+        return self.networks[ref]
 
     def names(self):
         return [call[0] for call in self.calls]

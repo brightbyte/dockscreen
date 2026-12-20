@@ -25,7 +25,7 @@ people copy commands from READMEs too: the user may trust a command line they di
 
 from typing import Any
 
-from dockscreen.host.docker import DockerError
+from dockscreen.host.docker import Docker, DockerError
 from dockscreen.model.container import Container
 from dockscreen.model.image import Image
 from dockscreen.model.origin import STRICT_ORIGINS, Origin
@@ -34,7 +34,7 @@ from dockscreen.policy.commandlinepatch import CommandLinePatch
 from dockscreen.policy.finding import Finding, ReportEntry
 from dockscreen.policy.userdecision import UserDecision
 from dockscreen.policy.userdecisionview import explain_existing
-from dockscreen.screen import runargs
+from dockscreen.screen import inspect, runargs
 from dockscreen.screen.screener import Screener
 from dockscreen.util import ids, messages
 
@@ -121,7 +121,46 @@ def command_line_findings(screener: Screener, container: Container, decision: Us
     """
     if not container.is_inspected:
         return []
-    return screener.policy(screener.runtime.cwd, decision.section, trust).check_container(container)
+    directory = screener.runtime.cwd
+    networks = own_networks(screener.docker, container, directory)
+    return screener.policy(directory, decision.section, trust).with_own_networks(networks).check_container(
+        container)
+
+
+def own_networks(docker: Docker, container: Container, directory: str) -> dict[str, bool]:
+    """Returns the networks that container joins and that the compose project in directory made, by the name
+    the container gives, with whether each is internal (Policy.own_networks).
+
+    A network is the project's if compose labelled it as one of the project's, under the name compose gives
+    its networks, and if the project's containers were all made from directory, as their labels say
+    (inspect.working_directories). A project without containers proves nothing: the network is then judged
+    as one made outside. So is a network that docker cannot show.
+
+    Parameters:
+    - docker: the docker to ask
+    - container: the container, as inspected
+    - directory: the current directory, where the project must have been made
+    """
+    mode = str(container.definition.get("network_mode") or "")
+    if not mode or mode in NOT_NAMED_MODES or mode.startswith(("container:", "service:")):
+        return {}
+    try:
+        network = docker.inspect_network(mode)
+        labels = network.get("Labels") or {}
+        project, key = labels.get(inspect.PROJECT_LABEL), labels.get(NETWORK_LABEL)
+        if not project or not key or network.get("Name") != f"{project}_{key}":
+            return {}
+        directories = inspect.working_directories(project, docker)
+    except DockerError:
+        return {}
+    if not directories or any(d != directory for d in directories):
+        return {}
+    return {mode: bool(network.get("Internal"))}
+
+
+# The network modes that name no network of a project.
+NOT_NAMED_MODES = frozenset({"none", "host", "bridge", "default"})
+NETWORK_LABEL = "com.docker.compose.network"
 
 
 def check_existing(screener: Screener, ref: str, is_strict: bool) -> list[ReportEntry]:

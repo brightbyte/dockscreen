@@ -79,6 +79,9 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     security_opts: tuple = ()  # allowed besides no-new-privileges (security_opts in the config file)
     network_modes: tuple = ()  # "bridge" and "host" allow those besides internal networks (config file)
     external_networks: tuple = ()  # networks made outside the project that it may join (config file)
+    # The networks that the compose project of the current directory made, which a container may join as
+    # that project's services do; by name, whether each is internal (screen.containerscreening)
+    own_networks: Mapping[str, bool] = MappingProxyType({})
     image_repos: tuple = ()  # the repositories services may pull images from; empty for any (config file)
     # The user the config file sets for this service (its image's or project's, or the top level's):
     # its uid and gid are allowed ids for the service too, whoever names them.
@@ -124,6 +127,12 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     def with_trust(self, trust: frozenset[Origin]) -> Self:
         """Returns this policy with trust as the origins whose values it takes as given."""
         return dataclasses.replace(self, trust=trust)
+
+    def with_own_networks(self, own_networks: Mapping[str, bool]) -> Self:
+        """Returns this policy with own_networks as the networks of the current directory's compose project,
+        by name, with whether each is internal.
+        """
+        return dataclasses.replace(self, own_networks=MappingProxyType(dict(own_networks)))
 
     def with_per_service(self, per_service: Mapping[str, "Policy"]) -> Self:
         """Returns this policy with per_service as the policy of each service (for_service)."""

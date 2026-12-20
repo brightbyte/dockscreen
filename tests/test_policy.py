@@ -665,6 +665,11 @@ WORK_SECTION = f'under [projects."/work"] in {CONFIG_FILE}'
     ("shared", {}, ("external network 'shared' may belong to another project; to allow it, add 'shared' to "
                     f"external_networks {WORK_SECTION}")),
     ("shared", {"external_networks": ("shared",)}, None),
+    ("p_default", {"own_networks": {"p_default": True}}, None),  # the current directory's project's
+    ("p_default", {"own_networks": {"p_default": False}},
+     ("network 'p_default' of this directory's project is not internal, so it reaches outside it; to allow "
+      f'it, pass --allow-bridge for this run, or add "bridge" to network_modes {WORK_SECTION}')),
+    ("p_default", {"own_networks": {"p_default": False}, "network_modes": ("bridge",)}, None),
     ("host", {}, "network_mode: host shares a namespace outside the project"),
     ("container:db", {}, "network_mode: container:db shares a namespace outside the project"),
 ])
