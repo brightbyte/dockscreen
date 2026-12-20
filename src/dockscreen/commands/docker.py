@@ -36,6 +36,9 @@ GATES = MappingProxyType({
     "exec": docker_exec.gate,
 })
 
+# Commands whose screening judges the networks a container joins: --allow-bridge applies to them.
+NETWORK_SCREENED_COMMANDS = frozenset({"run", "create", "start", "restart", "audit", "compose"})
+
 BUILDX_OPTS_WITH_VALUE = frozenset({"--builder"})
 # dockscreen's own help, for each command that has one
 HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyType({
@@ -79,20 +82,21 @@ class DockerCommand:
             return self.show_help(cli, target)
         if cli.is_me_allowed and cmd != "compose":
             return Report.refusal(commandline.ALLOW_ME_REFUSAL).show()
-        if cli.is_bridge_allowed and cmd != "compose":
+        if cli.is_bridge_allowed and cmd not in NETWORK_SCREENED_COMMANDS:
             return Report.refusal(commandline.ALLOW_BRIDGE_REFUSAL).show()
+        runtime = self.runtime.with_network_mode("bridge") if cli.is_bridge_allowed else self.runtime
         if cmd == "audit":
-            return docker_run.audit(cli, self.runtime)
+            return docker_run.audit(cli, runtime)
         if cmd == "compose":
-            return docker_compose.gate(cli, self.runtime)
+            return docker_compose.gate(cli, runtime)
         if cmd == "buildx":
             buildx_cli = cli.subcommand(BUILDX_OPTS_WITH_VALUE)
             if buildx_cli.cmd == "bake":
-                return docker_bake.gate(buildx_cli, self.runtime)
+                return docker_bake.gate(buildx_cli, runtime)
         if cmd in ("run", "create") and not cli.args:
-            return _passthrough(argv, self.runtime)  # docker says what is missing
+            return _passthrough(argv, runtime)  # docker says what is missing
         if cmd is not None and cmd in GATES:
-            return GATES[cmd](cli, self.runtime)
+            return GATES[cmd](cli, runtime)
         if cli.is_strict:
             # refused, not ignored: a user who asks for strict screening must not get the lenient kind.
             # Every command above that does not support --strict-screen refuses it itself.

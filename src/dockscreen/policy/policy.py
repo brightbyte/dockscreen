@@ -145,9 +145,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
             problems += finding.refusals(["config has no project name"])
         for service in project.services:
             service_policy = self.for_service(service.name)
-            project_problems = [*service_policy._check_service_network_mode(service, project.directory),
-                                *service_policy._check_service_image(service, project.directory)]
-            service_findings = [*service_policy.check_service(service), *finding.refusals(project_problems)]
+            image_problems = service_policy._check_service_image(service, project.directory)
+            service_findings = [*service_policy.check_service(service), *finding.refusals(image_problems)]
             problems += finding.with_subject(service_findings, f"service {service.name}")
         for key, volume in project.volumes.items():
             volume_problems = self._check_volume(key, volume, name, project.directory)

@@ -642,15 +642,35 @@ def test_a_service_name_that_compose_would_read_as_an_option_is_refused(project)
 
 # --- containers ---------------------------------------------------------------
 
-def check_container(user="", user_origin=Origin.IMAGE, trust=None, **host):
-    info = {"Config": {"User": user},
+def check_container(user="", user_origin=Origin.IMAGE, trust=None, image=None, settings=None, **host):
+    info = {"Config": {"User": user, **({"Image": image} if image else {})},
             "HostConfig": {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"], **host}}
-    policy = Policy(id_facts()).with_trust(trust) if trust else Policy(id_facts())
-    return policy.check_container(Container(info, "/work", user_origin))
+    configured = {"config_file": CONFIG_FILE, **settings} if settings is not None else {}
+    policy = Policy(id_facts(), **configured)
+    container = Container(info, "/work", user_origin)
+    return (policy.with_trust(trust) if trust else policy).check_container(container)
 
 
 def test_a_hardened_container_with_nothing_else_has_no_findings():
-    assert check_container(NetworkMode="default", IpcMode="private", Runtime="runc") == []
+    assert check_container(NetworkMode="none", IpcMode="private", Runtime="runc") == []
+
+
+WORK_SECTION = f'under [projects."/work"] in {CONFIG_FILE}'
+
+
+@pytest.mark.parametrize("mode, settings, problem", [
+    ("default", {}, ("network_mode: default reaches outside the project; to allow it, pass --allow-bridge "
+                     f'for this run, or add "bridge" to network_modes {WORK_SECTION}')),
+    ("bridge", {"network_modes": ("bridge",)}, None),
+    ("shared", {}, ("external network 'shared' may belong to another project; to allow it, add 'shared' to "
+                    f"external_networks {WORK_SECTION}")),
+    ("shared", {"external_networks": ("shared",)}, None),
+    ("host", {}, "network_mode: host shares a namespace outside the project"),
+    ("container:db", {}, "network_mode: container:db shares a namespace outside the project"),
+])
+def test_a_containers_network_is_judged_as_a_services_network_mode(mode, settings, problem):
+    found = check_container(trust=STRICT_ORIGINS, settings=settings, NetworkMode=mode)
+    assert texts(found) == ([problem] if problem else [])
 
 
 def test_a_containers_bind_mounts_are_judged_against_the_current_directory_once_each():

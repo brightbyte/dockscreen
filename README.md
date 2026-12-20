@@ -136,7 +136,7 @@ Before the subcommand, such as `dockscreen --allow-me compose up`:
 
 | Option | |
 |---|---|
-| `--allow-bridge` | the project's networks may reach outside it, and `network_mode: bridge` is allowed, as `network_modes = ["bridge"]` in the config file does. Compose only: docker's commands refuse it |
+| `--allow-bridge` | the project's networks may reach outside it, and `network_mode: bridge` is allowed, as `network_modes = ["bridge"]` in the config file does. For `run`, `create`, `start`, `restart` and `audit`, it allows docker's default bridge under `--strict-screen`; the other docker commands refuse it |
 | `--allow-me` | containers may run as you: in `user:`, and as an image's own user. Compose only: docker's commands refuse it, and `run`, `audit` and `create` take `--as-me` instead |
 | `--helpful`, `--verbose` | add advice on the next step to each message. The `audit` commands do this anyway. dockscreen takes `--verbose` and does not pass it on, so docker and compose stay quiet |
 | `--strict-screen` | also refuse the command line's requests that a project or an image may not make. For `audit` and `run`, dockscreen judges the container that the command line creates. For `start` and `restart`, it judges the container as it was created; that container also needs the hardening defaults, since it cannot be rewritten. For `compose run` (`dockscreen --strict-screen compose run …`), it judges the service as `run`'s `--user`, `-v`, `--cap-add`, `--cap-drop` and `--env-from-file` change it. `create` and `buildx bake` accept the option: the policy judges create's container when it starts, and judges bake's whole definition anyway. dockscreen refuses it before any other subcommand |
@@ -168,7 +168,7 @@ Choosing a user (see [Options](#options)) skips the image check. To run an image
 
 `dockscreen audit` takes the arguments of `dockscreen run` and reports the outcome of `run` with them, without starting anything. It creates the container as `run` would, pulling the image if `run` would. It judges the image's user with the mounts you gave, and then removes the container. It exits with 1 if `run` would refuse.
 
-It also points out the command line's requests that a compose project or an image may not make: `--privileged`, `--cap-add`, devices, host namespaces, `--security-opt` other than no-new-privileges, bind mounts outside the current directory and the configured `mount_dirs`, and a `--user` that the [rules](#users) would refuse from an image. `run` allows these, because the command line is trusted. `dockscreen --strict-screen audit …` fails the audit for them too. Without the option, the audit answers "will it run"; with it, the audit answers "is it safe".
+It also points out the command line's requests that a compose project or an image may not make: `--privileged`, `--cap-add`, devices, host namespaces, `--security-opt` other than no-new-privileges, bind mounts outside the current directory and the configured `mount_dirs`, a `--user` that the [rules](#users) would refuse from an image, docker's default bridge (unless `network_modes` allows `bridge`), and a network by name that `external_networks` does not list. `run` allows these, because the command line is trusted. `dockscreen --strict-screen audit …` fails the audit for them too. Without the option, the audit answers "will it run"; with it, the audit answers "is it safe".
 
 ### Audit results
 

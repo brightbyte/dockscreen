@@ -15,6 +15,7 @@ from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules.base import (
+    BRIDGE_OPTION_HINT,
     JudgedService,
     RuleBase,
     is_inside,
@@ -48,7 +49,6 @@ NETWORK_DRIVERS = frozenset({None, "", "bridge", "none"})
 # The bridge driver's other options can attach the network to an existing bridge (bridge.name), turn off
 # masquerading, or publish ports without NAT. The MTU changes nothing but packet sizes.
 NETWORK_DRIVER_OPTS = frozenset({"com.docker.network.driver.mtu"})
-BRIDGE_OPTION_HINT = "pass --allow-bridge for this run"
 REMOTE_MESSAGE = "the daemon is not the default local one; ids and paths cannot be checked"
 
 
@@ -146,22 +146,7 @@ class ProjectRules(RuleBase):
         """Returns a problem unless external_networks names the external network called key. Its other keys
         do not matter: compose uses the network as it exists.
         """
-        name = network.get("name") or key
-        if name in self.external_networks:
-            return []
-        return [self._with_config_hint(f"external network {name!r} may belong to another project",
-                                       f"{name!r} to external_networks", directory)]
-
-    def _check_service_network_mode(self, service: JudgedService, directory: str) -> list[str]:
-        """Returns a problem if the service uses docker's default bridge (network_mode bridge), unless
-        network_modes allows "bridge". The bridge reaches outside the project, as a network that is not
-        internal does. A container that `docker run` makes is on it by default, so only compose services
-        get this check.
-        """
-        if service.definition.get("network_mode") != "bridge" or "bridge" in self.network_modes:
-            return []
-        return [self._with_config_hint("network_mode: bridge reaches outside the project",
-                                       '"bridge" to network_modes', directory, BRIDGE_OPTION_HINT)]
+        return self._external_network_problems(network.get("name") or key, directory)
 
     def _check_service_image(self, service: JudgedService, directory: str) -> list[str]:
         """Returns a problem if the service pulls its image from a repository that image_repos does not list,
@@ -183,15 +168,6 @@ class ProjectRules(RuleBase):
         name = image.display_name(repository)
         return [self._with_config_hint(f"image {reference!r} is from {name}, which image_repos does not list",
                                        f"{name!r} to image_repos", directory)]
-
-    def _with_config_hint(self, problem: str, addition: str, directory: str, option_hint: str = "") -> str:
-        """Returns problem with a hint on allowing it: option_hint, if given, for this run, and adding
-        addition to the project's section of the config file, if there is a config file to name.
-        """
-        ways = [option_hint] if option_hint else []
-        if self.config_file:
-            ways.append(f'add {addition} under [projects."{directory}"] in {self.config_file}')
-        return f"{problem}; to allow it, {', or '.join(ways)}" if ways else problem
 
     def _check_file_sources(self, config: dict[str, Any], directory: str) -> list[Finding]:
         """Checks the top-level secrets and configs of the project in directory. Building and running the

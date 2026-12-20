@@ -5,7 +5,8 @@ Rules (docker_run.audit, Policy.check_container):
 - the verdict is the exit status: 0 passed, 1 refused, 3 failed (the image could not be looked at),
   2 a command line that cannot be read;
 - what the command line asks for that a project or an image could not have is pointed out; it fails the
-  audit only with --strict-screen, since the command line is trusted;
+  audit only with --strict-screen, since the command line is trusted. That includes docker's default bridge,
+  which --allow-bridge allows, and a network by name that external_networks does not list;
 - --brief prints the verdict alone, on one line.
 """
 
@@ -79,9 +80,30 @@ def test_what_the_command_line_asks_for_fails_the_audit_only_when_strict(world, 
     then_refused(world, finding)
 
 
+def test_the_default_bridge_fails_a_strict_audit_unless_allowed(world):
+    given_image(world, ALPINE)
+    when_dockscreen(world, "--strict-screen", "audit", ALPINE, "true")
+    then_refused(world, "network_mode: bridge reaches outside the project")
+    when_dockscreen(world, "--allow-bridge", "--strict-screen", "audit", ALPINE, "true")
+    then_passed(world)
+
+
+def test_a_network_by_name_fails_a_strict_audit_unless_external_networks_lists_it(world):
+    given_image(world, ALPINE)
+    network = f"{world.name}_shared"
+    world.docker("network", "create", "--internal", "--label=dockscreen-e2e=1", network)
+    world.networks.append(network)
+    when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
+    then_refused(world, f"external network {network!r} may belong to another project")
+    given_config(world, f"external_networks = [{toml_string(network)}]")
+    when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
+    then_passed(world)
+
+
 def test_a_bind_mount_of_the_current_directory_is_no_finding(world):
     given_image(world, ALPINE)
-    when_dockscreen(world, "--strict-screen", "audit", "-v", f"{world.cwd}:/work", ALPINE, "true")
+    when_dockscreen(world, "--strict-screen", "audit", "--network=none", "-v", f"{world.cwd}:/work", ALPINE,
+                    "true")
     then_passed(world)
 
 
@@ -215,7 +237,8 @@ def test_an_audit_resolves_as_as_run_does(world):
 
 def test_a_named_volume_is_no_finding(world):
     given_image(world, ALPINE)
-    when_dockscreen(world, "--strict-screen", "audit", "-v", "dockscreen-e2e-volume:/data", ALPINE, "true")
+    when_dockscreen(world, "--strict-screen", "audit", "--network=none", "-v", "dockscreen-e2e-volume:/data",
+                    ALPINE, "true")
     world.docker("volume", "rm", "dockscreen-e2e-volume")
     then_passed(world)
 

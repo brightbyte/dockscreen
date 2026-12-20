@@ -50,6 +50,9 @@ class JudgedService(Protocol):
         ...
 
 
+# The way to allow docker's default bridge, or a network that is not internal, for one run.
+BRIDGE_OPTION_HINT = "pass --allow-bridge for this run"
+
 class RuleBase:
     """Base class of the mixins of Policy, not used on its own. It declares the settings that their rules
     read, which Policy holds and documents. It also provides what follows from those settings for every
@@ -81,6 +84,26 @@ class RuleBase:
         - directory: the project directory; None for no known directory
         """
         return (*([directory] if directory is not None else []), *self.extra_dirs)
+
+    def _with_config_hint(self, problem: str, addition: str, directory: str | None,
+                          option_hint: str = "") -> str:
+        """Returns problem with a hint on allowing it: option_hint, if given, for this run, and adding
+        addition to the section of the config file for directory, if there is a config file and a directory
+        to name.
+        """
+        ways = [option_hint] if option_hint else []
+        if self.config_file and directory is not None:
+            ways.append(f'add {addition} under [projects."{directory}"] in {self.config_file}')
+        return f"{problem}; to allow it, {', or '.join(ways)}" if ways else problem
+
+    def _external_network_problems(self, name: str, directory: str | None) -> list[str]:
+        """Returns a problem unless external_networks names the network called name, which the project or
+        the command line joins but did not make.
+        """
+        if name in self.external_networks:
+            return []
+        return [self._with_config_hint(f"external network {name!r} may belong to another project",
+                                       f"{name!r} to external_networks", directory)]
 
     def _outside_problem(self, subject: str, directory: str | None) -> str:
         """Returns the problem that subject is outside the mount roots of a project in directory, with a hint

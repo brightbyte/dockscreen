@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from dockscreen.host import idmapping
 from dockscreen.policy.rules.base import (
+    BRIDGE_OPTION_HINT,
     JudgedService,
     RuleBase,
     directory_of,
@@ -85,6 +86,9 @@ FORBIDDEN_KEYS = (
 # the host's ports. Another container's network sees that container's traffic and its localhost. A tuple: the
 # order of the checks is the order of the problems reported.
 NAMESPACE_KEYS = ("pid", "ipc", "uts", "userns_mode", "cgroup", "network_mode")
+# The network modes that put a container on docker's default bridge: `default` is what docker records for a
+# container created without --network.
+BRIDGE_MODES = frozenset({"bridge", "default"})
 
 # Service keys whose value cannot widen access beyond the container. Network exposure (ports, extra_hosts,
 # dns, logging) is deliberately not restricted. Some keys are only harmless because of other rules:
@@ -136,6 +140,28 @@ SELINUX_HINT = "; if bind mounts fail on SELinux, add the :z or :Z mount option 
 
 class ServiceRules(RuleBase):
     """Mixin of Policy with the rules for the keys of a service, not used on its own."""
+
+    def _check_network_mode(self, value: Any, service: JudgedService) -> list[str]:
+        """Checks network_mode, which `docker run --network` sets as well. The host's network passes where
+        network_modes allows "host", and docker's default bridge where it allows "bridge": the bridge reaches
+        outside the project, as a network that is not internal does. A network by name is one that the
+        project or the command line did not make, so external_networks must name it. Another container's
+        network is refused.
+        """
+        mode = str(value)
+        if mode == "none" or mode.startswith("service:"):
+            return []
+        if mode in BRIDGE_MODES:
+            if "bridge" in self.network_modes:
+                return []
+            return [self._with_config_hint(f"network_mode: {mode} reaches outside the project",
+                                           '"bridge" to network_modes', service.directory,
+                                           BRIDGE_OPTION_HINT)]
+        if mode == "host" and "host" in self.network_modes:
+            return []
+        if mode == "host" or mode.startswith("container:"):
+            return [f"network_mode: {mode} shares a namespace outside the project"]
+        return self._external_network_problems(mode, service.directory)
 
     def check_security_opt(self, value: Any, service: JudgedService) -> list[str]:
         """Checks security_opt. Returns the options that are not allowed, and a problem if no-new-privileges
@@ -290,12 +316,10 @@ def _forbid(key: str) -> Check:
 
 def _check_namespace(key: str) -> Check:
     """Returns a check for the namespace key. The check refuses the host's namespace and the namespaces of
-    other containers. The host's network passes where network_modes allows "host".
+    other containers.
     """
     def check(policy: "Policy", value: Any, service: JudgedService) -> list[str]:
         text = str(value)
-        if key == "network_mode" and text == "host" and "host" in policy.network_modes:
-            return []
         if text == "host" or text.startswith("container:"):
             return [f"{key}: {text} shares a namespace outside the project"]
         return []
@@ -347,7 +371,8 @@ SERVICE_CHECKS: dict[str, Check] = {
     "security_opt": ServiceRules.check_security_opt,
     **{key: _forbid(key) for key in FORBIDDEN_KEYS},
     "runtime": ServiceRules._check_runtime,
-    **{key: _check_namespace(key) for key in NAMESPACE_KEYS},
+    **{key: _check_namespace(key) for key in NAMESPACE_KEYS if key != "network_mode"},
+    "network_mode": ServiceRules._check_network_mode,
     "volumes": ServiceRules._check_mounts,
     "volumes_from": ServiceRules._check_volumes_from,
     "build": BuildRules._check_build,

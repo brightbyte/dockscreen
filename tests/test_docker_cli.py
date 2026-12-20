@@ -150,10 +150,21 @@ def test_allow_bridge_before_a_compose_command_is_not_passed_to_docker():
     assert dispatch(["--allow-bridge", "compose", "ps"])[1] == [["compose", "ps"]]
 
 
-@pytest.mark.parametrize("argv", [["run", "img"], ["create", "img"], ["audit", "img"], ["start", "c"]])
-def test_allow_bridge_is_refused_for_every_docker_command(argv, capsys):
+def test_allow_bridge_lets_a_strictly_screened_container_onto_the_default_bridge(capsys):
+    def bridged():
+        return FakeDocker(image_user="nobody", info_extra={"HostConfig": {"NetworkMode": "bridge"}})
+
+    assert dispatch(["--strict-screen", "run", "img"], bridged()) == (1, [])
+    assert "network_mode: bridge reaches outside the project; to allow it, pass --allow-bridge for this run" \
+        in capsys.readouterr().err
+    assert dispatch(["--allow-bridge", "--strict-screen", "run", "img"], bridged())[0] == 42
+
+
+@pytest.mark.parametrize("argv", [["exec", "c", "sh"], ["ps"]])
+def test_allow_bridge_is_refused_for_the_commands_that_screen_no_network(argv, capsys):
     assert dispatch(["--allow-bridge", *argv]) == (1, [])
-    assert "--allow-bridge is only supported for compose" in capsys.readouterr().err
+    assert "--allow-bridge is only supported for compose, run, create, start, restart and audit" \
+        in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv, expected", [
