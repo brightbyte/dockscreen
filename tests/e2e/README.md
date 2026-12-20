@@ -21,7 +21,8 @@ From the repository root, as your ordinary user:
 pytest -m e2e -rs
 ```
 
-`pytest` alone deselects them. `-rs` lists the skipped tests and the reasons. To run one feature or scenario:
+`pytest` alone deselects them. CI runs them on GitHub's Ubuntu runners, as a user it makes for them:
+see `.github/workflows/ci.yml`. `-rs` lists the skipped tests and the reasons. To run one feature or scenario:
 
 ```
 pytest -m e2e -rs tests/e2e/test_e2e_docker_run.py

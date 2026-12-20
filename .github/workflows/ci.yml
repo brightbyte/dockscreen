@@ -1,0 +1,66 @@
+# The unit tests and ruff run on the oldest and the newest Python dockscreen supports. The end-to-end tests
+# need a docker daemon, which GitHub's Ubuntu runners have (rootful, with compose). They run as a user of
+# their own, made here, so that its ids, its home directory and its /etc/subuid range are what the tests
+# expect, whatever the runner's own user looks like. See tests/e2e/README.md.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install --quiet pytest
+      - run: python -m pytest -q
+
+  ruff:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --quiet ruff
+      - run: ruff check .
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Make the test user
+        run: |
+          sudo useradd --create-home --user-group tester
+          sudo usermod --append --groups docker tester
+          sudo chmod 0750 /home/tester
+          sudo cp -r "$GITHUB_WORKSPACE" /home/tester/dockscreen
+          sudo chown -R tester: /home/tester/dockscreen
+          sudo -u tester -H "$pythonLocation/bin/python" -m venv /home/tester/venv
+          sudo -u tester -H /home/tester/venv/bin/python -m pip install --quiet pytest
+          id tester
+          grep '^tester:' /etc/subuid
+      # The tests skip themselves when docker is missing, so a broken daemon would leave the job green.
+      - name: Check that the test user reaches docker
+        run: |
+          sudo -u tester -H docker version
+          sudo -u tester -H docker compose version
+      - name: Run the end-to-end tests
+        run: sudo -u tester -H bash -c 'cd ~/dockscreen && ~/venv/bin/python -m pytest -m e2e -rs'
