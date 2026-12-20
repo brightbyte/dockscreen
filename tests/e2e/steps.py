@@ -23,6 +23,7 @@ import json
 import os
 import pwd
 import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,7 @@ from realdocker import (
     read_calls,
     require,
     run_dockscreen,
+    start_dockscreen,
     toml_string,
 )
 
@@ -69,6 +71,7 @@ class World:
         self.result: Result | None = None
         self.calls: list[Call] = []
         self.containers: list[str] = []  # created during the scenario, removed after it
+        self.networks: list[str] = []    # likewise, after the containers
         self._runs = 0
 
     def run(self, *args: str) -> Result:
@@ -84,6 +87,18 @@ class World:
         self.calls = read_calls(calls)
         self.containers += [c.created for c in self.calls if c.created]
         return self.result
+
+    def start(self, *args: str) -> subprocess.Popen:
+        """Starts dockscreen with args, as run does, for a command that runs until it is stopped; returns
+        the process. The calls it makes are not kept.
+        """
+        if self.compose is not None:
+            text = json.dumps(self.compose, indent=2, ensure_ascii=False)
+            (self.project_dir / "compose.yaml").write_text(text, encoding="utf-8")
+        self._runs += 1
+        calls = self.base / f"calls-{self._runs}.jsonl"
+        return start_dockscreen(args, self.cwd, self.config_file, self._config(), self.env,
+                                self.docker.binary, calls)
 
     def _config(self) -> str | None:
         """Returns the text of the config file, or None for none."""
@@ -112,9 +127,11 @@ class World:
         return [c for c in self.calls if c.held]
 
     def remove_containers(self) -> None:
-        """Removes the containers the scenario created."""
+        """Removes the containers the scenario created, then its networks."""
         if self.containers:
             self.docker("rm", "--force", *self.containers)
+        if self.networks:
+            self.docker("network", "rm", *self.networks)
 
 
 # --- Given ---------------------------------------------------------------------------------------------
@@ -230,6 +247,29 @@ def given_project_container(world: World, name: str, working_dir: str | None) ->
     if working_dir is not None:
         labels["com.docker.compose.project.working_dir"] = working_dir
     return given_container(world, given_image(world, ALPINE), "true", labels=labels)
+
+
+def given_running_service(world: World, service: str, image: str) -> str:
+    """Given a running container of image, made by plain docker as compose would make it for service of the
+    scenario's project, alone on an internal network; returns the container's address there.
+
+    The commands that act on running containers need one. It is the one kind of container a scenario
+    starts; it is labelled (LABEL) and removed after the scenario, with its network.
+    """
+    network = f"{world.name}_default"
+    created = world.docker("network", "create", "--internal", f"--label={LABEL}=1", network)
+    assert created.status == 0, created.stderr
+    world.networks.append(network)
+    labels = {LABEL: "1", "com.docker.compose.project": world.name, "com.docker.compose.service": service}
+    started = world.docker("run", "--detach", *(f"--label={k}={v}" for k, v in labels.items()),
+                           f"--network={network}", world.pull(image))
+    assert started.status == 0, started.stderr
+    container = started.stdout.strip()
+    world.containers.append(container)
+    address = world.docker("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+                           container).stdout.strip()
+    assert address, f"container {container} has no address"
+    return address
 
 
 # --- When ----------------------------------------------------------------------------------------------

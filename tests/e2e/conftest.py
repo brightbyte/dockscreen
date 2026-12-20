@@ -195,10 +195,15 @@ def world(request: pytest.FixtureRequest, docker: RealDocker, handoff: Path, con
 
 
 def _remove_labelled_containers(docker: RealDocker) -> None:
-    """Removes the containers that scenarios created (steps.LABEL), left over if a run was interrupted."""
+    """Removes the containers that scenarios created (steps.LABEL), left over if a run was interrupted, and
+    then their networks.
+    """
     found = docker("ps", "--all", "--quiet", "--filter", f"label={LABEL}").stdout.split()
     if found:
         docker("rm", "--force", *found)
+    networks = docker("network", "ls", "--quiet", "--filter", f"label={LABEL}").stdout.split()
+    if networks:
+        docker("network", "rm", *networks)
 
 
 _measuring = False  # whether coverage is measured in this session

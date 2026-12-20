@@ -174,11 +174,32 @@ def run_dockscreen(args: tuple[str, ...], cwd: Path, config_file: Path, config: 
     config_file: where the config file goes; config None leaves no file there. env: variables to set on top
     of HOST_ENV. real: the real docker, which handoff.py runs; calls: where it records the calls.
     """
+    run_env = _dockscreen_env(config_file, config, env, real, calls)
+    done = subprocess.run([*python_command(), str(DOCKSCREEN), *args], check=False, cwd=cwd, env=run_env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=900)
+    return Result(done.returncode, done.stdout, done.stderr)
+
+
+def start_dockscreen(args: tuple[str, ...], cwd: Path, config_file: Path, config: str | None,
+                     env: dict[str, str], real: str, calls: Path) -> subprocess.Popen:
+    """Starts bin/docker with args as run_dockscreen runs it, for a command that runs until it is stopped;
+    returns the process, whose stdout and stderr are pipes of text.
+    """
+    run_env = _dockscreen_env(config_file, config, env, real, calls)
+    return subprocess.Popen([*python_command(), str(DOCKSCREEN), *args], cwd=cwd, env=run_env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+
+
+def _dockscreen_env(config_file: Path, config: str | None, env: dict[str, str], real: str,
+                    calls: Path) -> dict[str, str]:
+    """Writes config to config_file (None: no file), and returns the environment to run dockscreen in, as
+    run_dockscreen describes it.
+    """
     if config is not None:
         config_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         config_file.write_text(config)
         config_file.chmod(0o600)
-    run_env = {
+    return {
         **HOST_ENV,
         "XDG_CONFIG_HOME": str(config_file.parent.parent),
         "NO_COLOR": "1",
@@ -188,9 +209,6 @@ def run_dockscreen(args: tuple[str, ...], cwd: Path, config_file: Path, config: 
         "DOCKSCREEN_E2E_CALLS": str(calls),
         **env,
     }
-    done = subprocess.run([*python_command(), str(DOCKSCREEN), *args], check=False, cwd=cwd, env=run_env,
-                          capture_output=True, text=True, encoding="utf-8", timeout=900)
-    return Result(done.returncode, done.stdout, done.stderr)
 
 
 def python_command() -> list[str]:

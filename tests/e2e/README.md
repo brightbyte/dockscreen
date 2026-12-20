@@ -5,12 +5,13 @@ as a scenario: a request of a project, an image or a command line, and dockscree
 They are for developers who change dockscreen, and for whoever reviews its security: the unit tests
 simulate docker and compose, and these tests show that the checks hold up against the real ones.
 
-Nothing starts. dockscreen runs the real docker through `handoff.py`, which passes every call on except
+Nothing that dockscreen hands on starts. dockscreen runs the real docker through `handoff.py`, which passes every call on except
 the hand-off: the call that would start, stop or change containers, or write a build's output, once the
 checks have passed. `handoff.py` records that call and answers it with success, so a scenario sees exactly the call that
 dockscreen would have run (the arguments, the compose file it generated), and can inspect the container
 it created for `docker run`. The tests pull a few small images, build the example app image, and create
-containers that nothing starts; the tests remove all of these after the run.
+containers that nothing starts; the tests remove all of these after the run. Only the scenarios of
+`compose forward` and `compose list-ports` start a container, an unprivileged nginx on an internal network.
 
 ## Running
 
@@ -105,7 +106,10 @@ may change them.
 ## Writing a scenario
 
 - Nothing may start: a call that starts or changes containers must be one that `handoff.py` holds back.
-  Add it to `HELD_DOCKER` or `HELD_COMPOSE` before a scenario makes dockscreen hand it on.
+  Add it to `HELD_DOCKER` or `HELD_COMPOSE` before a scenario makes dockscreen hand it on. The one
+  exception is the commands that act on running containers (`compose forward`, `compose list-ports`):
+  their scenarios start one container with plain docker (`given_running_service`), an unprivileged
+  nginx alone on an internal network, which is removed with its network after the scenario.
 - State the rule in the feature's docstring first, then write the scenario against it: dockscreen's output
   and the calls it hands on, not the steps it takes to get there.
 - Check an assumption about the host with `require(condition, reason)` before relying on it, rather
