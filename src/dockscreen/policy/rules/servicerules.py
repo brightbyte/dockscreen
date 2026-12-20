@@ -145,21 +145,28 @@ class ServiceRules(RuleBase):
     """Mixin of Policy with the rules for the keys of a service, not used on its own."""
 
     def _check_network_mode(self, value: Any, service: JudgedService) -> list[str]:
-        """Checks network_mode, which `docker run --network` sets as well. The host's network passes where
-        network_modes allows "host", and docker's default bridge where it allows "bridge": the bridge reaches
-        outside the project, as a network that is not internal does. A network by name that the current
-        directory's compose project made (own_networks) passes as it does for that project's services: if it
-        is internal, or network_modes allows "bridge". Any other network by name was made outside, so
-        external_networks must name it. Another container's network is refused.
+        """Checks network_mode: a service's one mode, or, for a container, each network it joins, since
+        `docker run` takes --network more than once (Container.as_service). Returns the problems of each
+        (_network_problems).
         """
-        mode = str(value)
+        modes = value if isinstance(value, list) else [value]
+        return [problem for mode in modes for problem in self._network_problems(str(mode), service.directory)]
+
+    def _network_problems(self, mode: str, directory: str | None) -> list[str]:
+        """Returns the problems with one network mode, of a project in directory. The host's network
+        passes where network_modes allows "host", and docker's default bridge where it allows "bridge": the
+        bridge reaches outside the project, as a network that is not internal does. A network by name that
+        the current directory's compose project made (own_networks) passes as it does for that project's
+        services: if it is internal, or network_modes allows "bridge". Any other network by name was made
+        outside, so external_networks must name it. Another container's network is refused.
+        """
         if mode == "none" or mode.startswith("service:"):
             return []
         if mode in BRIDGE_MODES:
             if "bridge" in self.network_modes:
                 return []
             return [self._with_config_hint(f"network_mode: {mode} reaches outside the project",
-                                           '"bridge" to network_modes', service.directory,
+                                           '"bridge" to network_modes', directory,
                                            BRIDGE_OPTION_HINT)]
         if mode == "host" and "host" in self.network_modes:
             return []
@@ -170,9 +177,9 @@ class ServiceRules(RuleBase):
                 return []
             problem = (f"network {mode!r} of this directory's project is not internal, so it reaches outside "
                        "it")
-            return [self._with_config_hint(problem, '"bridge" to network_modes', service.directory,
+            return [self._with_config_hint(problem, '"bridge" to network_modes', directory,
                                            BRIDGE_OPTION_HINT)]
-        return self._external_network_problems(mode, service.directory)
+        return self._external_network_problems(mode, directory)
 
     def _check_image(self, value: Any, service: JudgedService) -> list[str]:
         """Checks image: when image_repos lists any repository, the image must come from one it lists. A

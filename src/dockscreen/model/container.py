@@ -31,7 +31,6 @@ SERVICE_FIELDS = {
     "UTSMode": "uts",
     "UsernsMode": "userns_mode",
     "CgroupnsMode": "cgroup",
-    "NetworkMode": "network_mode",
 }
 
 
@@ -96,6 +95,17 @@ class Container(NamedTuple):
         return mounts.container_reaches_host(self.info)
 
     @property
+    def network_names(self) -> list[str]:
+        """Returns every network it joins: its network mode first, as docker records it, then the networks
+        that further --network options added. Docker records the default bridge as the mode `default` and as
+        the network `bridge`; that is one network.
+        """
+        mode = (self.info.get("HostConfig") or {}).get("NetworkMode") or ""
+        joined = (self.info.get("NetworkSettings") or {}).get("Networks") or {}
+        same = {mode, "bridge"} if mode == "default" else {mode}
+        return [*([mode] if mode else []), *(name for name in joined if name not in same)]
+
+    @property
     def definition(self) -> dict[str, Any]:
         """Returns the compose service keys that ask for what the container has (as_service). They include its
         user, unless the user comes from its image.
@@ -120,6 +130,8 @@ class Container(NamedTuple):
         service.setdefault("security_opt", [])
         if image := (self.info.get("Config") or {}).get("Image"):
             service["image"] = image
+        if networks := self.network_names:
+            service["network_mode"] = networks[0] if len(networks) == 1 else networks
         if host_config.get("VolumesFrom"):
             service["volumes_from"] = [f"container:{source}" for source in host_config["VolumesFrom"]]
         if mounts := self.mounts:

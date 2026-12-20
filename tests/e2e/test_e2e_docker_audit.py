@@ -120,6 +120,18 @@ def test_a_network_of_this_directorys_project_passes_a_strict_audit_if_internal(
         then_passed(world)
 
 
+def test_every_network_of_a_strict_audit_is_judged_not_only_the_first(world):
+    given_image(world, ALPINE)
+    network = f"{world.name}_shared"
+    world.docker("network", "create", "--internal", "--label=dockscreen-e2e=1", network)
+    world.networks.append(network)
+    # docker 25 and later take --network more than once; docker records the later ones when it creates
+    # the container, before it starts
+    when_dockscreen(world, "--strict-screen", "audit", "--network=none", f"--network={network}", ALPINE,
+                    "true")
+    then_refused(world, f"external network {network!r} may belong to another project")
+
+
 def test_an_image_from_an_unlisted_repository_fails_a_strict_audit(world):
     given_image(world, ALPINE)
     given_config(world, 'image_repos = ["ghcr.io/*"]')

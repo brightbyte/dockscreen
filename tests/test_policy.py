@@ -642,9 +642,11 @@ def test_a_service_name_that_compose_would_read_as_an_option_is_refused(project)
 
 # --- containers ---------------------------------------------------------------
 
-def check_container(user="", user_origin=Origin.IMAGE, trust=None, image=None, settings=None, **host):
+def check_container(user="", user_origin=Origin.IMAGE, trust=None, image=None, settings=None, networks=None,
+                    **host):
     info = {"Config": {"User": user, **({"Image": image} if image else {})},
-            "HostConfig": {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"], **host}}
+            "HostConfig": {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"], **host},
+            "NetworkSettings": {"Networks": {name: {} for name in networks or []}}}
     configured = {"config_file": CONFIG_FILE, **settings} if settings is not None else {}
     policy = Policy(id_facts(), **configured)
     container = Container(info, "/work", user_origin)
@@ -676,6 +678,18 @@ WORK_SECTION = f'under [projects."/work"] in {CONFIG_FILE}'
 def test_a_containers_network_is_judged_as_a_services_network_mode(mode, settings, problem):
     found = check_container(trust=STRICT_ORIGINS, settings=settings, NetworkMode=mode)
     assert texts(found) == ([problem] if problem else [])
+
+
+def test_every_network_a_container_joins_is_judged():
+    settings = {"external_networks": ("listed",)}
+    found = check_container(trust=STRICT_ORIGINS, settings=settings, NetworkMode="listed",
+                            networks=["listed", "shared", "bridge"])
+    assert [t.split(";")[0] for t in texts(found)] == [
+        "external network 'shared' may belong to another project",
+        "network_mode: bridge reaches outside the project"]
+    # docker records the default bridge twice: as the mode default and as the network bridge
+    found = check_container(trust=STRICT_ORIGINS, settings={}, NetworkMode="default", networks=["bridge"])
+    assert [t.split(";")[0] for t in texts(found)] == ["network_mode: default reaches outside the project"]
 
 
 @pytest.mark.parametrize("image, problem", [

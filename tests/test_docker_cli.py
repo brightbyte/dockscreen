@@ -367,3 +367,15 @@ def test_a_strict_run_may_join_a_network_of_the_current_directorys_project(netwo
     assert dispatch(["--strict-screen", "run", "img"], docker, cwd="/work")[0] == status
     if said:
         assert said in capsys.readouterr().err
+
+
+def test_every_network_of_a_strict_run_is_judged_and_may_be_the_projects(capsys):
+    def joined(*names):
+        networks = {name: {} for name in names}
+        info = {"HostConfig": {"NetworkMode": names[0]}, "NetworkSettings": {"Networks": networks}}
+        return FakeDocker(image_user="nobody", info_extra=info, networks={"proj_default": project_network()},
+                          project_dirs={"proj": ["/work"]})
+
+    assert dispatch(["--strict-screen", "run", "img"], joined("none", "proj_default"), cwd="/work")[0] == 42
+    assert dispatch(["--strict-screen", "run", "img"], joined("proj_default", "shared"), cwd="/work")[0] == 1
+    assert "external network 'shared' may belong to another project" in capsys.readouterr().err
