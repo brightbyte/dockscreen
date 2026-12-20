@@ -37,8 +37,8 @@ class Screener(NamedTuple):
     looks at images through docker and has them judged (look, assess, decide). It holds the runtime,
     whether the invoking user's own ids are allowed, and the way a refusal tells the user to allow them.
 
-    Create one per command from its Runtime. Pass is_me_allowed if the command line asks for it, and the
-    own_ids_hint of a command that allows the invoking user's ids in another way than compose does.
+    Create one per command from its Runtime. Pass is_me_allowed if the command line asks for it, and an
+    own_ids_hint for a command that cannot allow the invoking user's ids with --allow-me.
 
     Attributes:
     - runtime: the Runtime of the command
@@ -47,7 +47,7 @@ class Screener(NamedTuple):
     """
     runtime: Runtime
     is_me_allowed: bool = False
-    own_ids_hint: str = idrules.COMPOSE_HINT
+    own_ids_hint: str = idrules.ALLOW_ME_HINT
 
     @property
     def docker(self) -> Docker:

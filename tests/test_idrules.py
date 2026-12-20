@@ -84,7 +84,7 @@ def test_the_callers_ids_are_refused_with_a_pointer_to_allow_me_and_allowed_with
 
 
 @pytest.mark.parametrize("hint, said", [
-    (idrules.RUN_HINT, "uid 1000 is yours; pass --as-me to run as you"),
+    (idrules.ALLOW_ME_HINT, "uid 1000 is yours; pass --allow-me to allow it"),
     ("", "uid 1000 is yours"),  # a command that has no way to allow them
 ])
 def test_what_the_refusal_of_the_callers_ids_says_depends_on_the_command(hint, said):

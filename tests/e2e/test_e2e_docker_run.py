@@ -82,7 +82,7 @@ def test_how_docker_start_is_called_follows_the_run_options(world):
 
 def test_an_image_that_runs_as_the_caller_is_refused(world, own_ids_image):
     when_dockscreen(world, "run", own_ids_image)
-    then_refused(world, f"the image's uid {my_ids()[0]} is yours; pass --as-me to run as you")
+    then_refused(world, f"the image's uid {my_ids()[0]} is yours; pass --allow-me to allow it")
     then_nothing_handed_off(world)
     assert all(world.docker("container", "inspect", c).status != 0 for c in world.containers), world.report()
 

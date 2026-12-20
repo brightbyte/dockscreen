@@ -42,9 +42,8 @@ from dockscreen.util import commandline, ids
 # invoking user's own uid, so the rules refuse them here with or without host mounts.
 MAX_ID = 2**31 - 1
 
-# The hint that comes with a refusal of an id of the invoking user's, by command: the way to allow it there.
-COMPOSE_HINT = f"pass {commandline.ALLOW_ME_OPTION} to allow it"
-RUN_HINT = f"pass {commandline.AS_ME_OPTION} to run as you"
+# The hint that comes with a refusal of an id of the invoking user's: the way to allow it.
+ALLOW_ME_HINT = f"pass {commandline.ALLOW_ME_OPTION} to allow it"
 
 
 class IdFacts(NamedTuple):
@@ -69,7 +68,7 @@ class IdFacts(NamedTuple):
     local_accounts: hostusers.HostAccounts
     subordinate: hostusers.SubordinateRanges
     mapping: idmapping.IdMapping
-    own_ids_hint: str = COMPOSE_HINT
+    own_ids_hint: str = ALLOW_ME_HINT
 
 
 class IdRules(RuleBase):

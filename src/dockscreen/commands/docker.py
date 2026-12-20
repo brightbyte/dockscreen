@@ -36,8 +36,9 @@ GATES = MappingProxyType({
     "exec": docker_exec.gate,
 })
 
-# Commands whose screening judges the networks a container joins: --allow-bridge applies to them.
-NETWORK_SCREENED_COMMANDS = frozenset({"run", "create", "start", "restart", "audit", "compose"})
+# Commands whose screening judges the users and networks of containers: --allow-me and --allow-bridge
+# apply to them.
+SCREENED_COMMANDS = frozenset({"run", "create", "start", "restart", "audit", "compose"})
 
 BUILDX_OPTS_WITH_VALUE = frozenset({"--builder"})
 # dockscreen's own help, for each command that has one
@@ -80,9 +81,9 @@ class DockerCommand:
         target = _help_request(cli)
         if target is not None:
             return self.show_help(cli, target)
-        if cli.is_me_allowed and cmd != "compose":
+        if cli.is_me_allowed and cmd not in SCREENED_COMMANDS:
             return Report.refusal(commandline.ALLOW_ME_REFUSAL).show()
-        if cli.is_bridge_allowed and cmd not in NETWORK_SCREENED_COMMANDS:
+        if cli.is_bridge_allowed and cmd not in SCREENED_COMMANDS:
             return Report.refusal(commandline.ALLOW_BRIDGE_REFUSAL).show()
         runtime = self.runtime.with_network_mode("bridge") if cli.is_bridge_allowed else self.runtime
         if cmd == "audit":

@@ -136,14 +136,22 @@ def test_strict_screening_is_refused_for_the_commands_that_do_not_support_it(wor
 
 def test_an_image_that_runs_as_the_caller_is_refused_and_says_how_to_choose_the_user(world, own_ids_image):
     when_dockscreen(world, "audit", own_ids_image)
-    then_refused(world, f"the image's uid {my_ids()[0]} is yours; pass --as-me to run as you")
+    then_refused(world, f"the image's uid {my_ids()[0]} is yours; pass --allow-me to allow it")
     then_said(world, "pass --user UID:GID, --as NAME or --as-me to choose a user")
 
 
-def test_allow_me_is_refused_for_audit(world, own_ids_image):
+def test_allow_me_lets_an_image_run_as_the_caller(world, own_ids_image):
     when_dockscreen(world, "--allow-me", "audit", own_ids_image)
-    then_status(world, 1)
-    then_said(world, "--allow-me is only supported for compose")
+    then_passed(world)
+
+
+def test_allow_me_lets_a_strict_audit_run_as_the_caller_with_a_mount(world):
+    given_image(world, ALPINE)
+    args = ["audit", "--network=none", "--as-me", "-v", f"{world.cwd}:/work", ALPINE, "true"]
+    when_dockscreen(world, "--strict-screen", *args)
+    then_refused(world, f"uid {my_ids()[0]} is yours")
+    when_dockscreen(world, "--allow-me", "--strict-screen", *args)
+    then_passed(world)
 
 
 def test_an_image_user_from_a_subordinate_range_is_refused(world, subordinate_image):

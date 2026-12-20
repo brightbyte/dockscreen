@@ -125,14 +125,30 @@ def test_allow_me_before_a_compose_command_is_not_passed_to_docker():
     assert dispatch(["--allow-me", "compose", "ps"])[1] == [["compose", "ps"]]
 
 
-@pytest.mark.parametrize("argv", [
-    ["run", "img"], ["create", "img"], ["audit", "img"], ["container", "run", "img"], ["start", "c"],
-    ["restart", "c"], ["exec", "c", "sh"]])
-def test_allow_me_is_refused_for_every_docker_command(argv, capsys):
-    own = FakeDocker(image_user="4242:4343")  # fakes.ME
+@pytest.mark.parametrize("argv", [["run", "img"], ["audit", "img"], ["container", "run", "img"]])
+def test_allow_me_lets_an_image_run_as_the_caller(argv, capsys):
+    def own():
+        return FakeDocker(image_user="4242:4343")  # fakes.ME
+
+    assert dispatch(argv, own())[0] == 1
+    assert dispatch(["--allow-me", *argv], own())[0] in (0, 42)
+
+
+def test_allow_me_lets_a_strictly_screened_command_line_choose_the_caller():
+    def mine():
+        mount = {"Binds": ["/work:/work"], "NetworkMode": "none"}
+        return FakeDocker(image_user="app", container_user="4242:4343", info_extra={"HostConfig": mount})
+
+    assert dispatch(["--strict-screen", "run", "--as-me", "img"], mine(), cwd="/work") == (1, [])
+    assert dispatch(["--allow-me", "--strict-screen", "run", "--as-me", "img"], mine(), cwd="/work")[0] == 42
+
+
+@pytest.mark.parametrize("argv", [["exec", "c", "sh"], ["ps"]])
+def test_allow_me_is_refused_for_the_commands_that_screen_no_user(argv, capsys):
     # refused, not ignored, and nothing is handed to docker
-    assert dispatch(["--allow-me", *argv], own) == (1, [])
-    assert "--allow-me is only supported for compose" in capsys.readouterr().err
+    assert dispatch(["--allow-me", *argv]) == (1, [])
+    assert "--allow-me is only supported for compose, run, create, start, restart and audit" \
+        in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv", [["--allow-bridge", "compose", "up"], ["compose", "--allow-bridge", "up"]])

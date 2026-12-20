@@ -8,9 +8,9 @@ Before the subcommand (main_commandline and CommandLine.subcommand take these op
   after the subcommand, so there docker or compose rejects it, which is the safe direction. dockscreen prints
   the warning every time, and the user cannot silence it, because someone may have copied the flag
   into a script or an alias.
-- --allow-me lets services and images run as the invoking user's own ids (see rules.idrules), for
-  compose. Docker's commands refuse it: `audit`, `create`, `exec` and `run` take --as-me, --as or --user
-  instead.
+- --allow-me lets services, containers and images run as the invoking user's own ids (see rules.idrules).
+  For `run` and its kin, the command line's own user is trusted anyway, so it matters for the image's user
+  and under --strict-screen. The commands that screen no user refuse it.
 - --allow-bridge lets a compose project's networks, or a container's, reach outside it, for this run, as
   network_modes ["bridge"] at the top level of the config file does (see hardening and
   ServiceRules._check_network_mode). The commands that screen no network refuse it.
@@ -47,8 +47,9 @@ STRICT_SCREEN_OPTION = "--strict-screen"
 STRICT_REFUSAL = (f"{STRICT_SCREEN_OPTION} is only supported for audit, create, restart, run, start, buildx "
                   "bake and compose run so far")
 # The refusal of --allow-me before a command that does not support it.
-ALLOW_ME_REFUSAL = (f"{ALLOW_ME_OPTION} is only supported for compose; for run, audit and create, choose the "
-                    f"user after the command with {AS_ME_OPTION}, {AS_OPTION} NAME or --user UID:GID")
+ALLOW_ME_REFUSAL = (f"{ALLOW_ME_OPTION} is only supported for compose, run, create, start, restart and "
+                    f"audit; for exec, choose the user after the command with {AS_ME_OPTION}, "
+                    f"{AS_OPTION} NAME or --user UID:GID")
 # The refusal of --allow-bridge before a command that does not support it.
 ALLOW_BRIDGE_REFUSAL = (f"{ALLOW_BRIDGE_OPTION} is only supported for compose, run, create, start, restart "
                         "and audit")

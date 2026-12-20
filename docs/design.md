@@ -55,7 +55,7 @@ Who a container runs as is the decision dockscreen spends most of its effort on.
 - **nobody range**: ids any project or image may use, mounts or not. `nobody_range`, 65530–65534 by default.
 - **default user**: the replacement for an image's root user. `default_user`, 65534:65534 by default. It also gets `HOME` set to `default_home`, which is `/tmp` by default, because the image's own `HOME` is root's. This does not happen when the default user is root, or when `default_home` is `""`. A `HOME` that the command line, an env file or the service sets stays. For `docker run`, a `HOME` in the created container that differs from the image's `ENV` counts as set by the invoking user. The image's own user and a configured user keep the home that docker finds in passwd.
 - **configured user**: a `uid:gid` that `user` sets in the config file, at the top level or in the image's or project's section.
-- **allowed ids**: the nobody range, the default user, the uid and the gid of the configured user that applies to the service, and me when `--allow-me` was given (compose only). Each id is allowed on its own: with a configured `900:900`, `900:65534` passes too. A top-level `user` makes its ids allowed for every service of every project.
+- **allowed ids**: the nobody range, the default user, the uid and the gid of the configured user that applies to the service, and me when `--allow-me` was given. Each id is allowed on its own: with a configured `900:900`, `900:65534` passes too. A top-level `user` makes its ids allowed for every service of every project.
 - **host mounts**: bind mounts, devices, `volumes_from`, secrets and configs, and a named volume whose `driver_opts` mount a device or a host path (`mounts.service_reaches_host`, `mounts.container_reaches_host`). Other named volumes and tmpfs are not host mounts.
 
 ### Forms
@@ -136,7 +136,7 @@ A project section (`[projects."DIRECTORY"]`) applies when the project directory 
 | `--user uid:gid`, `-u uid:gid` | `docker run`, `create`, `exec`, `audit`; compose `run`, `exec` | that user, as given |
 | `--as NAME` | the same | `--user=uid:gid` of that account on this host |
 | `--as-me` | the same | `--user=` my `uid:gid` |
-| `--allow-me` | before the compose subcommand only; docker's commands refuse it, and `audit`, `create` and `run` take `--as-me`, `--as` or `--user` | me becomes an allowed id: in `user:` (literal, name or `${UID}`), and as an image's own user |
+| `--allow-me` | before the compose subcommand, or before `run`, `create`, `start`, `restart` and `audit`; `exec` and the other docker commands refuse it | me becomes an allowed id: in `user:` (literal, name or `${UID}`), and as an image's own user |
 
 `--as`, `--as-me` and `--allow-me` are dockscreen's own: docker and compose never see them. The user options go after the subcommand and before the image, service or container.
 
@@ -444,7 +444,7 @@ dockscreen checks mount dirs and the project directory against sensitive paths (
 
 | Option, before the subcommand | Effect |
 |---|---|
-| `--allow-me` | the invoking user's own ids become allowed ids, for this run; compose only |
+| `--allow-me` | the invoking user's own ids become allowed ids, for this run (`Screener.is_me_allowed`), for compose and for the docker commands that judge a user |
 | `--allow-bridge` | `bridge` joins the top-level `network_modes` for this run (`Runtime.with_network_mode`), so hardening leaves the networks as they are and the policy allows them, and docker's default bridge for a container under `--strict-screen`; refused by the docker commands that judge no network |
 | `--strict-screen` | the command line is untrusted too (`origin.STRICT_ORIGINS`). `audit`, `run`, `start` and `restart` refuse the command line's requests that a project could not make (`Policy.check_container`). These are the checks of a compose service, key by key, the image and the network included (`servicerules.SERVICE_CHECKS`), so the two cannot drift apart. So does `compose run`, which judges the service as `run`'s options change it (`runoptions`, substitutions with the command line as their origin). `create` and `buildx bake` accept the option: create's container is judged when it starts, and bake judges its whole definition anyway. Every other subcommand refuses it until it is supported there. Help is given either way. |
 | `--skip-screening` | no checks, no defaults, and a warning on every use |

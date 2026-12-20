@@ -68,6 +68,12 @@ VERDICT = "The last line dockscreen prints is the verdict: ✔ audit passed, ⊖
           "✘ audit failed."
 
 DOCKER_OPTIONS = (
+    HelpOption(commandline.ALLOW_BRIDGE_OPTION,
+               "For run, create, start, restart and audit: allow docker's default bridge under "
+               "--strict-screen"),
+    HelpOption(commandline.ALLOW_ME_OPTION,
+               "For run, create, start, restart and audit: allow your own ids, for an image's user and under "
+               "--strict-screen"),
     HelpOption(commandline.HELPFUL_OPTION,
                "Also show advice on each message (also --verbose, which is not passed on)"),
     HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
