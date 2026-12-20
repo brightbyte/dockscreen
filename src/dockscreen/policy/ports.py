@@ -13,9 +13,9 @@ from typing import Any, NamedTuple
 from dockscreen.policy.hostgateway import service_networks, services_of
 from dockscreen.policy.notice import Notice, NoticeSeverity
 
-UNPUBLISHED_HELP = ("`docker compose list-ports` says where they are reached, and `docker compose forward` "
-                    "forwards them from this host; --allow-bridge publishes them for one run, and "
-                    'network_modes = ["bridge"] in the project\'s section of the config file for every run')
+UNPUBLISHED_HELP = ("`docker compose list-ports` says where they are reached; --allow-bridge publishes "
+                    'them for one run, and network_modes = ["bridge"] in the project\'s section of the '
+                    "config file for every run")
 
 
 class PortMapping(NamedTuple):
@@ -72,7 +72,8 @@ def unpublished_notices(definition: Mapping[str, Any]) -> list[Notice]:
         if ports and keys and all((networks.get(key) or {}).get("internal")
                                   and not (networks.get(key) or {}).get("external") for key in keys):
             mappings = ", ".join(str(_mapping(name, port)) for port in ports)
-            notices.append(Notice(f"ports {mappings} not published: its networks are internal",
+            notices.append(Notice(f"ports {mappings} not published: its networks are internal; "
+                                  "`docker compose forward` forwards them",
                                   NoticeSeverity.WARNING, f"service {name}", UNPUBLISHED_HELP))
     return notices
 

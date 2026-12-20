@@ -45,5 +45,6 @@ def test_ports_on_internal_networks_only_are_reported_as_not_published():
 
     notices = ports.unpublished_notices(definition)
 
-    assert texts(notices) == ["service web: ports 8080:80, 53/udp not published: its networks are internal"]
-    assert "docker compose forward" in notices[0].help
+    assert texts(notices) == ["service web: ports 8080:80, 53/udp not published: its networks are internal; "
+                              "`docker compose forward` forwards them"]
+    assert "--allow-bridge" in notices[0].help
