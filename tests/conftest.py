@@ -6,8 +6,10 @@ def terse_messages():
     """Messages show the facts only, unless a test asks for the helpful part with helpful()."""
     from dockscreen.util import messages
     messages.set_helpful(False)
+    messages._has_hidden_help = False
     yield
     messages.set_helpful(False)
+    messages._has_hidden_help = False
 
 
 @pytest.fixture

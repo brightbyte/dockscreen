@@ -31,6 +31,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except DockerNotFoundError as e:
         messages.print_notice(e)
         return 1
+    finally:
+        messages.print_helpful_hint()
 
 
 if __name__ == "__main__":

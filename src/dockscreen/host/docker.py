@@ -94,6 +94,7 @@ class Docker:
 
         Exits with a message if the binary does not exist.
         """
+        messages.print_helpful_hint()
         try:
             if self.env is None:
                 os.execvp(self.binary, [self.binary, *args])
@@ -174,6 +175,7 @@ class Docker:
         - should_attach, should_be_interactive: --attach and --interactive
         - detach_keys: --detach-keys; None for docker's default
         """
+        messages.print_helpful_hint()
         args = ["start"]
         if should_attach:
             args.append("--attach")
@@ -259,6 +261,7 @@ class Docker:
         Parameters:
         - cmd: a whole command line, docker's binary first
         """
+        messages.print_helpful_hint()
         try:
             process = self._launch(subprocess.Popen, cmd)
         except DockerNotFoundError:

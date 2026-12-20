@@ -164,3 +164,21 @@ def test_a_reasons_help_follows_it_on_the_refusal_line(capsys):
     Report.refusal(reason).show()
     assert capsys.readouterr().err.splitlines()[0] == (
         "[dockscreen] ● refusing: it is wrong - make it right")
+
+
+def test_the_helpful_hint_follows_only_messages_whose_help_was_left_out(capsys):
+    messages.print_helpful_hint()
+    messages.print_notice(messages.Message(messages.WARN, "plain"))
+    messages.print_helpful_hint()
+    assert messages.HELPFUL_HINT not in capsys.readouterr().err
+
+    messages.print_line(messages.Message(messages.WARN, "advised", "do this"))
+    messages.print_helpful_hint()
+    messages.print_helpful_hint()
+    assert capsys.readouterr().err.count(messages.HELPFUL_HINT) == 1
+
+
+def test_no_helpful_hint_once_the_help_was_shown(capsys, helpful):
+    messages.print_notice(messages.Message(messages.WARN, "advised", "do this"))
+    messages.print_helpful_hint()
+    assert messages.HELPFUL_HINT not in capsys.readouterr().err

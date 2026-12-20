@@ -23,7 +23,7 @@ For `dockscreen compose`: `up`, `create`, `run`, `watch`, `scale` and `alpha` re
 
 Every command dockscreen screens ends its output with the verdict, right before docker or compose takes over: ✔ audit passed, ⊖ denied by audit, or ✘ audit failed when it could not look (the image did not pull, the config did not parse). If `up` or `run` does not show that line, dockscreen was not in the path. Commands it passes on unchecked (`ps`, `logs`, `exec` …) print nothing.
 
-Messages state the facts. With `--helpful` (or `--verbose`, or in `audit`), they continue with advice on the next step. dockscreen reports every change it makes. A cyan mark means the change rarely matters: defaults added, names resolved to ids, images pinned. A yellow mark means the change can alter the behaviour: an image's root user replaced by the default user, or a `cap_drop` or `security_opt` of your own extended.
+Messages state the facts. With `--helpful` (or `--verbose`, or in `audit`), they continue with advice on the next step; without it, dockscreen says so once when a message had advice that it left out. dockscreen reports every change it makes. A cyan mark means the change rarely matters: defaults added, names resolved to ids, images pinned. A yellow mark means the change can alter the behaviour: an image's root user replaced by the default user, or a `cap_drop` or `security_opt` of your own extended.
 
 When refusing, dockscreen says why. `dockscreen compose harden` prints a compose override file with the fixes dockscreen can make.
 
