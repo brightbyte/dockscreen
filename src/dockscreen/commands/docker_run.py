@@ -18,6 +18,7 @@ requests that a project or an image may not make (containerscreening.command_lin
 audit only with --strict-screen.
 """
 
+from collections.abc import Sequence
 
 from dockscreen.commands import helptext
 from dockscreen.host.docker import DockerNotFoundError, is_remote
@@ -56,20 +57,14 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """
     assert parent_cli.cmd == "run"
     screener = Screener(runtime)
-    is_remote_daemon = is_remote(parent_cli.lead_args, runtime.docker)
-    daemon_report = Report.of(screener.policy(runtime.cwd).check_daemon(is_remote_daemon))
-    if not daemon_report.has_passed:
-        return daemon_report.show()
     try:
-        parsed_args = runargs.parse(parent_cli.args, runtime.container_me, runtime.accounts)
+        user_report, run_args = _read_command_line(parent_cli.lead_args, parent_cli.args, screener)
     except runargs.ParseError as e:
         refusal = Finding(f"cannot read the command line: {e}", help="use the real docker for this one")
         Report.of([refusal]).show_screening()
         return 1
-    user_report, run_args = userscreening.screen_user_options(parsed_args, screener)
     if run_args is None:
-        user_report.show()
-        return 1
+        return user_report.show()
     default_user_notice = root_default_notice(screener.policy(runtime.cwd).default_user)
     default_patch = hardening.container_defaults()
     for message in [*user_report.notices, default_user_notice, *default_patch.notices()]:
@@ -108,6 +103,28 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         should_be_interactive=bool(container.info["Config"].get("OpenStdin")),
         detach_keys=run_args.detach_keys,
     )
+
+
+def _read_command_line(lead_args: Sequence[str], args: Sequence[str], screener: Screener
+                       ) -> tuple[Report, runargs.RunArgs[str] | None]:
+    """Reads the arguments of `docker run` or `audit`, once the policy accepts the daemon, and has the policy
+    judge and resolve the users they give (userscreening.screen_user_options).
+
+    Returns the report and the arguments with the users resolved; the arguments are None if the report
+    stops the command, for the daemon or for a user. Raises runargs.ParseError if the arguments cannot be
+    read.
+
+    Parameters:
+    - lead_args: docker's options before the command, which choose the daemon
+    - args: the arguments after the command
+    - screener: the Screener of the command
+    """
+    runtime = screener.runtime
+    daemon_report = Report.of(screener.policy(runtime.cwd).check_daemon(is_remote(lead_args, runtime.docker)))
+    if not daemon_report.has_passed:
+        return daemon_report, None
+    parsed_args = runargs.parse(args, runtime.container_me, runtime.accounts)
+    return userscreening.screen_user_options(parsed_args, screener)
 
 
 def _create_and_check(screener: Screener, run_args: runargs.RunArgs[str], changes: CommandLinePatch,
@@ -152,17 +169,12 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     line = parent_cli.subcommand(runargs.VALUE_OPTIONS, {commandline.BRIEF_OPTION})
     is_brief, args = line.has_own(commandline.BRIEF_OPTION), line.argv
     screener = Screener(runtime)
-    is_remote_daemon = is_remote(parent_cli.lead_args, runtime.docker)
-    daemon_report = Report.of(screener.policy(runtime.cwd).check_daemon(is_remote_daemon))
-    if not daemon_report.has_passed:
-        return daemon_report.show(is_brief)
     try:
-        parsed_args = runargs.parse(args, runtime.container_me, runtime.accounts)
+        user_report, run_args = _read_command_line(parent_cli.lead_args, args, screener)
     except runargs.ParseError as e:
         messages.print_notice(e)
         messages.print_notice(AUDIT_USAGE)
         return 2
-    user_report, run_args = userscreening.screen_user_options(parsed_args, screener)
     if run_args is None:
         return user_report.show(is_brief)
     if not is_brief:
