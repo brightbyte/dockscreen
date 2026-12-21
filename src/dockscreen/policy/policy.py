@@ -80,8 +80,9 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     network_modes: tuple = ()  # "bridge" and "host" allow those besides internal networks (config file)
     external_networks: tuple = ()  # networks made outside the project that it may join (config file)
     # The networks that the compose project of the current directory made, which a container may join as
-    # that project's services do; by name, whether each is internal (screen.containerscreening)
-    own_networks: Mapping[str, bool] = MappingProxyType({})
+    # that project's services do; by name, whether each is internal (screen.containerscreening).
+    # default_factory: Python 3.11 refuses a mappingproxy as a dataclass default, since it is unhashable.
+    own_networks: Mapping[str, bool] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
     image_repos: tuple = ()  # the repositories services may pull images from; empty for any (config file)
     # The user the config file sets for this service (its image's or project's, or the top level's):
     # its uid and gid are allowed ids for the service too, whoever names them.
@@ -93,7 +94,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     section: SectionMatch = NO_SECTION
     # By service name, the policy for each service of this policy's project, with the settings of the
     # service's image section if one applies. A service that is not in the mapping gets this policy.
-    per_service: Mapping[str, "Policy"] = MappingProxyType({})
+    # default_factory: as for own_networks.
+    per_service: Mapping[str, "Policy"] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod
     def for_settings(cls, settings: Config, ids: idrules.IdFacts,
