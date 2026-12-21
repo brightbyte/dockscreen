@@ -2,8 +2,7 @@ from ipaddress import IPv4Address, IPv4Network
 
 import pytest
 
-from dockscreen.model import networking
-from dockscreen.model.networking import DaemonNetwork, DeclaredNetwork, NetworkMode, NetworkModeKind
+from dockscreen.model.networking import DaemonNetwork, NetworkMode, NetworkModeKind
 
 
 @pytest.mark.parametrize(("text", "kind"), [
@@ -18,31 +17,6 @@ from dockscreen.model.networking import DaemonNetwork, DeclaredNetwork, NetworkM
 ])
 def test_network_mode_of_tells_the_kind(text, kind):
     assert NetworkMode.of(text) == NetworkMode(text, kind)
-
-
-def test_network_keys_are_the_default_network_unless_the_service_names_some_or_has_a_mode():
-    assert networking.network_keys({}) == ["default"]
-    assert networking.network_keys({"networks": {"front": None, "back": {}}}) == ["front", "back"]
-    assert networking.network_keys({"network_mode": "host", "networks": {"front": None}}) == []
-
-
-def test_declared_network_name_is_compose_scoped_unless_named_or_external():
-    definition = {"name": "p", "networks": {"default": {}, "named": {"name": "other"},
-                                            "outside": {"external": True}}}
-
-    assert [n.name for n in networking.declared_networks(definition)] == ["p_default", "other", "outside"]
-
-
-def test_declared_network_of_an_undeclared_key_is_made_by_the_project_and_not_internal():
-    network = DeclaredNetwork.of({"name": "p"}, "default")
-
-    assert (network.is_external, network.is_internal, network.may_be_internal) == (False, False, False)
-
-
-def test_an_external_network_is_not_internal_by_declaration_but_may_be():
-    network = DeclaredNetwork.of({"networks": {"x": {"external": True, "internal": True}}}, "x")
-
-    assert (network.is_internal, network.may_be_internal) == (False, True)
 
 
 def test_daemon_network_from_inspect_reads_subnet_gateway_and_compose_labels():

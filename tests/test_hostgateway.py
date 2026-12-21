@@ -1,7 +1,7 @@
 from ipaddress import IPv4Address, IPv4Network
 
 import pytest
-from fakes import texts
+from fakes import project_of, texts
 
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.policy import hostgateway
@@ -19,6 +19,14 @@ def project(networks=None, **services):
             "networks": default_networks if networks is None else networks}
 
 
+def changes(definition, address_space):
+    return hostgateway.changes(project_of(definition), address_space)
+
+
+def needs_addresses(definition):
+    return hostgateway.needs_addresses(project_of(definition))
+
+
 def space(*networks, routes=(), pool=POOL):
     return AddressSpace.of(networks, [IPv4Network(r) for r in routes], pool)
 
@@ -29,7 +37,7 @@ def daemon_network(name, subnet, gateway=None, is_internal=True):
 
 
 def apply(definition, address_space):
-    patch = hostgateway.changes(definition, address_space)
+    patch = changes(definition, address_space)
     return patch.apply_to_definition(definition), patch
 
 
@@ -72,7 +80,7 @@ def test_a_new_subnet_avoids_the_daemons_networks_and_the_hosts_routes():
     assert changed["networks"]["default"]["ipam"]["config"][0]["subnet"] == "172.31.1.0/24"
     assert routed["networks"]["default"]["ipam"]["config"][0]["subnet"] == "172.31.0.0/24"
     with pytest.raises(ValueError, match="no free /24 subnet in subnet_pool 172.31.0.0/23"):
-        hostgateway.changes(definition, space(daemon_network("other", "172.31.0.0/24"),
+        changes(definition, space(daemon_network("other", "172.31.0.0/24"),
                                               routes=["172.31.1.0/24"], pool=pool))
 
 
@@ -128,8 +136,8 @@ def test_a_service_that_also_reaches_outside_keeps_host_gateway():
                                           "extra_hosts": ["host.docker.internal=host-gateway"]},
                          host_mode={"network_mode": "host", "extra_hosts": ["h=host-gateway"]})
 
-    assert len(hostgateway.changes(definition, space())) == 0
-    assert not hostgateway.needs_addresses(definition)
+    assert len(changes(definition, space())) == 0
+    assert not needs_addresses(definition)
 
 
 def test_services_on_one_network_share_its_subnet_and_others_are_left_alone():
@@ -147,12 +155,12 @@ def test_services_on_one_network_share_its_subnet_and_others_are_left_alone():
 
 
 def test_addresses_are_needed_only_for_host_gateway_on_internal_or_external_networks():
-    assert hostgateway.needs_addresses(project(php={"extra_hosts": ["h=host-gateway"]}))
+    assert needs_addresses(project(php={"extra_hosts": ["h=host-gateway"]}))
     external = {"e": {"name": "e", "external": True}}
-    assert hostgateway.needs_addresses(project(external, php={"networks": {"e": None},
+    assert needs_addresses(project(external, php={"networks": {"e": None},
                                                               "extra_hosts": ["h=host-gateway"]}))
-    assert not hostgateway.needs_addresses(project(php={"extra_hosts": ["h=10.0.0.1"]}))
-    assert not hostgateway.needs_addresses(project({"default": {"name": "p_default"}},
+    assert not needs_addresses(project(php={"extra_hosts": ["h=10.0.0.1"]}))
+    assert not needs_addresses(project({"default": {"name": "p_default"}},
                                                    php={"extra_hosts": ["h=host-gateway"]}))
 
 

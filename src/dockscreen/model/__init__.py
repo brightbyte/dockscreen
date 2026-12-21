@@ -1,14 +1,14 @@
-"""This package defines the targets the policy judges: compose projects and their services (project),
+"""This package defines the targets the policy judges: compose projects with their services and networks
+(project),
 containers (container), images and the users they run as (image), builds (imagebuild), mounts (mounts),
-networks and network modes (networking), where a value comes from (origin), and the settings of the config
-files (settings).
+network modes and networks as the daemon has them (networking), where a value comes from (origin), and the
+settings of the config files (settings).
 
 Contents:
 - project, container, image, imagebuild: the targets, as docker describes them, together with their
   location and the origins of their values
 - mounts: what a mount reaches on the host
-- networking: the network modes a service or container asks for, and networks as a project declares them
-  and as the daemon has them
+- networking: the network modes a service or container asks for, and networks as the daemon has them
 - origin: who chose a value (the project, the image, the command line, the config file), which decides how
   far dockscreen trusts the value
 - settings: dockscreen's settings as the config files give them, and the record of the image section that

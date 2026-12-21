@@ -1,5 +1,5 @@
 """This module defines the Project class, a view of a compose project as screening sees it. Further classes
-hold the project's location, its services, and the facts found about their images.
+hold the project's location, its services and networks, and the facts found about their images.
 
 The project may bind mount every path below its directory, so the directory must be the one compose
 uses, and it must not hold anything that may not be mounted (ProjectLocation).
@@ -88,6 +88,16 @@ class Project(NamedTuple):
         return [Service(self, name) for name in self.definition.get("services") or {}]
 
     @property
+    def networks(self) -> list["DeclaredNetwork"]:
+        """Returns its top-level networks, in the order of the definition."""
+        return [DeclaredNetwork(self, key) for key in self.definition.get("networks") or {}]
+
+    def network(self, key: str) -> "DeclaredNetwork":
+        """Returns the network called key; one the definition does not declare has no keys (DeclaredNetwork).
+        """
+        return DeclaredNetwork(self, key)
+
+    @property
     def services_without_user(self) -> frozenset[str]:
         """Returns the names of the services that set no user; docker runs those as their image's user."""
         return frozenset(s.name for s in self.services if not s.definition.get("user"))
@@ -147,16 +157,70 @@ class Service(NamedTuple):
         """Tells whether it reaches host files (mounts.service_reaches_host)."""
         return mounts.service_reaches_host(self.definition, self.project.volumes)
 
+    @property
+    def network_keys(self) -> list[str]:
+        """Returns the keys of the project's networks it is on, in the order compose gives them. A service
+        with a network_mode is on none of them, and one that names none is on the default network.
+        """
+        if self.definition.get("network_mode"):
+            return []
+        return list(self.definition.get("networks") or {}) or ["default"]
+
+    @property
+    def networks(self) -> list["DeclaredNetwork"]:
+        """Returns the project's networks it is on (network_keys)."""
+        return [self.project.network(key) for key in self.network_keys]
+
     def origin_of(self, key: str) -> Origin:
         """Returns where the value of key comes from: the project, unless dockscreen set it."""
         return (self.project.origins.get(self.name) or {}).get(key, Origin.PROJECT)
 
 
-def services_of(definition: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Returns the services of definition, a project's definition, with {} for a service that compose wrote
-    as null.
+class DeclaredNetwork(NamedTuple):
+    """View of one top-level network of a Project, as the project declares it. It holds the project and the
+    network's key; it reads the network's keys from the project.
+
+    Get an instance from Project.network or Project.networks. A key the definition does not declare gives
+    a network with no keys: one that the project makes, and that is not internal. Whether an external
+    network is internal only the daemon can tell, so the declaration says nothing about it.
+
+    Attributes:
+    - project: the project (Project)
+    - key: the network's key in the definition
     """
-    return {name: service or {} for name, service in (definition.get("services") or {}).items()}
+    project: Project
+    key: str
+
+    @property
+    def definition(self) -> dict[str, Any]:
+        """Returns its keys, as the project's definition gives them."""
+        return (self.project.definition.get("networks") or {}).get(self.key) or {}
+
+    @property
+    def is_external(self) -> bool:
+        """Tells whether it was made outside the project, which joins it as it exists."""
+        return bool(self.definition.get("external"))
+
+    @property
+    def is_internal(self) -> bool:
+        """Tells whether the project makes it, as an internal network. False for an external network: only the
+        daemon tells whether that is internal.
+        """
+        return not self.is_external and bool(self.definition.get("internal"))
+
+    @property
+    def may_be_internal(self) -> bool:
+        """Tells whether it is internal, or external, which the daemon may have as internal."""
+        return self.is_internal or self.is_external
+
+    @property
+    def name(self) -> str:
+        """Returns the name the daemon has it under: its `name`, or else, for an external network, its key,
+        and for one the project makes, `<project>_<key>`.
+        """
+        if explicit_name := self.definition.get("name"):
+            return str(explicit_name)
+        return self.key if self.is_external else f"{self.project.name}_{self.key}"
 
 
 class ServiceImages(NamedTuple):

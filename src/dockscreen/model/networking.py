@@ -1,9 +1,6 @@
 """This module defines the vocabulary for judging the networks of compose services and containers: the
-network mode a service or container asks for, a network as a compose project declares it, and a network as
-the daemon has it.
-
-A project's own network is internal only if the project declares it so. Whether an external network is
-internal only the daemon can tell, so a project's declaration says nothing about it (DeclaredNetwork).
+network mode a service or container asks for, and a network as the daemon has it. A network as a compose
+project declares it is model.project's DeclaredNetwork.
 """
 
 import ipaddress
@@ -49,73 +46,6 @@ class NetworkMode(NamedTuple):
 _PREFIXED_MODES = {"container": NetworkModeKind.CONTAINER, "service": NetworkModeKind.SERVICE}
 _UNNAMED_MODES = {"none": NetworkModeKind.NONE, "bridge": NetworkModeKind.BRIDGE,
                   "default": NetworkModeKind.BRIDGE, "host": NetworkModeKind.HOST}
-
-
-def network_keys(service: Mapping[str, Any]) -> list[str]:
-    """Returns the keys of the project's networks that service is on, in the order compose gives them. A
-    service with a network_mode is on none of the project's networks, and one that names none is on the
-    default network.
-
-    Parameters:
-    - service: the service's keys, as the project's definition gives them
-    """
-    if service.get("network_mode"):
-        return []
-    return list(service.get("networks") or {}) or ["default"]
-
-
-class DeclaredNetwork(NamedTuple):
-    """View of one top-level network of a compose project's definition, as the project declares it. It
-    holds the network's key, its keys in the definition, and the project's name.
-
-    Instances come from DeclaredNetwork.of and declared_networks. A key the definition does not declare
-    gives a network with no keys: one that the project makes, and that is not internal.
-
-    Attributes:
-    - key: the network's key in the definition
-    - definition: the network's keys, as the definition gives them; it must not be changed in place
-    - project_name: the project's name, or None if it has none
-    """
-    key: str
-    definition: Mapping[str, Any]
-    project_name: str | None
-
-    @classmethod
-    def of(cls, project_definition: Mapping[str, Any], key: str) -> Self:
-        """Returns the network called key that project_definition declares."""
-        networks = project_definition.get("networks") or {}
-        return cls(key, networks.get(key) or {}, project_definition.get("name"))
-
-    @property
-    def is_external(self) -> bool:
-        """Tells whether it was made outside the project, which joins it as it exists."""
-        return bool(self.definition.get("external"))
-
-    @property
-    def is_internal(self) -> bool:
-        """Tells whether the project makes it, as an internal network. False for an external network: only the
-        daemon tells whether that is internal.
-        """
-        return not self.is_external and bool(self.definition.get("internal"))
-
-    @property
-    def may_be_internal(self) -> bool:
-        """Tells whether it is internal, or external, which the daemon may have as internal."""
-        return self.is_internal or self.is_external
-
-    @property
-    def name(self) -> str:
-        """Returns the name the daemon has it under: its `name`, or else, for an external network, its key,
-        and for one the project makes, `<project>_<key>`.
-        """
-        if explicit_name := self.definition.get("name"):
-            return str(explicit_name)
-        return self.key if self.is_external else f"{self.project_name}_{self.key}"
-
-
-def declared_networks(project_definition: Mapping[str, Any]) -> list[DeclaredNetwork]:
-    """Returns the top-level networks of project_definition, in its order."""
-    return [DeclaredNetwork.of(project_definition, key) for key in project_definition.get("networks") or {}]
 
 
 class DaemonNetwork(NamedTuple):

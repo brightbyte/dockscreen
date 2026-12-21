@@ -119,12 +119,12 @@ class Screener(NamedTuple):
         """
         directory = project.directory
         per_service = {}
-        for name, service in (project.definition.get("services") or {}).items():
-            service = service or {}
+        for service in project.services:
+            name, definition = service.name, service.definition
             if section_images is None:
                 repository = sections.repository_for_name(self.runtime.settings,
-                                                          str(service.get("image") or ""),
-                                                          "build" in service)
+                                                          str(definition.get("image") or ""),
+                                                          "build" in definition)
                 section = SectionMatch(repository, None)
             else:
                 section = self.section_for(section_images[name]) if name in section_images else NO_SECTION

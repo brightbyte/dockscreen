@@ -22,8 +22,8 @@ from ipaddress import IPv4Address, IPv4Network
 from typing import Any, NamedTuple, Self
 
 from dockscreen.model import networking
-from dockscreen.model.networking import DaemonNetwork, DeclaredNetwork
-from dockscreen.model.project import services_of
+from dockscreen.model.networking import DaemonNetwork
+from dockscreen.model.project import DeclaredNetwork, Project
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution
 
@@ -61,18 +61,17 @@ class AddressSpace(NamedTuple):
         return bool(daemon_network and daemon_network.is_internal and daemon_network.gateway)
 
 
-def needs_addresses(definition: Mapping[str, Any]) -> bool:
-    """Tells whether changes may change definition, the hardened one, so that it needs the address space: a
+def needs_addresses(project: Project) -> bool:
+    """Tells whether changes may change project, the hardened one, so that it needs the address space: a
     service maps a name to host-gateway, and every network it is on may be internal
     (DeclaredNetwork.may_be_internal). Telling which external networks are internal is left to changes.
     """
-    return any(_maps_host_gateway(service.get("extra_hosts"))
-               and (keys := networking.network_keys(service))
-               and all(DeclaredNetwork.of(definition, key).may_be_internal for key in keys)
-               for service in services_of(definition).values())
+    return any(_maps_host_gateway(service.definition.get("extra_hosts")) and (networks := service.networks)
+               and all(n.may_be_internal for n in networks)
+               for service in project.services)
 
 
-def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
+def changes(project: Project, space: AddressSpace) -> ProjectPatch:
     """Returns the patch that maps host-gateway in each service's extra_hosts to the host's address on the
     service's internal network, and that pins the subnets of those networks.
 
@@ -83,16 +82,16 @@ def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
     Raises ValueError if the pool has no free subnet for a network.
 
     Parameters:
-    - definition: the project's definition, hardened (hardening.changes)
+    - project: the project, hardened (hardening.changes)
     - space: the addresses the daemon and the host use, and the pool
     """
     gateways: dict[str, IPv4Address | None] = {}
     pins: list[Substitution] = []
     mappings: list[Substitution] = []
     taken = [*(n.subnet for n in space.networks.values() if n.subnet), *space.routes]
-    for name, service in services_of(definition).items():
-        extra_hosts = service.get("extra_hosts")
-        service_networks = [DeclaredNetwork.of(definition, key) for key in networking.network_keys(service)]
+    for service in project.services:
+        extra_hosts = service.definition.get("extra_hosts")
+        service_networks = service.networks
         if not _maps_host_gateway(extra_hosts) or not service_networks \
                 or not all(space.is_internal(n) for n in service_networks):
             continue
@@ -105,7 +104,7 @@ def changes(definition: Mapping[str, Any], space: AddressSpace) -> ProjectPatch:
             gateways[key] = pin[1] if pin else _gateway(first_network, space)
         gateway = gateways[key]
         if gateway is not None:
-            mappings.append(_mapping(name, extra_hosts, key, gateway))
+            mappings.append(_mapping(service.name, extra_hosts, key, gateway))
     return ProjectPatch.of([*pins, *mappings])
 
 

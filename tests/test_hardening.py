@@ -12,7 +12,7 @@ NOBODY = "65534:65534"
 
 def harden(config, accounts):
     """(config hardened, the substitutions that hardened it)."""
-    found = hardening.changes(config, Policy(id_facts(local=accounts)))
+    found = hardening.changes(project_of(config), Policy(id_facts(local=accounts)))
     return found.apply_to_definition(config), found
 
 
@@ -46,7 +46,8 @@ def test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed
         "ports cannot be published and nothing outside the project can be reached: to allow that, pass "
         '--allow-bridge for this run, or add "bridge" to network_modes in the project\'s section of the '
         "config file")
-    bridged = hardening.changes(original, Policy(id_facts(local=Accounts()), network_modes=("bridge",)))
+    bridged = hardening.changes(project_of(original),
+                                Policy(id_facts(local=Accounts()), network_modes=("bridge",)))
     assert bridged.apply_to_definition(original)["networks"] == networks
 
 

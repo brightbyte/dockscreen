@@ -8,8 +8,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from dockscreen.model.mounts import BIND_FLAGS, mount_flags
-from dockscreen.model.networking import DeclaredNetwork
-from dockscreen.model.project import ProjectLocation
+from dockscreen.model.project import DeclaredNetwork, ProjectLocation
 from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
@@ -123,7 +122,7 @@ class ProjectRules(RuleBase):
         problems = unknown_key_problems(keys, NETWORK_KEYS, "key")
         if network.is_external:
             return [*problems, *self._external_network_problems(network.name, directory)]
-        problems += _check_scope(network.key, keys, network.project_name)
+        problems += _check_scope(network.key, keys, network.project.name)
         if not network.is_internal and "bridge" not in self.network_modes:
             problems.append(self._with_bridge_hint("the network is not internal, so it reaches outside the "
                                                    "project", directory))

@@ -128,7 +128,7 @@ def project_ports(global_args: Sequence[str], runtime: Runtime, services: Sequen
     """
     try:
         project = inspect.project(global_args, runtime)
-        mappings = ports.published_ports(project.definition, services)
+        mappings = ports.published_ports(project, services)
     except DockerError as e:
         messages.print_notice(e)
         return None

@@ -166,12 +166,12 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     """
     inspected_project = inspect.project(args, runtime)
     is_remote_daemon = is_remote(args, runtime.docker)
-    hardening_patch = hardening.changes(inspected_project.definition,
-                                        Screener(runtime).policy(inspected_project.directory))
-    hardened_definition = hardening_patch.apply_to_definition(inspected_project.definition)
-    if hostgateway.needs_addresses(hardened_definition):
+    project_policy = Screener(runtime).policy(inspected_project.directory)
+    hardening_patch = hardening.changes(inspected_project, project_policy)
+    hardened_project = hardening_patch.apply_to(inspected_project)
+    if hostgateway.needs_addresses(hardened_project):
         space = _address_space(runtime, is_remote_daemon)
-        hardening_patch += hostgateway.changes(hardened_definition, space)
+        hardening_patch += hostgateway.changes(hardened_project, space)
     return LoadedProject(tuple(args), inspected_project, is_remote_daemon, hardening_patch)
 
 

@@ -24,8 +24,8 @@ override the permissions of mounted host files (rules.servicerules, CAP_DROP).
 import json
 from typing import Any
 
-from dockscreen.model import networking
 from dockscreen.model.origin import Origin
+from dockscreen.model.project import Project
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
@@ -34,22 +34,22 @@ from dockscreen.policy.rules import base
 from dockscreen.policy.rules.servicerules import CAP_DROP, SECURITY_OPT, drops_all, has_no_new_privileges
 
 
-def changes(config: dict[str, Any], policy: Policy) -> ProjectPatch:
-    """Returns the patch that adds dockscreen's defaults to every service of config. The patch also resolves
+def changes(project: Project, policy: Policy) -> ProjectPatch:
+    """Returns the patch that adds dockscreen's defaults to every service of project. The patch also resolves
     user names to ids (Policy.resolve_user_names).
 
     Parameters:
-    - config: the project's resolved config
+    - project: the project, as compose resolves it
     - policy: the policy whose rules resolve the names
     """
     patch = ProjectPatch()
-    for name, service in (config.get("services") or {}).items():
-        service = service or {}
-        default_patch = ProjectPatch.of([*_default_substitutions(name, service),
-                                         *_build_policy_substitutions(name, service)])
-        patch += policy.resolve_user_names(name, service) + default_patch
+    for service in project.services:
+        name, definition = service.name, service.definition
+        default_patch = ProjectPatch.of([*_default_substitutions(name, definition),
+                                         *_build_policy_substitutions(name, definition)])
+        patch += policy.resolve_user_names(name, definition) + default_patch
     if "bridge" not in policy.network_modes:
-        patch += ProjectPatch.of(_internal_network_substitutions(config))
+        patch += ProjectPatch.of(_internal_network_substitutions(project))
     return patch
 
 
@@ -91,12 +91,12 @@ def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Subs
     return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN)]
 
 
-def _internal_network_substitutions(config: dict[str, Any]) -> list[Substitution]:
-    """Returns the substitutions that make internal each network of config that the project makes and that
-    is not internal yet.
+def _internal_network_substitutions(project: Project) -> list[Substitution]:
+    """Returns the substitutions that make internal each network that project makes and that is not internal
+    yet.
     """
     return [Substitution(n.key, "internal", True, group=INTERNAL_NETWORKS, section="networks")
-            for n in networking.declared_networks(config) if not n.is_external and not n.is_internal]
+            for n in project.networks if not n.is_external and not n.is_internal]
 
 
 def _default_substitution(name: str, key: str, declared_values: list[Any] | None, value: str,

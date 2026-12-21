@@ -1,17 +1,17 @@
 import pytest
-from fakes import texts
+from fakes import project_of, texts
 
 from dockscreen.policy import ports
 from dockscreen.policy.ports import PortMapping
 
 
 def project(networks=None, **services):
-    """A hardened definition of project p, whose services are on its internal network default."""
-    return {"name": "p",
-            "services": {name: {"networks": {"default": None}, **service}
-                         for name, service in services.items()},
-            "networks": networks if networks is not None else {"default": {"name": "p_default",
-                                                                           "internal": True}}}
+    """Hardened project p, whose services are on its internal network default."""
+    return project_of({"name": "p",
+                       "services": {name: {"networks": {"default": None}, **service}
+                                    for name, service in services.items()},
+                       "networks": networks if networks is not None else {"default": {"name": "p_default",
+                                                                                      "internal": True}}})
 
 
 WEB_PORTS = [{"mode": "ingress", "target": 80, "published": "8080", "protocol": "tcp"},

@@ -10,9 +10,7 @@ ports from this host instead (commands.compose_forward).
 from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple
 
-from dockscreen.model import networking
-from dockscreen.model.networking import DeclaredNetwork
-from dockscreen.model.project import services_of
+from dockscreen.model.project import Project
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules import base
 
@@ -44,33 +42,33 @@ class PortMapping(NamedTuple):
         return mapping if self.protocol == "tcp" else f"{mapping}/{self.protocol}"
 
 
-def published_ports(definition: Mapping[str, Any], services: Collection[str] = ()) -> list[PortMapping]:
+def published_ports(project: Project, services: Collection[str] = ()) -> list[PortMapping]:
     """Returns the ports that the services of definition publish, in the order of the services.
 
     Raises ValueError for a port that is not a number, such as a range compose did not expand.
 
     Parameters:
-    - definition: the project's definition, as compose resolves it
+    - project: the project, as compose resolves it
     - services: the services whose ports to return; empty for all
     """
-    return [_mapping(name, port) for name, service in services_of(definition).items()
-            if not services or name in services
-            for port in service.get("ports") or []]
+    return [_mapping(service.name, port) for service in project.services
+            if not services or service.name in services
+            for port in service.definition.get("ports") or []]
 
 
-def unpublished_notices(definition: Mapping[str, Any]) -> list[Notice]:
+def unpublished_notices(project: Project) -> list[Notice]:
     """Returns a warning for each service of definition that publishes ports but is only on internal
     networks, whose ports docker therefore does not publish. A service on an external network is left
     out, because only docker knows whether that network is internal.
 
     Parameters:
-    - definition: the project's definition, hardened (hardening.changes)
+    - project: the project, hardened (hardening.changes)
     """
     notices = []
-    for name, service in services_of(definition).items():
-        keys = networking.network_keys(service)
-        ports = service.get("ports") or []
-        if ports and keys and all(DeclaredNetwork.of(definition, key).is_internal for key in keys):
+    for service in project.services:
+        name, networks = service.name, service.networks
+        ports = service.definition.get("ports") or []
+        if ports and networks and all(n.is_internal for n in networks):
             mappings = ", ".join(str(_mapping(name, port)) for port in ports)
             notices.append(Notice(f"ports {mappings} not published: its networks are internal; "
                                   "`docker compose forward` forwards them",

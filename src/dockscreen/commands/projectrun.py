@@ -55,7 +55,7 @@ def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs
     project_notices = [*notices, *projectscreening.surroundings(loaded_project, screener),
                        userdecisionview.root_default_notice(project_policy.default_user),
                        *loaded_project.hardening.notices(),
-                       *ports.unpublished_notices(loaded_project.hardened_project.definition)]
+                       *ports.unpublished_notices(loaded_project.hardened_project)]
     check_result = projectscreening.check(loaded_project, screener)
     if isinstance(check_result, Report):
         check_result.show_screening()
