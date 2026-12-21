@@ -120,6 +120,12 @@ class RealDocker:
                               text=True, timeout=900)
         return Result(done.returncode, done.stdout, done.stderr)
 
+    def compose_major_version(self) -> int | None:
+        """Returns the major version of docker compose, or None if it does not say."""
+        version = self("compose", "version", "--short").stdout.strip().removeprefix("v")
+        major = version.split(".")[0]
+        return int(major) if major.isdigit() else None
+
     def uses_containerd_image_store(self) -> bool:
         """Tells whether the daemon stores images in containerd, rather than in its classic store."""
         return "io.containerd.snapshotter" in self("info", "--format", "{{json .DriverStatus}}").stdout

@@ -8,14 +8,15 @@ Rules (policy):
 - networks are the project's own, of the bridge or none driver, and internal unless the config allows
   bridge; an external network only if the config names it;
 - files read from the host (env_file, secrets, configs, develop.watch paths) are inside the project;
-  a secret may not copy a variable from dockscreen's environment;
+  a secret may not copy a variable from dockscreen's environment; env_file and label_file only with
+  compose 5.0 or later, since older compose drops them from `config`;
 - volumes_from may name the project's services, not other containers.
 
 All of these are refused before anything is pulled, built or run.
 """
 
 import pytest
-from realdocker import ALPINE
+from realdocker import ALPINE, require
 from steps import (
     given_compose,
     given_config,
@@ -291,6 +292,9 @@ def test_a_secret_of_the_project_passes_and_counts_as_a_host_mount(world):
 
 @pytest.mark.parametrize("key", ["env_file", "label_file"])
 def test_a_file_read_on_the_host_from_outside_the_project_is_refused(world, key):
+    # compose before 5.0 drops these keys from `config`, a known gap (docs/security-review.md)
+    require((world.docker.compose_major_version() or 0) >= 5,
+            f"compose before 5.0 does not show {key} to dockscreen, which then cannot check it")
     outside = given_outside_dir(world) / "values"
     outside.write_text("A=1\n")
     given_service(world, "app", **{key: [str(outside)]})

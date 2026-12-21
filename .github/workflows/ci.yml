@@ -59,6 +59,15 @@ jobs:
           sudo -u tester -H /home/tester/venv/bin/python -m pip install --quiet pytest
           id tester
           grep '^tester:' /etc/subuid
+      # Compose before 5.0 drops env_file and label_file from `config` (docs/security-review.md), and the
+      # runner image ships 2.x. The tester user gets 5.x as a CLI plugin of its own, which takes precedence.
+      - name: Install Docker Compose 5 for the test user
+        run: |
+          curl -fsSL -o /tmp/docker-compose \
+            https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+          echo "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359  /tmp/docker-compose" | sha256sum -c
+          sudo -u tester mkdir -p /home/tester/.docker/cli-plugins
+          sudo install -o tester -g tester -m 0755 /tmp/docker-compose /home/tester/.docker/cli-plugins/docker-compose
       # The tests skip themselves when docker is missing, so a broken daemon would leave the job green.
       - name: Check that the test user reaches docker
         run: |
