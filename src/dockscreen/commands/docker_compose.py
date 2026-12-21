@@ -5,9 +5,7 @@ We deliberately do not use argparse for the docker compose surface. Anything we 
 docker compose untouched, so the only thing we parse is the position of the subcommand.
 """
 
-from collections.abc import Sequence
 from types import MappingProxyType
-from typing import NoReturn
 
 from dockscreen.commands import (
     commandentry,
@@ -50,14 +48,7 @@ GLOBAL_OPTS_WITH_VALUE = frozenset({
 })
 
 
-
-def _passthrough_gate(cli: commandline.CommandLine, runtime: Runtime) -> NoReturn:
-    """Replaces this process with `docker compose` and the compose command line of cli."""
-    runtime.docker.exec(cli.full_argv)
-
-
-# What dockscreen does with a subcommand it does not know: hand it to compose.
-PASSTHROUGH = commandentry.CommandEntry(_passthrough_gate)
+PASSTHROUGH = commandentry.PASSTHROUGH
 UP = commandentry.CommandEntry(compose_up.gate, compose_up.help)
 BUILD = commandentry.CommandEntry(compose_build.gate, compose_build.help)
 # Checks only the project's name.
@@ -104,7 +95,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if cli.is_screening_skipped:
         for warning in commandline.SKIP_SCREENING_WARNINGS:
             messages.print_warning(warning)
-        return runtime.docker.exec(cli.full_argv)
+        return PASSTHROUGH.gate(cli, runtime)
     # UID and GID, for `user: "${UID}:${GID}"` in compose files. Only compose gets them, not this process.
     # With --skip-screening, compose does not get them either, since that option leaves compose as it is
     variables = shellenv.exported_variables(runtime.container_me)
@@ -181,15 +172,11 @@ class ComposeCommand:
             helptext.show(lambda width: helptext.topic_lines(topic, "Docker Compose's own", width))
             if not topic.has_docker_help:
                 return 0
-        cli = self.commandline
-        argv = cli.argv
-        if cli.cmd == "help":  # compose has no help command of its own
-            argv = [*cli.lead_args, *([target] if target else []), "--help"]
-        return self._passthrough(argv)
-
-    def _passthrough(self, argv: Sequence[str]) -> NoReturn:
-        """Replaces this process with `docker compose argv`, keeping tty, signals and exit code."""
-        self.runtime.docker.exec([*self.commandline.prefix, *argv])
+        help_cli = self.commandline
+        if help_cli.cmd == "help":  # compose has no help command of its own
+            help_cli = commandline.CommandLine(target or None, ["--help"], help_cli.lead_args,
+                                               help_cli.own_args, help_cli.prefix)
+        return PASSTHROUGH.gate(help_cli, self.runtime)
 
 
 def help(name: str) -> helptext.HelpTopic:

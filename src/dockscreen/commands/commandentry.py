@@ -7,7 +7,7 @@ supports is recorded in one place.
 """
 
 from collections.abc import Callable, Mapping
-from typing import NamedTuple
+from typing import NamedTuple, NoReturn
 
 from dockscreen.commands.helptext import HelpTopic
 from dockscreen.host.runtime import Runtime
@@ -28,12 +28,27 @@ class CommandEntry(NamedTuple):
     - judges_containers: whether its screening judges the users and networks of containers, so that it
       takes --allow-me and --allow-bridge
     - alias_of: the command this name stands for, whose help it shows; None for a command of its own
+    - requires_args: whether the command needs arguments; without them it goes to the real docker, which
+      says what is missing
+    - is_container_command: whether `docker container NAME` is the same command
     """
     gate: Gate
     help: Callable[[str], HelpTopic] | None = None
     strict_names: tuple[str, ...] = ()
     judges_containers: bool = False
     alias_of: str | None = None
+    requires_args: bool = False
+    is_container_command: bool = False
+
+
+def _hand_on(cli: CommandLine, runtime: Runtime) -> NoReturn:
+    """Replaces this process with the real docker, run with the whole command line of cli."""
+    runtime.docker.exec(cli.full_argv)
+
+
+# What a dispatcher does with a command it does not know, and with one that dockscreen does not screen: hand
+# it to the real docker, or to compose, unchanged.
+PASSTHROUGH = CommandEntry(_hand_on)
 
 
 def help_functions(commands: Mapping[str, CommandEntry]) -> dict[str, Callable[[str], HelpTopic]]:

@@ -8,7 +8,6 @@ unchanged.
 
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
-from typing import NoReturn
 
 from dockscreen.commands import (
     commandentry,
@@ -31,17 +30,7 @@ DOCKER_OPTS_WITH_VALUE = frozenset({
     "--tlscacert", "--tlscert", "--tlskey",
 })
 BUILDX_OPTS_WITH_VALUE = frozenset({"--builder"})
-# The commands of `docker container` that are dockscreen's commands of the same name.
-CONTAINER_COMMANDS = frozenset({"run", "create", "start", "restart", "exec"})
-
-
-def _passthrough_gate(cli: commandline.CommandLine, runtime: Runtime) -> NoReturn:
-    """Replaces this process with the real docker, run with the whole command line of cli."""
-    runtime.docker.exec(cli.full_argv)
-
-
-# What dockscreen does with a command it does not know: hand it to the real docker.
-PASSTHROUGH = commandentry.CommandEntry(_passthrough_gate)
+PASSTHROUGH = commandentry.PASSTHROUGH
 BUILDX_COMMANDS = MappingProxyType({
     "bake": commandentry.CommandEntry(docker_bake.gate, strict_names=("bake",)),
 })
@@ -53,17 +42,19 @@ def _buildx_gate(cli: commandline.CommandLine, runtime: Runtime) -> int:
 
 
 COMMANDS = MappingProxyType({
-    "run": commandentry.CommandEntry(docker_run.gate, docker_run.help, ("run",), judges_containers=True),
+    "run": commandentry.CommandEntry(docker_run.gate, docker_run.help, ("run",), judges_containers=True,
+                                     requires_args=True, is_container_command=True),
     "create": commandentry.CommandEntry(docker_create.gate, docker_create.help, ("create",),
-                                        judges_containers=True),
+                                        judges_containers=True, requires_args=True,
+                                        is_container_command=True),
     "start": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("start",),
-                                       judges_containers=True),
+                                       judges_containers=True, is_container_command=True),
     "restart": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("restart",),
-                                         judges_containers=True),
+                                         judges_containers=True, is_container_command=True),
     "audit": commandentry.CommandEntry(docker_run.audit, docker_run.help, ("audit",), judges_containers=True),
     # exec refuses --strict-screen: it starts a process in a running container at once, so there is
     # nothing to judge before it does
-    "exec": commandentry.CommandEntry(docker_exec.gate, docker_exec.help),
+    "exec": commandentry.CommandEntry(docker_exec.gate, docker_exec.help, is_container_command=True),
     "compose": commandentry.CommandEntry(
         docker_compose.gate, docker_compose.help,
         commandentry.strict_subcommand_names("compose", docker_compose.COMMANDS), judges_containers=True),
@@ -93,24 +84,24 @@ class DockerCommand:
         replaces this process.
         """
         cli = _short_form(self.commandline)
-        argv, cmd = cli.argv, cli.cmd
+        cmd = cli.cmd
         messages.set_helpful(cli.is_helpful or cmd == "audit")
         if cli.is_screening_skipped:
             for warning in commandline.SKIP_SCREENING_WARNINGS:
                 messages.print_warning(warning)
-            return _passthrough(argv, self.runtime)
+            return PASSTHROUGH.gate(cli, self.runtime)
         target = _help_request(cli)
         if target is not None:
             return self.show_help(cli, target)
         judging_names = commandentry.judging_names(COMMANDS)
-        judges_containers = COMMANDS.get(cmd or "", PASSTHROUGH).judges_containers
-        if cli.is_me_allowed and not judges_containers:
+        entry = COMMANDS.get(cmd or "", PASSTHROUGH)
+        if cli.is_me_allowed and not entry.judges_containers:
             return Report.refusal(commandline.allow_me_refusal(judging_names)).show()
-        if cli.is_bridge_allowed and not judges_containers:
+        if cli.is_bridge_allowed and not entry.judges_containers:
             return Report.refusal(commandline.allow_bridge_refusal(judging_names)).show()
         runtime = self.runtime.with_command_line_options(cli)
-        if cmd in ("run", "create") and not cli.args:
-            return _passthrough(argv, runtime)  # docker says what is missing
+        if entry.requires_args and not cli.args:
+            return PASSTHROUGH.gate(cli, runtime)
         return _gate(COMMANDS, cli, runtime)
 
     def show_help(self, cli: commandline.CommandLine, target: str) -> int:
@@ -126,21 +117,21 @@ class DockerCommand:
             options = helptext.docker_options(commandentry.strict_names(COMMANDS),
                                               commandentry.judging_names(COMMANDS))
             helptext.show(lambda width: helptext.docker_overview(topics, options, width))
-            return _passthrough(cli.argv, self.runtime)
+            return PASSTHROUGH.gate(cli, self.runtime)
         if target == "compose":  # after help compose
             compose_cli = commandline.CommandLine("help", cli.args[1:], own_args=cli.own_args,
                                                   prefix=[*cli.lead_args, "compose"])
             return docker_compose.ComposeCommand(compose_cli, self.runtime).dispatch()
-        argv = cli.argv
+        help_cli = cli
         if cli.cmd == "help":
-            argv = [*cli.lead_args, target, "--help"]
+            help_cli = commandline.CommandLine(target, ["--help"], cli.lead_args, cli.own_args)
         help_function = COMMANDS.get(target, PASSTHROUGH).help
         if help_function is not None:
             topic = help_function(target)
             helptext.show(lambda width: helptext.topic_lines(topic, "Docker's own", width))
             if not topic.has_docker_help:
                 return 0
-        return _passthrough(argv, self.runtime)
+        return PASSTHROUGH.gate(help_cli, self.runtime)
 
 
 def _short_form(cli: commandline.CommandLine) -> commandline.CommandLine:
@@ -148,7 +139,8 @@ def _short_form(cli: commandline.CommandLine) -> commandline.CommandLine:
     `docker run`: they are the same commands. `container audit` is not ours, so it stays as it is, and so does
     anything else after `container`.
     """
-    if cli.cmd != "container" or not cli.args or cli.args[0] not in CONTAINER_COMMANDS:
+    if cli.cmd != "container" or not cli.args \
+            or not COMMANDS.get(cli.args[0], PASSTHROUGH).is_container_command:
         return cli
     return cli.subcommand(should_inherit_lead=True)
 
@@ -188,8 +180,3 @@ def _gate(commands: Mapping[str, commandentry.CommandEntry], cli: commandline.Co
     if cli.is_strict and not entry.strict_names:
         return Report.refusal(STRICT_REFUSAL).show()
     return entry.gate(cli, runtime)
-
-
-def _passthrough(argv: Sequence[str], runtime: Runtime) -> NoReturn:
-    """Replaces this process with the real docker, run with argv."""
-    runtime.docker.exec(argv)
