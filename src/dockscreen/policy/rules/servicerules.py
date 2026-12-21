@@ -24,7 +24,6 @@ from dockscreen.model import image
 from dockscreen.model.networking import NetworkMode, NetworkModeKind
 from dockscreen.model.origin import Origin
 from dockscreen.policy.rules.base import (
-    BRIDGE_OPTION_HINT,
     JudgedService,
     RuleBase,
     directory_of,
@@ -164,9 +163,7 @@ class ServiceRules(RuleBase):
         if kind is NetworkModeKind.BRIDGE:
             if "bridge" in self.network_modes:
                 return []
-            return [self._with_config_hint(f"network_mode: {mode} reaches outside the project",
-                                           '"bridge" to network_modes', directory,
-                                           BRIDGE_OPTION_HINT)]
+            return [self._with_bridge_hint(f"network_mode: {mode} reaches outside the project", directory)]
         if kind is NetworkModeKind.HOST and "host" in self.network_modes:
             return []
         if kind in (NetworkModeKind.HOST, NetworkModeKind.CONTAINER):
@@ -176,8 +173,7 @@ class ServiceRules(RuleBase):
                 return []
             problem = (f"network {mode!r} of this directory's project is not internal, so it reaches outside "
                        "it")
-            return [self._with_config_hint(problem, '"bridge" to network_modes', directory,
-                                           BRIDGE_OPTION_HINT)]
+            return [self._with_bridge_hint(problem, directory)]
         return self._external_network_problems(mode, directory)
 
     def _check_image(self, value: Any, service: JudgedService) -> list[str]:

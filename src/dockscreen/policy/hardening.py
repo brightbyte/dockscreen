@@ -30,6 +30,7 @@ from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
+from dockscreen.policy.rules import base
 from dockscreen.policy.rules.servicerules import CAP_DROP, SECURITY_OPT, drops_all, has_no_new_privileges
 
 
@@ -122,8 +123,8 @@ CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: a
 
 INTERNAL_NETWORKS = SubstitutionGroup(
     "made networks {names} internal: they reach only the project's containers",
-    "ports cannot be published and nothing outside the project can be reached: to allow that, pass "
-    '--allow-bridge, or add "bridge" to network_modes in the project\'s section of the config file')
+    "ports cannot be published and nothing outside the project can be reached: to allow that, "
+    + base.bridge_hint(base.ANY_PROJECT_SECTION))
 
 DEFAULTS = SubstitutionGroup(
     f'added cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] where missing, '

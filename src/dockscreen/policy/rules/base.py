@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dockscreen.model.origin import Origin
 from dockscreen.model.settings import SectionMatch
+from dockscreen.util import commandline
 
 if TYPE_CHECKING:
     from dockscreen.policy.rules.idrules import IdFacts
@@ -50,8 +51,32 @@ class JudgedService(Protocol):
         ...
 
 
-# The way to allow docker's default bridge, or a network that is not internal, for one run.
-BRIDGE_OPTION_HINT = "pass --allow-bridge for this run"
+# Where a project's setting goes, for a hint that has no config file and directory at hand to name.
+ANY_PROJECT_SECTION = "in the project's section of the config file"
+
+
+def allow_hint(addition: str, place: str | None, option_hint: str = "") -> str:
+    """Returns the ways to allow something that was refused, joined by "or"; "" if there are none.
+
+    Parameters:
+    - addition: what to add to the config file, such as '"bridge" to network_modes'
+    - place: where in the config file to add it, such as `in the project's section of the config file`;
+      None if the config file cannot allow it
+    - option_hint: the command line option that allows it for one run; "" for none
+    """
+    ways = [option_hint] if option_hint else []
+    if place:
+        ways.append(f"add {addition} {place}")
+    return ", or ".join(ways)
+
+
+def bridge_hint(place: str | None) -> str:
+    """Returns the ways to allow docker's default bridge, or a network that is not internal: the option for
+    one run, and adding "bridge" to network_modes at place in the config file (allow_hint).
+    """
+    option_hint = f"pass {commandline.ALLOW_BRIDGE_OPTION} for this run"
+    return allow_hint('"bridge" to network_modes', place, option_hint)
+
 
 class RuleBase:
     """Base class of the mixins of Policy, not used on its own. It declares the settings that their rules
@@ -88,14 +113,27 @@ class RuleBase:
 
     def _with_config_hint(self, problem: str, addition: str, directory: str | None,
                           option_hint: str = "") -> str:
-        """Returns problem with a hint on allowing it: option_hint, if given, for this run, and adding
-        addition to the section of the config file for directory, if there is a config file and a directory
-        to name.
+        """Returns problem with a hint on allowing it (allow_hint): option_hint, if given, for this run, and
+        adding addition to the config file, if there is one: to the section for directory, or to the top
+        level if directory is None.
         """
-        ways = [option_hint] if option_hint else []
-        if self.config_file and directory is not None:
-            ways.append(f'add {addition} under [projects."{directory}"] in {self.config_file}')
-        return f"{problem}; to allow it, {', or '.join(ways)}" if ways else problem
+        hint = allow_hint(addition, self._config_place(directory), option_hint)
+        return f"{problem}; to allow it, {hint}" if hint else problem
+
+    def _with_bridge_hint(self, problem: str, directory: str | None) -> str:
+        """Returns problem with the hint on allowing networks that reach outside the project (bridge_hint),
+        naming the config file as _with_config_hint does.
+        """
+        return f"{problem}; to allow it, {bridge_hint(self._config_place(directory))}"
+
+    def _config_place(self, directory: str | None) -> str | None:
+        """Returns where in the config file a setting goes for a project in directory: its section, or the
+        top level if directory is None; None if there is no config file to name.
+        """
+        if not self.config_file:
+            return None
+        return f'under [projects."{directory}"] in {self.config_file}' if directory is not None \
+            else f"in {self.config_file}"
 
     def _external_network_problems(self, name: str, directory: str | None) -> list[str]:
         """Returns a problem unless external_networks names the network called name, which the project or
@@ -110,12 +148,8 @@ class RuleBase:
         """Returns the problem that subject is outside the mount roots of a project in directory, with a hint
         on allowing it in the config file. directory is None if no directory is known.
         """
-        text = f"{subject} is outside {_roots_text(directory, self.extra_dirs)}"
-        if self.config_file:
-            config_location = f" under [projects.\"{directory}\"]" if directory is not None else ""
-            text += (f"; to allow it, add a directory that contains it to mount_dirs{config_location} "
-                     f"in {self.config_file}")
-        return text
+        return self._with_config_hint(f"{subject} is outside {_roots_text(directory, self.extra_dirs)}",
+                                      "a directory that contains it to mount_dirs", directory)
 
 
 def unknown_key_problems(mapping: Mapping[str, Any], allowed_keys: Collection[str], key_kind: str,

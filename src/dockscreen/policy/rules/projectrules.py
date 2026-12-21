@@ -14,7 +14,6 @@ from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules.base import (
-    BRIDGE_OPTION_HINT,
     RuleBase,
     is_inside,
     is_inside_any,
@@ -126,9 +125,8 @@ class ProjectRules(RuleBase):
             return [*problems, *self._external_network_problems(network.name, directory)]
         problems += _check_scope(network.key, keys, network.project_name)
         if not network.is_internal and "bridge" not in self.network_modes:
-            problems.append(self._with_config_hint("the network is not internal, so it reaches outside the "
-                                                   "project", '"bridge" to network_modes', directory,
-                                                   BRIDGE_OPTION_HINT))
+            problems.append(self._with_bridge_hint("the network is not internal, so it reaches outside the "
+                                                   "project", directory))
         if keys.get("driver") not in NETWORK_DRIVERS:
             problems.append(f"driver {keys.get('driver')!r} is not allowed")
         problems += unknown_key_problems(keys.get("driver_opts") or {}, NETWORK_DRIVER_OPTS,

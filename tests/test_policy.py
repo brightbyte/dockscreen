@@ -643,13 +643,13 @@ def test_a_service_name_that_compose_would_read_as_an_option_is_refused(project)
 # --- containers ---------------------------------------------------------------
 
 def check_container(user="", user_origin=Origin.IMAGE, trust=None, image=None, settings=None, networks=None,
-                    **host):
+                    directory="/work", **host):
     info = {"Config": {"User": user, **({"Image": image} if image else {})},
             "HostConfig": {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"], **host},
             "NetworkSettings": {"Networks": {name: {} for name in networks or []}}}
     configured = {"config_file": CONFIG_FILE, **settings} if settings is not None else {}
     policy = Policy(id_facts(), **configured)
-    container = Container(info, "/work", user_origin)
+    container = Container(info, directory, user_origin)
     return (policy.with_trust(trust) if trust else policy).check_container(container)
 
 
@@ -678,6 +678,17 @@ WORK_SECTION = f'under [projects."/work"] in {CONFIG_FILE}'
 def test_a_containers_network_is_judged_as_a_services_network_mode(mode, settings, problem):
     found = check_container(trust=STRICT_ORIGINS, settings=settings, NetworkMode=mode)
     assert texts(found) == ([problem] if problem else [])
+
+
+def test_without_a_directory_the_hints_name_the_top_level_of_the_config_file():
+    found = check_container(trust=STRICT_ORIGINS, settings={}, directory=None, NetworkMode="default",
+                            networks=["shared"])
+
+    assert texts(found) == [
+        ("network_mode: default reaches outside the project; to allow it, pass --allow-bridge for this run, "
+         f'or add "bridge" to network_modes in {CONFIG_FILE}'),
+        ("external network 'shared' may belong to another project; to allow it, add 'shared' to "
+         f"external_networks in {CONFIG_FILE}")]
 
 
 def test_every_network_a_container_joins_is_judged():

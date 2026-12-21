@@ -14,10 +14,10 @@ from dockscreen.model import networking
 from dockscreen.model.networking import DeclaredNetwork
 from dockscreen.model.project import services_of
 from dockscreen.policy.notice import Notice, NoticeSeverity
+from dockscreen.policy.rules import base
 
-UNPUBLISHED_HELP = ("`docker compose list-ports` says where they are reached; --allow-bridge publishes "
-                    'them for one run, and network_modes = ["bridge"] in the project\'s section of the '
-                    "config file for every run")
+UNPUBLISHED_HELP = ("`docker compose list-ports` says where they are reached; to publish them, "
+                    + base.bridge_hint(base.ANY_PROJECT_SECTION))
 
 
 class PortMapping(NamedTuple):

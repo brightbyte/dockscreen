@@ -42,6 +42,10 @@ def test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed
                                     "shared": {"name": "shared", "external": True}}
     assert any(line.startswith(f"{messages.ROUTINE} made networks default, back internal")
                for line in marked(changes.notices()))
+    assert hardening.INTERNAL_NETWORKS.help == (
+        "ports cannot be published and nothing outside the project can be reached: to allow that, pass "
+        '--allow-bridge for this run, or add "bridge" to network_modes in the project\'s section of the '
+        "config file")
     bridged = hardening.changes(original, Policy(id_facts(local=Accounts()), network_modes=("bridge",)))
     assert bridged.apply_to_definition(original)["networks"] == networks
 
