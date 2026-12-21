@@ -32,6 +32,17 @@ from dockscreen.policy.rules.base import (
 
 # secrets names the project's top-level secrets. The rules in ProjectRules check those secrets where the
 # project defines them.
+# What to review in a project's Dockerfile before building it. The build rules keep a build from reaching the
+# host, and the user rules judge the image it makes, but what the Dockerfile runs, and the images it starts
+# from, are outside dockscreen's checks.
+BUILD_REVIEW_HELP = ("review its Dockerfile first: FROM images from repositories you do not trust, or not "
+                     "pinned by digest (image_repos does not judge them); RUN steps that download and run "
+                     "code, such as `curl | sh` or packages from unusual sources; ADD from URLs. A build "
+                     "reaches the internet, unlike the project's internal networks. dockscreen still checks "
+                     "what a build can reach on the host and the user of the image it makes")
+# Why dockscreen builds only when the command line asks for it.
+UNCHECKED_BUILD_REASON = "a build runs the project's Dockerfile, which dockscreen does not check"
+
 BUILD_HARMLESS_KEYS = frozenset({
     "args", "dockerfile_inline", "extra_hosts", "isolation", "labels", "no_cache", "platforms",
     "provenance", "pull", "sbom", "secrets", "shm_size", "tags", "target", "ulimits",

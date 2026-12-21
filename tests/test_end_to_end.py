@@ -133,7 +133,9 @@ def test_an_image_is_built_only_when_the_command_line_asks(project, capsys, args
     assert [c[-3:] for c in builds] == ([["build", "--", "web"]] if is_built else [])
     if not is_built:
         err = capsys.readouterr().err
-        assert "service web needs to build its image: run `docker compose build web`" in err
+        assert ("service web needs to build its image, and a build runs the project's Dockerfile, which "
+                "dockscreen does not check: review it, then run `docker compose build web`, or pass "
+                "--build") in err
 
 
 def test_a_root_image_is_run_as_the_default_user_from_a_pinned_generated_file(project, capsys):

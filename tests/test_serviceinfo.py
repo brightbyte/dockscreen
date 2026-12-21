@@ -22,6 +22,7 @@ NOBODY = "65534:65534"
 ROOT_FALLBACK = "running as 65534:65534 instead of root"
 PIN = "user, image id and pull_policy: never fixed to what was checked, in the generated file only"
 USER_HELP = userrules.USER_HELP
+UNCHECKED_BUILD = "a build runs the project's Dockerfile, which dockscreen does not check"
 COMMAND = ["docker", "compose", "-f", "/gen/compose-0.yaml"]  # what prepare is given; only the tail matters
 
 
@@ -115,12 +116,15 @@ def test_an_image_that_is_not_built_is_refused_without_a_build():
     prepared, recorder, images = prepare(config, images, active=("web", "app", "api"))
 
     assert [(f.verdict, f.text) for f in prepared.report.findings] == [
-        (Verdict.REFUSED, "services api, app need to build their images: run `docker compose build api app`")]
+        (Verdict.REFUSED, (f"services api, app need to build their images, and {UNCHECKED_BUILD}: review it, "
+                           "then run `docker compose build api app`, or pass --build"))]
+    assert "FROM images" in prepared.report.findings[0].help  # what to review, in helpful mode
     assert subcommands(recorder) == [] and images.calls == []  # nothing pulled, built or looked at
 
     prepared, _, _ = prepare(config, images, active=("app",))
     assert texts(prepared.report.findings) == [
-        "service app needs to build its image: run `docker compose build app`"]
+        (f"service app needs to build its image, and {UNCHECKED_BUILD}: review it, then run "
+         "`docker compose build app`, or pass --build")]
 
 
 def test_pulling_before_building_and_failure_stops_everything():

@@ -30,7 +30,7 @@ from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
-from dockscreen.policy.rules import base
+from dockscreen.policy.rules import base, buildrules
 from dockscreen.policy.rules.servicerules import CAP_DROP, SECURITY_OPT, drops_all, has_no_new_privileges
 
 
@@ -86,8 +86,8 @@ def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Subs
     """
     if "build" not in service or service.get("pull_policy") != "build":
         return []
-    notice = Notice("pull_policy: build followed only with --build", NoticeSeverity.INFO,
-                    help=BUILD_POLICY_HELP)
+    text = f"pull_policy: build followed only with --build, since {buildrules.UNCHECKED_BUILD_REASON}"
+    notice = Notice(text, NoticeSeverity.INFO, help=buildrules.BUILD_REVIEW_HELP)
     return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN)]
 
 
@@ -115,8 +115,6 @@ NOT_REMOVABLE_REASON = ("dockscreen always adds it, and cap_add is refused: a se
                         "run")
 DEFAULTS_HELP = ("a service that needs a capability or a setuid program fails, and cap_add is refused: "
                  "it cannot run under dockscreen")
-BUILD_POLICY_HELP = ("dockscreen builds only when asked, since a build runs whatever the project's "
-                     "Dockerfile says: `docker compose build`, or --build on up, create or run, rebuilds it")
 CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: add --cap-add or "
                            "--security-opt yourself, which override these")
 

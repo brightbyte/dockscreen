@@ -284,7 +284,8 @@ def test_an_image_that_is_not_built_is_refused_unless_the_command_line_asks_for_
     given_file(world, "Dockerfile", f"FROM {ALPINE}\nUSER 65533:65533\n")
     given_service(world, "app", build={"context": "."}, pull_policy="build")
     when_dockscreen(world, "compose", "up")
-    then_refused(world, "service app needs to build its image: run `docker compose build app`")
+    then_refused(world, "service app needs to build its image, and a build runs the project's Dockerfile, "
+                        "which dockscreen does not check: review it, then run `docker compose build app`")
     then_nothing_acquired(world)
     then_nothing_handed_off(world)
 

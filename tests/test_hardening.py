@@ -56,7 +56,8 @@ def test_a_built_image_loses_pull_policy_build_so_that_compose_does_not_rebuild_
     hardened, changes = harden(config(**built, pull_policy="build"), Accounts())
 
     assert hardened["services"]["web"]["pull_policy"] == "missing"
-    assert any(line.endswith("service web: pull_policy: build followed only with --build")
+    assert any(line.endswith("service web: pull_policy: build followed only with --build, since a build runs "
+                             "the project's Dockerfile, which dockscreen does not check")
                for line in marked(changes.notices()))
     for kept in (config(**built, pull_policy="always"), config(pull_policy="build")):
         hardened, _ = harden(kept, Accounts())

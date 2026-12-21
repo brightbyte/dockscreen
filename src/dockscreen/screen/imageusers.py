@@ -22,6 +22,7 @@ from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
 from dockscreen.policy import finding
 from dockscreen.policy.finding import Finding, Verdict
+from dockscreen.policy.rules import buildrules
 from dockscreen.screen.screener import Screener
 from dockscreen.util import commandline, messages
 
@@ -104,17 +105,15 @@ def _acquire(command: Sequence[str], config: dict[str, Any], started_services: C
 
 
 def _unbuilt_refusal(names: Sequence[str]) -> Finding:
-    """Returns the refusal of the services called names, whose images are not built."""
+    """Returns the refusal of the services called names, whose images are not built. It says why
+    dockscreen does not build them, and how to build them after a review; the help says what to review.
+    """
     joined = " ".join(names)
-    if len(names) == 1:
-        text = f"service {joined} needs to build its image: run `docker compose build {joined}`"
-    else:
-        text = f"services {', '.join(names)} need to build their images: run `docker compose build {joined}`"
-    return Finding(text, Verdict.REFUSED, help=UNBUILT_HELP)
-
-
-UNBUILT_HELP = ("--build on up, create or run builds them too; dockscreen builds only when asked, since a "
-                "build runs whatever the project's Dockerfile says")
+    subject = (f"service {joined} needs to build its image" if len(names) == 1
+               else f"services {', '.join(names)} need to build their images")
+    text = (f"{subject}, and {buildrules.UNCHECKED_BUILD_REASON}: review it, then run "
+            f"`docker compose build {joined}`, or pass --build")
+    return Finding(text, Verdict.REFUSED, help=buildrules.BUILD_REVIEW_HELP)
 
 
 def _image_exists(docker: Docker, image: str) -> bool:
