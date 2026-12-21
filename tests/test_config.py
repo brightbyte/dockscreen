@@ -117,6 +117,8 @@ user = "5000:5000"
     ("nobody_range = [65530, 65535]", "nobody_range must be [low, high]"),
     ("nobody_range = [60000, 70000]", "leaving out 65535"),
     ("nobody_range = [100000, 4294967295]", "high < 4294967295"),
+    ('[projects."/srv/shop"]\nnobody_range = [0, 10]',
+     "projects '/srv/shop' nobody_range must be [low, high]"),
     ('mount_dirs = ["relative"]', "mount_dirs must be a list of absolute paths"),
     ('docker = "docker"', "docker must be an absolute path"),
     ('subnet_pool = "10.77.0.0/25"', "subnet_pool must be an IPv4 network of /24 or wider"),
@@ -235,3 +237,7 @@ def test_an_existing_user_file_is_left_alone(tmp_path):
     (tmp_path / "link.toml").symlink_to(tmp_path / "elsewhere.toml")
     assert not config._create_user_file(str(tmp_path / "link.toml"))
     assert not (tmp_path / "elsewhere.toml").exists()
+
+
+def test_every_setting_of_a_section_has_a_reader():
+    assert set(config.SETTING_READERS) == set(ConfigSection._fields) == config.SETTINGS

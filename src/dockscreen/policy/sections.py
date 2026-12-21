@@ -18,8 +18,10 @@ from types import MappingProxyType
 from dockscreen.model.image import repository
 from dockscreen.model.settings import Config, ConfigSection, SectionMatch
 
-# The settings whose sections add to the lists before them, instead of replacing them.
-LIST_KEYS = ("mount_dirs", "security_opts", "network_modes", "external_networks", "image_repos")
+# The settings whose sections add to the lists before them, instead of replacing them: those whose
+# ConfigSection default is the empty list. A section replaces the other settings, which default to None.
+LIST_KEYS = tuple(key for key, default in ConfigSection._field_defaults.items() if default == ())
+SINGLE_KEYS = tuple(key for key in ConfigSection._fields if key not in LIST_KEYS)
 
 
 def effective_settings(config: Config, repository: str | None = None, directory: str | None = None) -> Config:
@@ -51,8 +53,7 @@ def _amend(config: Config, section: ConfigSection) -> Config:
     """Returns config with section applied: the values it sets replace those in config, and the lists it
     gives are added to those in config.
     """
-    changes = {key: getattr(section, key) for key in ("user", "default_user", "default_home", "nobody_range")
-               if getattr(section, key) is not None}
+    changes = {key: getattr(section, key) for key in SINGLE_KEYS if getattr(section, key) is not None}
     list_keys = [key for key in LIST_KEYS if getattr(section, key)]
     configured_keys = frozenset({*config.configured_keys, *changes, *list_keys})
     for key in LIST_KEYS:

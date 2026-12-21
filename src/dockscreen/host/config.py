@@ -29,8 +29,7 @@ from dockscreen.util import ids, messages
 
 SYSTEM_FILE = "/etc/dockscreen/config.toml"
 # What the top level, an image section and a project section may set.
-SETTINGS = frozenset({"user", "default_user", "default_home", "nobody_range", "mount_dirs", "security_opts",
-                      "network_modes", "external_networks", "image_repos"})
+SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
 PROJECT_SETTINGS = frozenset({"network_modes", "external_networks", "image_repos"})
@@ -152,7 +151,7 @@ def _image_section(path: str, name: str, data: object) -> ConfigSection:
 def _section(path: str, section_name: str, data: object) -> ConfigSection:
     """Returns the ConfigSection that data sets; raises ConfigError for an unknown key or an invalid value.
 
-    where: names the section in errors ("" for the top level).
+    section_name names the section in errors ("" for the top level).
     """
     prefix = f"{path}: {section_name} " if section_name else f"{path}: "
     if not isinstance(data, dict):
@@ -160,40 +159,7 @@ def _section(path: str, section_name: str, data: object) -> ConfigSection:
     unknown_keys = sorted(set(data) - SETTINGS)
     if unknown_keys:
         raise ConfigError(f"{prefix}unknown key {unknown_keys[0]!r}")
-    fields: dict[str, Any] = {}
-    for key in ("user", "default_user"):
-        if key in data:
-            fields[key] = _user_value(path, f"{section_name} {key}".strip(), data[key])
-    if "default_home" in data:
-        value = data["default_home"]
-        if not isinstance(value, str) or (value and not os.path.isabs(value)):
-            raise ConfigError(f"{prefix}default_home must be an absolute path, or \"\" to leave HOME alone")
-        fields["default_home"] = value
-    if "nobody_range" in data:
-        fields["nobody_range"] = _id_range(path, data["nobody_range"])
-    if "mount_dirs" in data:
-        value = data["mount_dirs"]
-        if not isinstance(value, list) or not all(isinstance(d, str) and os.path.isabs(d) for d in value):
-            raise ConfigError(f"{prefix}mount_dirs must be a list of absolute paths")
-        fields["mount_dirs"] = tuple(value)
-    if "security_opts" in data:
-        value = data["security_opts"]
-        if not isinstance(value, list) or not all(isinstance(o, str) and o for o in value):
-            raise ConfigError(f"{prefix}security_opts must be a list of security options")
-        fields["security_opts"] = tuple(value)
-    if "network_modes" in data:
-        value = data["network_modes"]
-        if not isinstance(value, list) or not all(isinstance(m, str) and m in NETWORK_MODES for m in value):
-            raise ConfigError(f"{prefix}network_modes must be a list of {', '.join(sorted(NETWORK_MODES))}")
-        fields["network_modes"] = tuple(value)
-    if "external_networks" in data:
-        value = data["external_networks"]
-        if not isinstance(value, list) or not all(isinstance(n, str) and n for n in value):
-            raise ConfigError(f"{prefix}external_networks must be a list of network names")
-        fields["external_networks"] = tuple(value)
-    if "image_repos" in data:
-        fields["image_repos"] = _image_repos(prefix, data["image_repos"])
-    return ConfigSection(**fields)
+    return ConfigSection(**{key: SETTING_READERS[key](prefix, key, value) for key, value in data.items()})
 
 
 def _read(path: str, uid: int, check: Callable[[str, int], None]) -> dict[str, Any] | None:
@@ -238,36 +204,74 @@ def _check_strict_modes(path: str, uid: int, stat_path: Callable[[str], os.stat_
         current_path = parent
 
 
-def _user_value(path: str, key: str, value: object) -> tuple[int, int]:
+# Each reader of a setting takes the start of its error messages (the file and the section), the setting's
+# name and the value the file gives, and returns the value for ConfigSection; it raises ConfigError for a
+# value it does not accept.
+SettingReader = Callable[[str, str, Any], Any]
+
+
+def _user_value(prefix: str, key: str, value: object) -> tuple[int, int]:
     """Returns (uid, gid) for value "uid:gid"; raises ConfigError unless both are numeric ids."""
     user = ids.parse_user(value) if isinstance(value, str) else None
     if user is None:
-        raise ConfigError(f"{path}: {key} must be \"uid:gid\" with numeric ids, not {value!r}")
+        raise ConfigError(f"{prefix}{key} must be \"uid:gid\" with numeric ids, not {value!r}")
     return user
 
 
-def _id_range(path: str, value: Any) -> tuple[int, ...]:
+def _home(prefix: str, key: str, value: object) -> str:
+    """Returns value as a home directory: absolute, or "" to leave HOME alone; raises ConfigError if not."""
+    if not isinstance(value, str) or (value and not os.path.isabs(value)):
+        raise ConfigError(f"{prefix}{key} must be an absolute path, or \"\" to leave HOME alone")
+    return value
+
+
+def _list_of(entry_kind: str, is_valid_entry: Callable[[str], bool]) -> SettingReader:
+    """Returns the reader of a setting whose value is a list of strings that is_valid_entry accepts. Its
+    error says the value must be a list of entry_kind.
+    """
+    def read(prefix: str, key: str, value: object) -> tuple[str, ...]:
+        if not isinstance(value, list) or not all(isinstance(e, str) and is_valid_entry(e) for e in value):
+            raise ConfigError(f"{prefix}{key} must be a list of {entry_kind}")
+        return tuple(value)
+    return read
+
+
+def _id_range(prefix: str, key: str, value: Any) -> tuple[int, ...]:
     """Returns value as an inclusive (low, high); raises ConfigError unless it leaves out root and the ids
     that mean "no id".
     """
     is_valid = isinstance(value, list) and len(value) == 2 and all(isinstance(v, int) for v in value)
     if not (is_valid and 0 < value[0] <= value[1] and not any(value[0] <= n <= value[1] for n in ids.NO_ID)
             and value[1] < max(ids.NO_ID)):  # also keeps out ids beyond 32 bits
-        raise ConfigError(f"{path}: nobody_range must be [low, high] with 0 < low <= high < 4294967295, "
+        raise ConfigError(f"{prefix}{key} must be [low, high] with 0 < low <= high < 4294967295, "
                           "leaving out 65535")
     return tuple(value)
 
 
-def _image_repos(prefix: str, value: object) -> tuple[str, ...]:
+def _image_repos(prefix: str, key: str, value: object) -> tuple[str, ...]:
     """Returns the entries of image_repos in value, normalised (image.repository_pattern); raises ConfigError,
     starting with prefix, if value is not a list of them.
     """
-    if not isinstance(value, list) or not all(isinstance(e, str) for e in value):
-        raise ConfigError(f"{prefix}image_repos must be a list of repositories")
+    entries = _list_of("repositories", lambda _: True)(prefix, key, value)
     try:
-        return tuple(repository_pattern(e) for e in value)
+        return tuple(repository_pattern(e) for e in entries)
     except ValueError as e:
-        raise ConfigError(f"{prefix}image_repos: {e}") from None
+        raise ConfigError(f"{prefix}{key}: {e}") from None
+
+
+# The reader of each setting that the top level and the sections may give, by name: one for each field of
+# ConfigSection.
+SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
+    "user": _user_value,
+    "default_user": _user_value,
+    "default_home": _home,
+    "nobody_range": _id_range,
+    "mount_dirs": _list_of("absolute paths", os.path.isabs),
+    "security_opts": _list_of("security options", bool),
+    "network_modes": _list_of(", ".join(sorted(NETWORK_MODES)), NETWORK_MODES.__contains__),
+    "external_networks": _list_of("network names", bool),
+    "image_repos": _image_repos,
+})
 
 
 def _subnet_pool(path: str, value: object) -> str:
