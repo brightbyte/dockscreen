@@ -52,7 +52,7 @@ def check(cli: commandline.CommandLine, runtime: Runtime) -> list[ReportEntry]:
     - runtime: the Runtime of the command
     """
     # the hint: an image's user is set in the config file, since an existing container cannot change
-    screener = Screener(runtime, cli.is_me_allowed, own_ids_hint="")
+    screener = Screener(runtime, own_ids_hint="")
     if is_remote(cli.lead_args, runtime.docker):
         return [*screener.policy(None).check_daemon(True)]
     problems: list[ReportEntry] = []

@@ -108,9 +108,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     # UID and GID, for `user: "${UID}:${GID}"` in compose files. Only compose gets them, not this process.
     # With --skip-screening, compose does not get them either, since that option leaves compose as it is
     variables = shellenv.exported_variables(runtime.container_me)
-    runtime = runtime.with_docker_env(variables)
-    if cli.is_bridge_allowed:
-        runtime = runtime.with_network_mode("bridge")
+    runtime = runtime.with_docker_env(variables).with_command_line_options(cli)
     return ComposeCommand(cli, runtime).dispatch()
 
 

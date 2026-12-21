@@ -16,7 +16,7 @@ from dockscreen.util import messages
 
 
 def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs[str], runtime: Runtime,
-                  is_me_allowed: bool = False, is_strict: bool = False,
+                  is_strict: bool = False,
                   notices: Sequence[Notice] = ()) -> int:
     """Runs `docker compose global_args sub`, with the arguments of user_args, if the project passes the
     checks. sub is a subcommand that starts containers, and global_args select the project.
@@ -32,7 +32,6 @@ def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs
     - user_args: the subcommand's arguments, with the user the command line chose, resolved
       (userscreening.screen_user_options)
     - runtime: the Runtime of the command
-    - is_me_allowed: the invoking user gave --allow-me, so the policy allows their own ids
     - is_strict: the user gave --strict-screen. The policy then judges the service as `run`'s options change
       it (runoptions), with the command line untrusted. Otherwise compose gets those options as given, as
       docker does for `docker run`.
@@ -51,7 +50,7 @@ def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs
         Report.refusal(str(e)).show_screening()
         return 1
 
-    screener = Screener(runtime, is_me_allowed)
+    screener = Screener(runtime)
     project_policy = screener.policy(loaded_project.directory)
     project_notices = [*notices, *projectscreening.surroundings(loaded_project, screener),
                        userdecisionview.root_default_notice(project_policy.default_user),

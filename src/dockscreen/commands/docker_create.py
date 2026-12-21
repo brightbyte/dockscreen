@@ -29,8 +29,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     except runargs.ParseError:  # docker reports the problems with these arguments itself
         create_args: Sequence[str] = args
     else:
-        user_report, run_args = userscreening.screen_user_options(parsed_args,
-                                                                 Screener(runtime, parent_cli.is_me_allowed))
+        user_report, run_args = userscreening.screen_user_options(parsed_args, Screener(runtime))
         if run_args is None:
             return user_report.show()
         for message in user_report.notices:

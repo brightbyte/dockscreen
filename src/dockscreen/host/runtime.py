@@ -14,6 +14,7 @@ from dockscreen.host import config, hostusers, idmapping
 from dockscreen.host.docker import Docker, DockerNotFoundError
 from dockscreen.model.settings import Config
 from dockscreen.util import messages
+from dockscreen.util.commandline import CommandLine
 
 
 class Runtime(NamedTuple):
@@ -35,6 +36,9 @@ class Runtime(NamedTuple):
       method with_docker_env returns a runtime whose docker passes more variables
     - home: the invoking user's home directory
     - cwd: the directory dockscreen was started in
+    - is_me_allowed: whether the command line allows the invoking user's own ids (--allow-me), for the users
+      of the containers and services it judges. Set by the dispatchers (with_command_line_options), and read
+      by every policy the command builds (screen.Screener)
     """
     settings: Config
     docker: Docker
@@ -45,6 +49,7 @@ class Runtime(NamedTuple):
     env: MutableMapping
     home: str
     cwd: str
+    is_me_allowed: bool = False
 
     @property
     def container_me(self) -> tuple[int, int]:
@@ -65,6 +70,17 @@ class Runtime(NamedTuple):
         """
         return self._replace(docker=self.docker.with_env(variables))
 
+    def with_command_line_options(self, cli: CommandLine) -> Self:
+        """Returns this runtime with dockscreen's own options on cli applied to everything the command judges:
+        --allow-me allows the invoking user's ids, and --allow-bridge adds "bridge" to network_modes
+        (with_network_mode). An option this runtime has already applied stays applied.
+        """
+        runtime = self.with_network_mode("bridge") if cli.is_bridge_allowed else self
+        return runtime._replace(is_me_allowed=self.is_me_allowed or cli.is_me_allowed)
+
+    def with_me_allowed(self) -> Self:
+        """Returns this runtime with the invoking user's own ids allowed, as --allow-me allows them."""
+        return self._replace(is_me_allowed=True)
 
     def with_network_mode(self, mode: str) -> Self:
         """Returns this runtime with mode added to the network_modes of its settings, at the top level, so

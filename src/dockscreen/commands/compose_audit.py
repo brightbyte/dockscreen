@@ -45,7 +45,7 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     except ValueError as e:
         return Report.refusal(str(e)).show(is_brief)
 
-    screener = Screener(runtime, parent_cli.is_me_allowed)
+    screener = Screener(runtime)
     outcome, lines = _audit_images(loaded_project, screener, is_brief)
     if not is_brief:
         around = projectscreening.surroundings(loaded_project, screener)

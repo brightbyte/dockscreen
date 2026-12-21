@@ -34,19 +34,19 @@ from dockscreen.policy.userdecision import UserDecision
 
 class Screener(NamedTuple):
     """Judge of what one command runs: a factory of the policies its checks need, and a service object that
-    looks at images through docker and has them judged (look, assess, decide). It holds the runtime,
-    whether the invoking user's own ids are allowed, and the way a refusal tells the user to allow them.
+    looks at images through docker and has them judged (look, assess, decide). It holds the runtime and the
+    way a refusal tells the user to allow their own ids.
 
-    Create one per command from its Runtime. Pass is_me_allowed if the command line asks for it, and an
-    own_ids_hint for a command that cannot allow the invoking user's ids with --allow-me.
+    Create one per command from its Runtime, which says whether the command line allows the invoking user's
+    own ids (Runtime.is_me_allowed). Pass an own_ids_hint for a command that cannot allow them with
+    --allow-me.
 
     Attributes:
     - runtime: the Runtime of the command
-    - is_me_allowed: whether --allow-me allows the invoking user's own ids
-    - own_ids_hint: how the command allows them, said when they are refused (idrules.IdFacts)
+    - own_ids_hint: how the command allows the invoking user's ids, said when they are refused
+      (idrules.IdFacts)
     """
     runtime: Runtime
-    is_me_allowed: bool = False
     own_ids_hint: str = idrules.ALLOW_ME_HINT
 
     @property
@@ -60,7 +60,7 @@ class Screener(NamedTuple):
         this host's accounts and subordinate ranges.
         """
         runtime = self.runtime
-        return idrules.IdFacts(runtime.container_me, self.is_me_allowed, runtime.accounts,
+        return idrules.IdFacts(runtime.container_me, runtime.is_me_allowed, runtime.accounts,
                                runtime.subordinate, runtime.mapping, self.own_ids_hint)
 
     @property

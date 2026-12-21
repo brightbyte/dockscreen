@@ -25,7 +25,9 @@ def up(argv, idx, runtime, is_me_allowed=False):
     """Runs the compose subcommand at argv[idx], `up` or `run`, through its gate."""
     own = [commandline.ALLOW_ME_OPTION] if is_me_allowed else []
     line = commandline.CommandLine(argv[idx], argv[idx + 1:], argv[:idx], own, prefix=["compose"])
-    return (compose_run.gate if line.cmd == "run" else compose_up.gate)(line, runtime)
+    # the dispatcher applies dockscreen's own options to the runtime before the gate runs
+    gate = compose_run.gate if line.cmd == "run" else compose_up.gate
+    return gate(line, runtime.with_command_line_options(line))
 
 
 def last(recorder):

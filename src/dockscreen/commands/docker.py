@@ -108,7 +108,7 @@ class DockerCommand:
             return Report.refusal(commandline.allow_me_refusal(judging_names)).show()
         if cli.is_bridge_allowed and not judges_containers:
             return Report.refusal(commandline.allow_bridge_refusal(judging_names)).show()
-        runtime = self.runtime.with_network_mode("bridge") if cli.is_bridge_allowed else self.runtime
+        runtime = self.runtime.with_command_line_options(cli)
         if cmd in ("run", "create") and not cli.args:
             return _passthrough(argv, runtime)  # docker says what is missing
         return _gate(COMMANDS, cli, runtime)

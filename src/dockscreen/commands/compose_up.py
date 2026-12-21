@@ -22,8 +22,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """
     assert parent_cli.cmd is not None
     user_args = userargs.UserArgs.from_args(list(parent_cli.args), runtime)
-    return projectrun.check_and_run(list(parent_cli.lead_args), parent_cli.cmd, user_args, runtime,
-                                    parent_cli.is_me_allowed)
+    return projectrun.check_and_run(list(parent_cli.lead_args), parent_cli.cmd, user_args, runtime)
 
 
 def help(name: str) -> helptext.HelpTopic:

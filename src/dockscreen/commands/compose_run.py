@@ -30,7 +30,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         user_report.show()
         return 1
     return projectrun.check_and_run(list(parent_cli.lead_args), "run", user_args, runtime,
-                                    parent_cli.is_me_allowed, parent_cli.is_strict, user_report.notices)
+                                    parent_cli.is_strict, user_report.notices)
 
 
 def help(name: str) -> helptext.HelpTopic:

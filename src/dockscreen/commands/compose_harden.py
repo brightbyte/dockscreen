@@ -58,7 +58,7 @@ def harden(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     except (DockerError, ValueError) as e:
         messages.print_notice(failure_of(e))
         return 1
-    screener = Screener(runtime, is_me_allowed=True)
+    screener = Screener(runtime.with_me_allowed())
     static_policy = screener.project_policy(loaded_project.resolved_project)
     for refusal in static_policy.check_daemon(loaded_project.is_remote):
         messages.print_notice(refusal)
