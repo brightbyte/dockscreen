@@ -69,27 +69,29 @@ VERDICT = "The last line dockscreen prints is the verdict: ✔ audit passed, ⊖
 
 
 
-def docker_options(strict_commands: Sequence[str], judging_commands: Sequence[str]) -> tuple[HelpOption, ...]:
+def docker_options(strict_commands: Sequence[str], allow_option_commands: Sequence[str]
+                   ) -> tuple[HelpOption, ...]:
     """Returns dockscreen's own options before a docker command, for the overview.
 
     Parameters:
     - strict_commands: the commands that --strict-screen is supported for
-    - judging_commands: the commands that take --allow-me and --allow-bridge
+    - allow_option_commands: the commands that take --allow-me and --allow-bridge
     """
-    judging, strict = commandline.listing(judging_commands), commandline.listing(strict_commands)
+    allow_listing = commandline.listing(allow_option_commands)
+    strict_listing = commandline.listing(strict_commands)
     return (
         HelpOption(commandline.ALLOW_BRIDGE_OPTION,
-                   f"For {judging}: allow networks that reach outside, such as docker's default bridge under "
-                   "--strict-screen"),
-        HelpOption(commandline.ALLOW_ME_OPTION,
-                   f"For {judging}: allow your own ids, for the users that images and projects choose and "
+                   f"For {allow_listing}: allow networks that reach outside, such as docker's default bridge "
                    "under --strict-screen"),
+        HelpOption(commandline.ALLOW_ME_OPTION,
+                   f"For {allow_listing}: allow your own ids, for the users that images and projects choose "
+                   "and under --strict-screen"),
         HelpOption(commandline.HELPFUL_OPTION,
                    "Also show advice on each message (also --verbose, which is not passed on)"),
         HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
         HelpOption(commandline.STRICT_SCREEN_OPTION,
-                   f"For {strict}: also deny the command line's requests that a project or image may not "
-                   "make"),
+                   f"For {strict_listing}: also deny the command line's requests that a project or image may "
+                   "not make"),
     )
 
 COMPOSE_OPTIONS = (

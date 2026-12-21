@@ -43,7 +43,7 @@ def test_help_without_a_terminal_is_wrapped_at_80_unlike_reports(monkeypatch, ca
     monkeypatch.setattr(shutil, "get_terminal_size", lambda fallback: os.terminal_size(fallback))
     topics = helptext.topics(commandentry.help_functions(docker.COMMANDS))
     options = helptext.docker_options(commandentry.strict_names(docker.COMMANDS),
-                                      commandentry.judging_names(docker.COMMANDS))
+                                      commandentry.names_taking_allow_options(docker.COMMANDS))
     helptext.show(lambda width: helptext.docker_overview(topics, options, width))
     lines = capsys.readouterr().out.splitlines()
     assert max(len(line) for line in lines if not line.startswith("Usage:")) <= 80

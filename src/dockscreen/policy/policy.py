@@ -61,9 +61,19 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
 
     Attributes:
     - ids: what the id rules judge by (idrules.IdFacts)
+    - mount_dirs: the directories that bind mounts may come from besides the project's (mount_dirs in the
+      config file)
     - trust: the origins whose values the policy takes as given: it points out its objections to them
       instead of refusing them (with_trust)
     - config_file: the invoking user's config file, named in hints on what it can allow; None for no hints
+    - security_opts: the security options allowed besides no-new-privileges (config file)
+    - network_modes: "bridge" and "host", where they are allowed besides internal networks (config file)
+    - external_networks: the networks made outside the project that it may join (config file)
+    - own_networks: by name, the networks of the current directory's compose project that a container may
+      join as that project's services do, with whether each is internal (screen.containerscreening)
+    - image_repos: the repositories services may pull images from; empty for any (config file)
+    - configured_user: the user the config file sets for this service (its image's or project's, or the top
+      level's), whose uid and gid are allowed ids for the service too, whoever names them; None if none
     - section: the image section of the config file that applies to this policy's image, or the reason that
       the section for the image's repository does not apply (sections.section_for); NO_SECTION for a policy
       that is not for an image
@@ -71,30 +81,26 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     - default_user: the (uid, gid) that runs instead of an image that would run as root
     - default_home: the HOME the default user gets (default_home)
     - default_origin: where the default user comes from: the config file if it sets one, else dockscreen
+    - per_service: by service name, the policy for each service of this policy's project, with the settings
+      of the service's image section if one applies; a service that is not in it gets this policy
     """
     ids: idrules.IdFacts
-    extra_dirs: tuple = ()  # mount_dirs from the config file
+    mount_dirs: tuple = ()
     trust: frozenset[Origin] = TRUSTED_ORIGINS
     config_file: str | None = None
-    security_opts: tuple = ()  # allowed besides no-new-privileges (security_opts in the config file)
-    network_modes: tuple = ()  # "bridge" and "host" allow those besides internal networks (config file)
-    external_networks: tuple = ()  # networks made outside the project that it may join (config file)
-    # The networks that the compose project of the current directory made, which a container may join as
-    # that project's services do; by name, whether each is internal (screen.containerscreening).
+    security_opts: tuple = ()
+    network_modes: tuple = ()
+    external_networks: tuple = ()
     # default_factory: Python 3.11 refuses a mappingproxy as a dataclass default, since it is unhashable.
     own_networks: Mapping[str, bool] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
-    image_repos: tuple = ()  # the repositories services may pull images from; empty for any (config file)
-    # The user the config file sets for this service (its image's or project's, or the top level's):
-    # its uid and gid are allowed ids for the service too, whoever names them.
+    image_repos: tuple = ()
     configured_user: tuple | None = None
     nobody_range: tuple[int, int] = Config().nobody_range
     default_user: tuple[int, int] = Config().default_user
     default_home: str = Config().default_home
     default_origin: Origin = Origin.DOCKSCREEN
     section: SectionMatch = NO_SECTION
-    # By service name, the policy for each service of this policy's project, with the settings of the
-    # service's image section if one applies. A service that is not in the mapping gets this policy.
-    # default_factory: as for own_networks.
+    # default_factory: as for own_networks
     per_service: Mapping[str, "Policy"] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod

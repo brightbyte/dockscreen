@@ -78,15 +78,18 @@ FORBIDDEN_KEYS = (
     "group_add",
 )
 
-# Namespaces that may not be the host's or another container's (`host`, `container:NAME`): - pid: the
-# container sees and signals the host's processes, and reaches their files through /proc/PID/root and
-# /proc/PID/cwd. - ipc: the host's System V and POSIX shared memory, which databases, X11 and audio servers
-# use. - uts: the hostname; the host's own services and logs take it as theirs. - userns_mode: `host` turns
-# off the daemon's user namespace remapping, where it is on, so root in the container is root on the host. -
-# cgroup: the host's cgroup tree. - network_mode: the host's network reaches services that listen only on the
-# host's 127.0.0.1 (a docker API on tcp, databases, local admin interfaces), and a container on it can bind
-# the host's ports. Another container's network sees that container's traffic and its localhost. A tuple: the
-# order of the checks is the order of the problems reported.
+# Namespaces that may not be the host's or another container's (`host`, `container:NAME`):
+# - pid: the container sees and signals the host's processes, and reaches their files through
+#   /proc/PID/root and /proc/PID/cwd.
+# - ipc: the host's System V and POSIX shared memory, which databases, X11 and audio servers use.
+# - uts: the hostname; the host's own services and logs take it as theirs.
+# - userns_mode: `host` turns off the daemon's user namespace remapping, where it is on, so root in the
+#   container is root on the host.
+# - cgroup: the host's cgroup tree.
+# - network_mode: the host's network reaches services that listen only on the host's 127.0.0.1 (a docker API
+#   on tcp, databases, local admin interfaces), and a container on it can bind the host's ports. Another
+#   container's network sees that container's traffic and its localhost. It has a check of its own in
+#   SERVICE_CHECKS, since it may also name a network; projectfixes removes all of these keys alike.
 NAMESPACE_KEYS = ("pid", "ipc", "uts", "userns_mode", "cgroup", "network_mode")
 IMAGE_ID_PREFIX = "sha256:"
 
@@ -398,6 +401,8 @@ def _check_hooks(key: str) -> Check:
         return problems
     return check
 
+# The check of each service key that is not harmless (Check). The policy runs them in this order, which is
+# the order of the problems it reports.
 SERVICE_CHECKS: dict[str, Check] = {
     "user": UserRules.check_user,
     "cap_drop": ServiceRules.check_cap_drop,

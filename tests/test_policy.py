@@ -38,13 +38,13 @@ def service(**overrides):
     return {"user": OWN, "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"], **overrides}
 
 
-def context(project, extra_dirs=(), is_me_allowed=True):
-    return policy.Policy(id_facts(is_me_allowed=is_me_allowed), tuple(str(d) for d in extra_dirs))
+def context(project, mount_dirs=(), is_me_allowed=True):
+    return policy.Policy(id_facts(is_me_allowed=is_me_allowed), tuple(str(d) for d in mount_dirs))
 
 
-def check(project, config, extra_dirs=(), is_me_allowed=True):
+def check(project, config, mount_dirs=(), is_me_allowed=True):
     definition = project_of({"name": "proj", **config}, project)
-    return texts(context(project, extra_dirs, is_me_allowed).check_project(definition))
+    return texts(context(project, mount_dirs, is_me_allowed).check_project(definition))
 
 
 def web(definition=None, project="/p"):

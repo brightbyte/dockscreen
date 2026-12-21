@@ -43,22 +43,23 @@ def _buildx_gate(cli: commandline.CommandLine, runtime: Runtime) -> int:
 
 
 COMMANDS = MappingProxyType({
-    "run": commandentry.CommandEntry(docker_run.gate, docker_run.help, ("run",), judges_containers=True,
+    "run": commandentry.CommandEntry(docker_run.gate, docker_run.help, ("run",), takes_allow_options=True,
                                      requires_args=True, is_container_command=True),
     "create": commandentry.CommandEntry(docker_create.gate, docker_create.help, ("create",),
-                                        judges_containers=True, requires_args=True,
+                                        takes_allow_options=True, requires_args=True,
                                         is_container_command=True),
     "start": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("start",),
-                                       judges_containers=True, is_container_command=True),
+                                       takes_allow_options=True, is_container_command=True),
     "restart": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("restart",),
-                                         judges_containers=True, is_container_command=True),
-    "audit": commandentry.CommandEntry(docker_run.audit, docker_run.help, ("audit",), judges_containers=True),
+                                         takes_allow_options=True, is_container_command=True),
+    "audit": commandentry.CommandEntry(docker_run.audit, docker_run.help, ("audit",),
+                                       takes_allow_options=True),
     # exec refuses --strict-screen: it starts a process in a running container at once, so there is
     # nothing to judge before it does
     "exec": commandentry.CommandEntry(docker_exec.gate, docker_exec.help, is_container_command=True),
     "compose": commandentry.CommandEntry(
         docker_compose.gate, docker_compose.help,
-        commandentry.strict_subcommand_names("compose", docker_compose.COMMANDS), judges_containers=True),
+        commandentry.strict_subcommand_names("compose", docker_compose.COMMANDS), takes_allow_options=True),
     "buildx": commandentry.CommandEntry(
         _buildx_gate, strict_names=commandentry.strict_subcommand_names("buildx", BUILDX_COMMANDS)),
     "dockscreen": commandentry.CommandEntry(docker_dockscreen.gate, docker_dockscreen.help),
@@ -94,12 +95,12 @@ class DockerCommand:
         target = _help_request(cli)
         if target is not None:
             return self.show_help(cli, target)
-        judging_names = commandentry.judging_names(COMMANDS)
+        names_taking_allow_options = commandentry.names_taking_allow_options(COMMANDS)
         entry = COMMANDS.get(cmd or "", PASSTHROUGH)
-        if cli.is_me_allowed and not entry.judges_containers:
-            return Report.refusal(commandline.allow_me_refusal(judging_names)).show()
-        if cli.is_bridge_allowed and not entry.judges_containers:
-            return Report.refusal(commandline.allow_bridge_refusal(judging_names)).show()
+        if cli.is_me_allowed and not entry.takes_allow_options:
+            return Report.refusal(commandline.allow_me_refusal(names_taking_allow_options)).show()
+        if cli.is_bridge_allowed and not entry.takes_allow_options:
+            return Report.refusal(commandline.allow_bridge_refusal(names_taking_allow_options)).show()
         runtime = ownoptions.apply(cli, self.runtime)
         if entry.requires_args and not cli.args:
             return PASSTHROUGH.gate(cli, runtime)
@@ -116,7 +117,7 @@ class DockerCommand:
         if target == "":
             topics = helptext.topics(commandentry.help_functions(COMMANDS))
             options = helptext.docker_options(commandentry.strict_names(COMMANDS),
-                                              commandentry.judging_names(COMMANDS))
+                                              commandentry.names_taking_allow_options(COMMANDS))
             helptext.show(lambda width: helptext.docker_overview(topics, options, width))
             return PASSTHROUGH.gate(cli, self.runtime)
         if target == "compose":  # after help compose

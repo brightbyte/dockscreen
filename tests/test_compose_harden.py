@@ -162,9 +162,9 @@ def compliant(**fields):
     return config(**service(**fields))
 
 
-def context(directory, extra_dirs=()):
+def context(directory, mount_dirs=()):
     return policy.Policy(id_facts(me=(UID, GID), is_me_allowed=True),
-                         tuple(str(d) for d in extra_dirs))
+                         tuple(str(d) for d in mount_dirs))
 
 
 def check(directory, config):

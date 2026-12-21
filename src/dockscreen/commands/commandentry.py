@@ -25,8 +25,8 @@ class CommandEntry(NamedTuple):
     - strict_names: the commands that --strict-screen is supported for, as its refusal lists them: the
       command's own name, or the subcommands of a command that has its own (`compose run`); empty if the
       command refuses --strict-screen
-    - judges_containers: whether its screening judges the users and networks of containers, so that it
-      takes --allow-me and --allow-bridge
+    - takes_allow_options: whether it takes --allow-me and --allow-bridge, which widen what its screening
+      allows for the users and networks of containers
     - alias_of: the command this name stands for, whose help it shows; None for a command of its own
     - requires_args: whether the command needs arguments; without them it goes to the real docker, which
       says what is missing
@@ -35,7 +35,7 @@ class CommandEntry(NamedTuple):
     gate: Gate
     help: Callable[[str], HelpTopic] | None = None
     strict_names: tuple[str, ...] = ()
-    judges_containers: bool = False
+    takes_allow_options: bool = False
     alias_of: str | None = None
     requires_args: bool = False
     is_container_command: bool = False
@@ -71,6 +71,6 @@ def strict_subcommand_names(command: str, subcommands: Mapping[str, CommandEntry
     return tuple(f"{command} {name}" for name in strict_names(subcommands))
 
 
-def judging_names(commands: Mapping[str, CommandEntry]) -> list[str]:
-    """Returns the commands of commands that judge containers (CommandEntry.judges_containers)."""
-    return [name for name, entry in commands.items() if entry.judges_containers]
+def names_taking_allow_options(commands: Mapping[str, CommandEntry]) -> list[str]:
+    """Returns the commands of commands that take --allow-me and --allow-bridge (takes_allow_options)."""
+    return [name for name, entry in commands.items() if entry.takes_allow_options]

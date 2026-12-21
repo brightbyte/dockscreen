@@ -87,7 +87,7 @@ class RuleBase:
     ids, for every group of rules to read.
     """
     ids: "IdFacts"
-    extra_dirs: tuple
+    mount_dirs: tuple
     trust: frozenset[Origin]
     config_file: str | None
     security_opts: tuple
@@ -109,7 +109,7 @@ class RuleBase:
         Parameters:
         - directory: the project directory; None for no known directory
         """
-        return (*([directory] if directory is not None else []), *self.extra_dirs)
+        return (*([directory] if directory is not None else []), *self.mount_dirs)
 
     def _with_config_hint(self, problem: str, addition: str, directory: str | None,
                           option_hint: str = "") -> str:
@@ -148,7 +148,7 @@ class RuleBase:
         """Returns the problem that subject is outside the mount roots of a project in directory, with a hint
         on allowing it in the config file. directory is None if no directory is known.
         """
-        return self._with_config_hint(f"{subject} is outside {_roots_text(directory, self.extra_dirs)}",
+        return self._with_config_hint(f"{subject} is outside {_roots_text(directory, self.mount_dirs)}",
                                       "a directory that contains it to mount_dirs", directory)
 
 
@@ -170,13 +170,13 @@ def unknown_key_problems(mapping: Mapping[str, Any], allowed_keys: Collection[st
     ]
 
 
-def _roots_text(directory: str | None, extra_dirs: Sequence[str]) -> str:
-    """Names the mount roots of a project in directory, with extra_dirs, for a message. directory is None if
+def _roots_text(directory: str | None, mount_dirs: Sequence[str]) -> str:
+    """Names the mount roots of a project in directory, with mount_dirs, for a message. directory is None if
     no directory is known.
     """
     if directory is None:
-        return "the configured mount_dirs" if extra_dirs else "the configured mount_dirs, which are none"
-    return f"{directory}" + (" and the configured mount_dirs" if extra_dirs else "")
+        return "the configured mount_dirs" if mount_dirs else "the configured mount_dirs, which are none"
+    return f"{directory}" + (" and the configured mount_dirs" if mount_dirs else "")
 
 
 def directory_of(service: JudgedService) -> str:
