@@ -96,7 +96,7 @@ def test_help_after_the_service_belongs_to_its_command(tmp_path):
     assert recorder.children[-1][-4:] == ["run", "web", "grep", "--help"]
 
 
-@pytest.mark.parametrize("subcommand", sorted(docker_compose.RUNTIME_SUBCOMMANDS))
+@pytest.mark.parametrize("subcommand", ["alpha", "create", "run", "scale", "up", "watch"])
 def test_runtime_subcommands_run_from_the_checked_config(tmp_path, subcommand):
     runtime, recorder = compose_project(tmp_path, PROJECT)
 
@@ -106,7 +106,7 @@ def test_runtime_subcommands_run_from_the_checked_config(tmp_path, subcommand):
     assert runtime.docker.forwarded == []    # the gate runs compose itself, from the hardened config
 
 
-@pytest.mark.parametrize("subcommand", sorted(docker_compose.BUILD_SUBCOMMANDS))
+@pytest.mark.parametrize("subcommand", ["bake", "build"])
 def test_build_subcommands_get_the_build_rules_and_are_then_forwarded(tmp_path, subcommand):
     privileged = {"name": "proj", "services": {"web": {"image": "x:1", "privileged": True}}}
     runtime, _ = compose_project(tmp_path, privileged)  # refused to run, but it builds nothing wrong
@@ -149,14 +149,14 @@ def test_help_request(argv, help_for):
     assert docker_compose.ComposeCommand(compose_line(*argv), runtime=None)._help_request() == help_for
 
 
-@pytest.mark.parametrize("argv, screened", [
-    (["up"], True),
-    (["run", "app", "ls", "-h"], True),
-    (["ps"], False),
-    ([], False),
+@pytest.mark.parametrize("argv, subcommand", [
+    (["up"], "up"),
+    (["run", "app", "ls", "-h"], "run"),
+    (["ps"], "ps"),
+    ([], None),
 ])
-def test_is_screened(argv, screened):
-    assert (compose_line(*argv).cmd in docker_compose.SCREENED_SUBCOMMANDS) == screened
+def test_the_subcommand_is_the_first_argument_after_the_options(argv, subcommand):
+    assert compose_line(*argv).cmd == subcommand
 
 
 # --- dockscreen's own options and the config file ------------------------------------

@@ -10,7 +10,7 @@ import json
 from importlib import metadata
 
 from dockscreen.commands import helptext
-from dockscreen.policy.report import Report
+from dockscreen.host.runtime import Runtime
 from dockscreen.util import commandline, messages
 
 # What a caller can rely on, by name. A name stays once it is listed: a caller tests for the ones it needs.
@@ -23,15 +23,14 @@ JSON_OPTION = "--json"
 USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
 
 
-def gate(parent_cli: commandline.CommandLine) -> int:
+def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """Runs `docker dockscreen`, and returns the exit status: 0, or 2 for a command line it cannot read.
 
     Parameters:
     - parent_cli: the docker command line, with `dockscreen` as its command
+    - runtime: the Runtime of the command, which the probe does not need
     """
     assert parent_cli.cmd == "dockscreen"
-    if parent_cli.is_strict:
-        return Report.refusal(commandline.STRICT_REFUSAL).show()
     args = list(parent_cli.args)
     if args not in (["version"], ["version", JSON_OPTION]):
         messages.print_notice(USAGE)

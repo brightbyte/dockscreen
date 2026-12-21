@@ -1,15 +1,17 @@
 """This module implements `docker` through dockscreen. Its dispatch gates or adds the commands that dockscreen
 knows, and hands everything else to the real docker.
 
-`compose` goes to docker_compose, and commands that start containers from images go through the gate (GATES).
-dockscreen execs everything else to the real docker unchanged.
+Each command dockscreen knows has an entry in COMMANDS: `compose` goes to docker_compose, and commands that
+start containers from images go through their gate. dockscreen execs everything else to the real docker
+unchanged.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import NoReturn
 
 from dockscreen.commands import (
+    commandentry,
     docker_bake,
     docker_compose,
     docker_create,
@@ -28,31 +30,48 @@ DOCKER_OPTS_WITH_VALUE = frozenset({
     "--config", "-c", "--context", "-H", "--host", "-l", "--log-level",
     "--tlscacert", "--tlscert", "--tlskey",
 })
-# Commands that start a container or run in one: they go through the gate.
-GATES = MappingProxyType({
-    "run": docker_run.gate,
-    "create": docker_create.gate,
-    "start": docker_start.gate,
-    "restart": docker_start.gate,
-    "exec": docker_exec.gate,
-})
-
-# Commands whose screening judges the users and networks of containers: --allow-me and --allow-bridge
-# apply to them.
-SCREENED_COMMANDS = frozenset({"run", "create", "start", "restart", "audit", "compose"})
-
 BUILDX_OPTS_WITH_VALUE = frozenset({"--builder"})
-# dockscreen's own help, for each command that has one
-HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyType({
-    "run": docker_run.help,
-    "create": docker_create.help,
-    "start": docker_start.help,
-    "restart": docker_start.help,
-    "exec": docker_exec.help,
-    "audit": docker_run.help,
-    "compose": docker_compose.help,
-    "dockscreen": docker_dockscreen.help,
+# The commands of `docker container` that are dockscreen's commands of the same name.
+CONTAINER_COMMANDS = frozenset({"run", "create", "start", "restart", "exec"})
+
+
+def _passthrough_gate(cli: commandline.CommandLine, runtime: Runtime) -> NoReturn:
+    """Replaces this process with the real docker, run with the whole command line of cli."""
+    runtime.docker.exec(cli.full_argv)
+
+
+# What dockscreen does with a command it does not know: hand it to the real docker.
+PASSTHROUGH = commandentry.CommandEntry(_passthrough_gate)
+BUILDX_COMMANDS = MappingProxyType({
+    "bake": commandentry.CommandEntry(docker_bake.gate, strict_names=("bake",)),
 })
+
+
+def _buildx_gate(cli: commandline.CommandLine, runtime: Runtime) -> int:
+    """Gates `docker buildx`, by its subcommand (BUILDX_COMMANDS)."""
+    return _gate(BUILDX_COMMANDS, cli.subcommand(BUILDX_OPTS_WITH_VALUE), runtime)
+
+
+COMMANDS = MappingProxyType({
+    "run": commandentry.CommandEntry(docker_run.gate, docker_run.help, ("run",), judges_containers=True),
+    "create": commandentry.CommandEntry(docker_create.gate, docker_create.help, ("create",),
+                                        judges_containers=True),
+    "start": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("start",),
+                                       judges_containers=True),
+    "restart": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("restart",),
+                                         judges_containers=True),
+    "audit": commandentry.CommandEntry(docker_run.audit, docker_run.help, ("audit",), judges_containers=True),
+    # exec refuses --strict-screen: it starts a process in a running container at once, so there is
+    # nothing to judge before it does
+    "exec": commandentry.CommandEntry(docker_exec.gate, docker_exec.help),
+    "compose": commandentry.CommandEntry(
+        docker_compose.gate, docker_compose.help,
+        commandentry.strict_subcommand_names("compose", docker_compose.COMMANDS), judges_containers=True),
+    "buildx": commandentry.CommandEntry(
+        _buildx_gate, strict_names=commandentry.strict_subcommand_names("buildx", BUILDX_COMMANDS)),
+    "dockscreen": commandentry.CommandEntry(docker_dockscreen.gate, docker_dockscreen.help),
+})
+STRICT_REFUSAL = commandline.strict_refusal(commandentry.strict_names(COMMANDS))
 
 
 class DockerCommand:
@@ -83,30 +102,16 @@ class DockerCommand:
         target = _help_request(cli)
         if target is not None:
             return self.show_help(cli, target)
-        if cli.is_me_allowed and cmd not in SCREENED_COMMANDS:
-            return Report.refusal(commandline.ALLOW_ME_REFUSAL).show()
-        if cli.is_bridge_allowed and cmd not in SCREENED_COMMANDS:
-            return Report.refusal(commandline.ALLOW_BRIDGE_REFUSAL).show()
+        judging_names = commandentry.judging_names(COMMANDS)
+        judges_containers = COMMANDS.get(cmd or "", PASSTHROUGH).judges_containers
+        if cli.is_me_allowed and not judges_containers:
+            return Report.refusal(commandline.allow_me_refusal(judging_names)).show()
+        if cli.is_bridge_allowed and not judges_containers:
+            return Report.refusal(commandline.allow_bridge_refusal(judging_names)).show()
         runtime = self.runtime.with_network_mode("bridge") if cli.is_bridge_allowed else self.runtime
-        if cmd == "dockscreen":
-            return docker_dockscreen.gate(cli)
-        if cmd == "audit":
-            return docker_run.audit(cli, runtime)
-        if cmd == "compose":
-            return docker_compose.gate(cli, runtime)
-        if cmd == "buildx":
-            buildx_cli = cli.subcommand(BUILDX_OPTS_WITH_VALUE)
-            if buildx_cli.cmd == "bake":
-                return docker_bake.gate(buildx_cli, runtime)
         if cmd in ("run", "create") and not cli.args:
             return _passthrough(argv, runtime)  # docker says what is missing
-        if cmd is not None and cmd in GATES:
-            return GATES[cmd](cli, runtime)
-        if cli.is_strict:
-            # refused, not ignored: a user who asks for strict screening must not get the lenient kind.
-            # Every command above that does not support --strict-screen refuses it itself.
-            return Report.refusal(commandline.STRICT_REFUSAL).show()
-        return _passthrough(argv, self.runtime)
+        return _gate(COMMANDS, cli, runtime)
 
     def show_help(self, cli: commandline.CommandLine, target: str) -> int:
         """Prints dockscreen's help for target, then passes on to docker for docker's own help, if docker has
@@ -117,8 +122,10 @@ class DockerCommand:
         - target: the command to give the help of; "" for dockscreen itself
         """
         if target == "":
-            topics = helptext.topics(HELP)
-            helptext.show(lambda width: helptext.docker_overview(topics, width))
+            topics = helptext.topics(commandentry.help_functions(COMMANDS))
+            options = helptext.docker_options(commandentry.strict_names(COMMANDS),
+                                              commandentry.judging_names(COMMANDS))
+            helptext.show(lambda width: helptext.docker_overview(topics, options, width))
             return _passthrough(cli.argv, self.runtime)
         if target == "compose":  # after help compose
             compose_cli = commandline.CommandLine("help", cli.args[1:], own_args=cli.own_args,
@@ -127,8 +134,9 @@ class DockerCommand:
         argv = cli.argv
         if cli.cmd == "help":
             argv = [*cli.lead_args, target, "--help"]
-        if target in HELP:
-            topic = HELP[target](target)
+        help_function = COMMANDS.get(target, PASSTHROUGH).help
+        if help_function is not None:
+            topic = help_function(target)
             helptext.show(lambda width: helptext.topic_lines(topic, "Docker's own", width))
             if not topic.has_docker_help:
                 return 0
@@ -140,7 +148,7 @@ def _short_form(cli: commandline.CommandLine) -> commandline.CommandLine:
     `docker run`: they are the same commands. `container audit` is not ours, so it stays as it is, and so does
     anything else after `container`.
     """
-    if cli.cmd != "container" or not cli.args or cli.args[0] not in GATES:
+    if cli.cmd != "container" or not cli.args or cli.args[0] not in CONTAINER_COMMANDS:
         return cli
     return cli.subcommand(should_inherit_lead=True)
 
@@ -168,6 +176,18 @@ def _wants_command_help(sub: str, args: Sequence[str]) -> bool:
     """
     first_arg = tuple(args[:1])
     return first_arg == ("--help",) or (first_arg == ("-h",) and sub not in ("run", "create"))
+
+
+def _gate(commands: Mapping[str, commandentry.CommandEntry], cli: commandline.CommandLine,
+          runtime: Runtime) -> int:
+    """Runs the command of cli through its entry in commands, or hands it to the real docker if commands has
+    none. Refuses --strict-screen for a command that does not support it: a user who asks for strict
+    screening must not get the lenient kind.
+    """
+    entry = commands.get(cli.cmd or "", PASSTHROUGH)
+    if cli.is_strict and not entry.strict_names:
+        return Report.refusal(STRICT_REFUSAL).show()
+    return entry.gate(cli, runtime)
 
 
 def _passthrough(argv: Sequence[str], runtime: Runtime) -> NoReturn:

@@ -1,0 +1,61 @@
+"""This module defines CommandEntry, the record of what dockscreen does with one command of docker or compose,
+and functions for reading a dispatcher's table of them.
+
+Each dispatcher (commands.docker, commands.docker_compose) has one table, by command name. Its dispatch, its
+refusals of dockscreen's own options and its help lists come from that table, so that what a command
+supports is recorded in one place.
+"""
+
+from collections.abc import Callable, Mapping
+from typing import NamedTuple
+
+from dockscreen.commands.helptext import HelpTopic
+from dockscreen.host.runtime import Runtime
+from dockscreen.util.commandline import CommandLine
+
+Gate = Callable[[CommandLine, Runtime], int]
+
+
+class CommandEntry(NamedTuple):
+    """Record of what dockscreen does with one command of docker or compose.
+
+    Attributes:
+    - gate: runs the command, given its command line and the runtime, and returns the exit status
+    - help: returns dockscreen's help for the command, given its name; None if dockscreen has none
+    - strict_names: the commands that --strict-screen is supported for, as its refusal lists them: the
+      command's own name, or the subcommands of a command that has its own (`compose run`); empty if the
+      command refuses --strict-screen
+    - judges_containers: whether its screening judges the users and networks of containers, so that it
+      takes --allow-me and --allow-bridge
+    - alias_of: the command this name stands for, whose help it shows; None for a command of its own
+    """
+    gate: Gate
+    help: Callable[[str], HelpTopic] | None = None
+    strict_names: tuple[str, ...] = ()
+    judges_containers: bool = False
+    alias_of: str | None = None
+
+
+def help_functions(commands: Mapping[str, CommandEntry]) -> dict[str, Callable[[str], HelpTopic]]:
+    """Returns the help function of each command of commands that has one, by name, leaving out aliases."""
+    return {name: entry.help for name, entry in commands.items() if entry.help and entry.alias_of is None}
+
+
+def strict_names(commands: Mapping[str, CommandEntry]) -> list[str]:
+    """Returns the commands of commands that --strict-screen is supported for (CommandEntry.strict_names)."""
+    return [name for entry in commands.values() for name in entry.strict_names]
+
+
+def strict_subcommand_names(command: str, subcommands: Mapping[str, CommandEntry]) -> tuple[str, ...]:
+    """Returns the subcommands of command that --strict-screen is supported for, as `command subcommand`.
+
+    Parameters:
+    - command: the command that has subcommands, such as compose
+    - subcommands: the table of its subcommands
+    """
+    return tuple(f"{command} {name}" for name in strict_names(subcommands))
+
+
+def judging_names(commands: Mapping[str, CommandEntry]) -> list[str]:
+    """Returns the commands of commands that judge containers (CommandEntry.judges_containers)."""
+    return [name for name, entry in commands.items() if entry.judges_containers]

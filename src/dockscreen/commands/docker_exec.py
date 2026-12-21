@@ -7,24 +7,19 @@ docker_start).
 
 from dockscreen.commands import helptext
 from dockscreen.host.runtime import Runtime
-from dockscreen.policy.report import Report
 from dockscreen.screen import runargs, userscreening
 from dockscreen.util import commandline, messages
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """Runs `docker exec`, with --as and --as-me replaced by ids. Returns 1 for a user that cannot be used;
-    otherwise docker replaces this process. This refuses --strict-screen: exec starts a process in a running
-    container at once, so there is nothing to judge before it does.
+    otherwise docker replaces this process.
 
     Parameters:
     - parent_cli: the docker command line, with `exec` as its command
     - runtime: the Runtime of the command
     """
     assert parent_cli.cmd == "exec"
-    if parent_cli.is_strict:
-        return Report.refusal(commandline.STRICT_REFUSAL).show()
-
     report, resolved_args = userscreening.resolve_user_args(parent_cli.args, runargs.EXEC_VALUE_FLAGS,
                                                             runtime)
     if resolved_args is None:

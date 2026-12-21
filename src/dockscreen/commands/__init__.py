@@ -6,6 +6,8 @@ Contents:
 - docker_*: the docker commands (run, create, start, exec, bake), and docker_compose for `docker compose`
 - compose_*: the compose subcommands, one module per group that dockscreen screens alike
 - docker, docker_compose: reading the command line and dispatching to a command
+- commandentry: the record of what a dispatcher does with one command, from which dispatch, refusals and help
+  lists come
 - projectrun: what compose up, create and run share, from screening the project to running compose
 - helptext: the help of the commands
 

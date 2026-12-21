@@ -67,20 +67,31 @@ IMAGE_RULES = (
 VERDICT = "The last line dockscreen prints is the verdict: ✔ audit passed, ⊖ denied by audit, or " \
           "✘ audit failed."
 
-DOCKER_OPTIONS = (
-    HelpOption(commandline.ALLOW_BRIDGE_OPTION,
-               "For run, create, start, restart and audit: allow docker's default bridge under "
-               "--strict-screen"),
-    HelpOption(commandline.ALLOW_ME_OPTION,
-               "For run, create, start, restart and audit: allow your own ids, for an image's user and under "
-               "--strict-screen"),
-    HelpOption(commandline.HELPFUL_OPTION,
-               "Also show advice on each message (also --verbose, which is not passed on)"),
-    HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
-    HelpOption(commandline.STRICT_SCREEN_OPTION,
-               "For audit, run, create, start, restart, buildx bake and compose run: also deny the "
-               "command line's requests that a project or image may not make"),
-)
+
+
+def docker_options(strict_commands: Sequence[str], judging_commands: Sequence[str]) -> tuple[HelpOption, ...]:
+    """Returns dockscreen's own options before a docker command, for the overview.
+
+    Parameters:
+    - strict_commands: the commands that --strict-screen is supported for
+    - judging_commands: the commands that take --allow-me and --allow-bridge
+    """
+    judging, strict = commandline.listing(judging_commands), commandline.listing(strict_commands)
+    return (
+        HelpOption(commandline.ALLOW_BRIDGE_OPTION,
+                   f"For {judging}: allow networks that reach outside, such as docker's default bridge under "
+                   "--strict-screen"),
+        HelpOption(commandline.ALLOW_ME_OPTION,
+                   f"For {judging}: allow your own ids, for the users that images and projects choose and "
+                   "under --strict-screen"),
+        HelpOption(commandline.HELPFUL_OPTION,
+                   "Also show advice on each message (also --verbose, which is not passed on)"),
+        HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
+        HelpOption(commandline.STRICT_SCREEN_OPTION,
+                   f"For {strict}: also deny the command line's requests that a project or image may not "
+                   "make"),
+    )
+
 COMPOSE_OPTIONS = (
     HelpOption(commandline.ALLOW_BRIDGE_OPTION, "Let the project's networks reach outside it, for this run"),
     HelpOption(commandline.ALLOW_ME_OPTION, "Allow services to run as you"),
@@ -225,18 +236,20 @@ def _follow_lines(has_docker_help: bool, name: str) -> list[str]:
     return ["", f"{name} help follows:", ""] if has_docker_help and name else []
 
 
-def docker_overview(commands: Mapping[str, HelpTopic], width: int | None) -> list[str]:
+def docker_overview(commands: Mapping[str, HelpTopic], options: Iterable[HelpOption], width: int | None
+                    ) -> list[str]:
     """Returns the help for dockscreen itself, as lines wrapped to width.
 
     Parameters:
     - commands: {name: HelpTopic} of the commands dockscreen handles
+    - options: dockscreen's own options before the command (docker_options)
     - width: the width to wrap to; None for no wrapping
     """
     return _overview(
         "dockscreen [OPTIONS] COMMAND",
         "Docker with security checks: dockscreen audits the commands that start containers and passes "
         "everything else to docker unchanged. Its own options go before the command, with docker's.",
-        DOCKER_OPTIONS,
+        options,
         [("Commands dockscreen handles:", commands)],
         "Run 'dockscreen COMMAND --help' for more information on a command.",
         "Docker's own", width)

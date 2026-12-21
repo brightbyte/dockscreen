@@ -1,7 +1,7 @@
 import os
 import shutil
 
-from dockscreen.commands import docker, docker_exec, docker_run, helptext
+from dockscreen.commands import commandentry, docker, docker_exec, docker_run, helptext
 from dockscreen.util import messages
 
 OPTIONS = (helptext.HelpOption("--long-option", "Some text that is long enough to need wrapping at a narrow "
@@ -41,7 +41,10 @@ def test_a_topic_has_docker_like_parts_and_says_whose_help_follows():
 def test_help_without_a_terminal_is_wrapped_at_80_unlike_reports(monkeypatch, capsys):
     monkeypatch.delenv("COLUMNS")
     monkeypatch.setattr(shutil, "get_terminal_size", lambda fallback: os.terminal_size(fallback))
-    helptext.show(lambda width: helptext.docker_overview(helptext.topics(docker.HELP), width))
+    topics = helptext.topics(commandentry.help_functions(docker.COMMANDS))
+    options = helptext.docker_options(commandentry.strict_names(docker.COMMANDS),
+                                      commandentry.judging_names(docker.COMMANDS))
+    helptext.show(lambda width: helptext.docker_overview(topics, options, width))
     lines = capsys.readouterr().out.splitlines()
     assert max(len(line) for line in lines if not line.startswith("Usage:")) <= 80
     assert messages.report_width() is None  # reports: whole lines for grep

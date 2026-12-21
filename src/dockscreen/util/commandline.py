@@ -43,16 +43,6 @@ ALLOW_BRIDGE_OPTION = "--allow-bridge"
 AS_OPTION = "--as"
 AS_ME_OPTION = "--as-me"
 STRICT_SCREEN_OPTION = "--strict-screen"
-# The refusal of --strict-screen before a command that does not support it.
-STRICT_REFUSAL = (f"{STRICT_SCREEN_OPTION} is only supported for audit, create, restart, run, start, buildx "
-                  "bake and compose run so far")
-# The refusal of --allow-me before a command that does not support it.
-ALLOW_ME_REFUSAL = (f"{ALLOW_ME_OPTION} is only supported for compose, run, create, start, restart and "
-                    f"audit; for exec, choose the user after the command with {AS_ME_OPTION}, "
-                    f"{AS_OPTION} NAME or --user UID:GID")
-# The refusal of --allow-bridge before a command that does not support it.
-ALLOW_BRIDGE_REFUSAL = (f"{ALLOW_BRIDGE_OPTION} is only supported for compose, run, create, start, restart "
-                        "and audit")
 # The warnings that --skip-screening has turned screening off for a command.
 SKIP_SCREENING_WARNINGS = (f"{SKIP_SCREENING_OPTION} given: screening is disabled.",
                            "nothing in this command is checked, and no defaults are added.")
@@ -67,6 +57,33 @@ AS_ME_MESSAGE = messages.Message(
     messages.BAD, "--as-me goes after run or exec, before the service",
     "for up, give --allow-me before the subcommand, and user: \"${UID}:${GID}\" to the services that should "
     "run as you")
+
+
+def strict_refusal(supported_commands: Sequence[str]) -> str:
+    """Returns the refusal of --strict-screen before a command that does not support it, naming
+    supported_commands.
+    """
+    return f"{STRICT_SCREEN_OPTION} is only supported for {listing(supported_commands)} so far"
+
+
+def allow_me_refusal(supported_commands: Sequence[str]) -> str:
+    """Returns the refusal of --allow-me before a command that does not support it, naming
+    supported_commands.
+    """
+    return (f"{ALLOW_ME_OPTION} is only supported for {listing(supported_commands)}; for exec, choose the "
+            f"user after the command with {AS_ME_OPTION}, {AS_OPTION} NAME or --user UID:GID")
+
+
+def allow_bridge_refusal(supported_commands: Sequence[str]) -> str:
+    """Returns the refusal of --allow-bridge before a command that does not support it, naming
+    supported_commands.
+    """
+    return f"{ALLOW_BRIDGE_OPTION} is only supported for {listing(supported_commands)}"
+
+
+def listing(names: Sequence[str]) -> str:
+    """Returns names as an English list, such as "run, create and audit"."""
+    return " and ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
 
 
 def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts: Collection[str] = ()

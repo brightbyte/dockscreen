@@ -5,11 +5,12 @@ We deliberately do not use argparse for the docker compose surface. Anything we 
 docker compose untouched, so the only thing we parse is the position of the subcommand.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Sequence
 from types import MappingProxyType
 from typing import NoReturn
 
 from dockscreen.commands import (
+    commandentry,
     compose_audit,
     compose_build,
     compose_create,
@@ -48,39 +49,40 @@ GLOBAL_OPTS_WITH_VALUE = frozenset({
     "-p", "--project-name",
 })
 
-# Subcommands that create containers from the config. `alpha` is a group (older
-# compose has `alpha watch`); screening it is cheap and errs on the safe side.
-RUNTIME_SUBCOMMANDS = frozenset({"up", "create", "run", "watch", "scale", "alpha"})
-# Subcommands that only build: they get the build-related checks, not the runtime policy.
-BUILD_SUBCOMMANDS = frozenset({"build", "bake"})
-SCREENED_SUBCOMMANDS = RUNTIME_SUBCOMMANDS | BUILD_SUBCOMMANDS
-# Subcommands that stop, change or remove what the project's name stands for. Only the name is checked.
-NAMED_PROJECT_SUBCOMMANDS = frozenset({"down", "rm", "stop", "kill", "restart", "start", "pause", "unpause"})
 
-# dockscreen's own subcommands, which shadow compose's of the same name; each takes the compose command line
-# and the Runtime, and returns the exit status
-COMMANDS: Mapping[str, Callable[[commandline.CommandLine, Runtime], int]] = MappingProxyType({
-    "audit": compose_audit.audit,
-    "harden": compose_harden.harden,
-    "fix": compose_harden.harden,
-    "forward": compose_forward.forward,
-    "list-ports": compose_list_ports.list_ports,
+
+def _passthrough_gate(cli: commandline.CommandLine, runtime: Runtime) -> NoReturn:
+    """Replaces this process with `docker compose` and the compose command line of cli."""
+    runtime.docker.exec(cli.full_argv)
+
+
+# What dockscreen does with a subcommand it does not know: hand it to compose.
+PASSTHROUGH = commandentry.CommandEntry(_passthrough_gate)
+UP = commandentry.CommandEntry(compose_up.gate, compose_up.help)
+BUILD = commandentry.CommandEntry(compose_build.gate, compose_build.help)
+# Checks only the project's name.
+NAMED_PROJECT = commandentry.CommandEntry(compose_lifecycle.gate)
+HARDEN = commandentry.CommandEntry(compose_harden.harden, compose_harden.help)
+# What dockscreen does with each compose subcommand it knows. dockscreen's own subcommands shadow compose's
+# of the same name; their help says that compose has none (HelpTopic.has_docker_help).
+COMMANDS = MappingProxyType({
+    # create containers from the config. `alpha` is a group (older compose has `alpha watch`); screening it
+    # is cheap and errs on the safe side.
+    "up": UP, "watch": UP, "scale": UP, "alpha": UP,
+    "create": commandentry.CommandEntry(compose_create.gate, compose_create.help),
+    "run": commandentry.CommandEntry(compose_run.gate, compose_run.help, ("run",)),
+    # only build: they get the build-related checks, not the runtime policy
+    "build": BUILD, "bake": BUILD,
+    "exec": commandentry.CommandEntry(compose_exec.gate, compose_exec.help),
+    # stop, change or remove what the project's name stands for
+    **dict.fromkeys(("down", "rm", "stop", "kill", "restart", "start", "pause", "unpause"), NAMED_PROJECT),
+    "audit": commandentry.CommandEntry(compose_audit.audit, compose_audit.help),
+    "harden": HARDEN,
+    "fix": HARDEN._replace(alias_of="harden"),
+    "forward": commandentry.CommandEntry(compose_forward.forward, compose_forward.help),
+    "list-ports": commandentry.CommandEntry(compose_list_ports.list_ports, compose_list_ports.help),
 })
-ALIASES = MappingProxyType({"fix": "harden"})  # alias -> command it stands for
-# dockscreen's own help, for its own commands and for the commands it screens
-COMMAND_HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyType({
-    "audit": compose_audit.help,
-    "harden": compose_harden.help,
-    "forward": compose_forward.help,
-    "list-ports": compose_list_ports.help,
-})
-SCREENED_HELP: Mapping[str, Callable[[str], helptext.HelpTopic]] = MappingProxyType({
-    "up": compose_up.help, "watch": compose_up.help, "scale": compose_up.help, "alpha": compose_up.help,
-    "create": compose_create.help,
-    "run": compose_run.help,
-    "build": compose_build.help, "bake": compose_build.help,
-    "exec": compose_exec.help,
-})
+STRICT_REFUSAL = commandline.strict_refusal(commandentry.strict_subcommand_names("compose", COMMANDS))
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
@@ -142,26 +144,11 @@ class ComposeCommand:
         target = self._help_request()
         if target is not None:
             return self.show_help(target)
-        if cli.is_strict and not supports_strict(subcommand):
+        entry = COMMANDS.get(subcommand or "", PASSTHROUGH)
+        if cli.is_strict and not entry.strict_names:
             # refused, not ignored: a user who asks for strict screening must not get the lenient kind
-            return Report.refusal(commandline.STRICT_REFUSAL).show()
-        if subcommand is None:
-            return self._passthrough(cli.argv)
-        if subcommand in COMMANDS:
-            return COMMANDS[subcommand](cli, runtime)
-        if subcommand in SCREENED_SUBCOMMANDS:
-            if subcommand == "run":
-                return compose_run.gate(cli, runtime)
-            if subcommand == "create":
-                return compose_create.gate(cli, runtime)
-            if subcommand in BUILD_SUBCOMMANDS:
-                return compose_build.gate(cli, runtime)
-            return compose_up.gate(cli, runtime)
-        if subcommand in NAMED_PROJECT_SUBCOMMANDS:
-            return compose_lifecycle.gate(cli, runtime)
-        if subcommand == "exec":
-            return compose_exec.gate(cli, runtime)
-        return self._passthrough(cli.argv)
+            return Report.refusal(STRICT_REFUSAL).show()
+        return entry.gate(cli, runtime)
 
     def _help_request(self) -> str | None:
         """Determines the help that the command line asks for: None for none, "" for the overview, else a
@@ -185,17 +172,17 @@ class ComposeCommand:
         Parameters:
         - target: the subcommand to give the help of; "" for compose itself
         """
+        entry = COMMANDS.get(target, PASSTHROUGH)
         if target == "":
-            screened_topics, own_topics = helptext.topics(SCREENED_HELP), helptext.topics(COMMAND_HELP)
+            topics = helptext.topics(commandentry.help_functions(COMMANDS))
+            screened_topics = {name: t for name, t in topics.items() if t.has_docker_help}
+            own_topics = {name: t for name, t in topics.items() if not t.has_docker_help}
             helptext.show(lambda width: helptext.compose_overview(screened_topics, own_topics, width))
-        elif target in COMMANDS:
-            name = ALIASES.get(target, target)
-            topic = COMMAND_HELP[name](name)
-            helptext.show(lambda width: helptext.topic_lines(topic, "", width))
-            return 0
-        elif target in SCREENED_HELP:
-            topic = SCREENED_HELP[target](target)
+        elif entry.help is not None:
+            topic = entry.help(entry.alias_of or target)
             helptext.show(lambda width: helptext.topic_lines(topic, "Docker Compose's own", width))
+            if not topic.has_docker_help:
+                return 0
         cli = self.commandline
         argv = cli.argv
         if cli.cmd == "help":  # compose has no help command of its own
@@ -205,15 +192,6 @@ class ComposeCommand:
     def _passthrough(self, argv: Sequence[str]) -> NoReturn:
         """Replaces this process with `docker compose argv`, keeping tty, signals and exit code."""
         self.runtime.docker.exec([*self.commandline.prefix, *argv])
-
-
-def supports_strict(subcommand: str | None) -> bool:
-    """Tells whether dockscreen can screen the given compose subcommand with the command line untrusted.
-
-    Parameters:
-    - subcommand: the subcommand; None for none
-    """
-    return subcommand == "run"
 
 
 def help(name: str) -> helptext.HelpTopic:

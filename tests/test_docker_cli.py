@@ -4,7 +4,8 @@ import pytest
 from fakes import FakeDocker, compose_project, docker_dispatch, make_runtime
 
 from dockscreen import docker_cli
-from dockscreen.commands import compose_run
+from dockscreen.commands import docker_compose
+from dockscreen.commands.commandentry import CommandEntry
 from dockscreen.host import config
 from dockscreen.host.docker import Docker
 
@@ -149,7 +150,7 @@ def test_allow_me_lets_a_strictly_screened_command_line_choose_the_caller():
 def test_allow_me_is_refused_for_the_commands_that_screen_no_user(argv, capsys):
     # refused, not ignored, and nothing is handed to docker
     assert dispatch(["--allow-me", *argv]) == (1, [])
-    assert "--allow-me is only supported for compose, run, create, start, restart and audit" \
+    assert "--allow-me is only supported for run, create, start, restart, audit and compose" \
         in capsys.readouterr().err
 
 
@@ -181,7 +182,7 @@ def test_allow_bridge_lets_a_strictly_screened_container_onto_the_default_bridge
 @pytest.mark.parametrize("argv", [["exec", "c", "sh"], ["ps"]])
 def test_allow_bridge_is_refused_for_the_commands_that_screen_no_network(argv, capsys):
     assert dispatch(["--allow-bridge", *argv]) == (1, [])
-    assert "--allow-bridge is only supported for compose, run, create, start, restart and audit" \
+    assert "--allow-bridge is only supported for run, create, start, restart, audit and compose" \
         in capsys.readouterr().err
 
 
@@ -283,13 +284,20 @@ def test_strict_screen_refuses_what_a_run_command_line_asks_for():
     assert dispatch(["--strict-screen", "run", "img"], privileged()) == (1, [])
 
 
-@pytest.mark.parametrize("argv", [["--strict-screen", "exec", "c", "sh"],
-                                  ["--strict-screen", "compose", "up"], ["--strict-screen", "ps"],
-                                  ["--strict-screen", "--debug"]])
-def test_strict_screen_is_refused_where_it_is_not_supported(argv, capsys):
+DOCKER_STRICT = "run, create, start, restart, audit, compose run and buildx bake"
+
+
+@pytest.mark.parametrize("argv, supported", [
+    (["--strict-screen", "exec", "c", "sh"], DOCKER_STRICT),
+    (["--strict-screen", "ps"], DOCKER_STRICT),
+    (["--strict-screen", "--debug"], DOCKER_STRICT),
+    (["--strict-screen", "buildx", "ls"], DOCKER_STRICT),
+    (["--strict-screen", "dockscreen", "version"], DOCKER_STRICT),
+    (["--strict-screen", "compose", "up"], "compose run"),
+])
+def test_strict_screen_is_refused_where_it_is_not_supported(argv, supported, capsys):
     assert dispatch(argv) == (1, [])
-    assert ("--strict-screen is only supported for audit, create, restart, run, start, buildx bake and "
-            "compose run so far" in capsys.readouterr().err)
+    assert f"--strict-screen is only supported for {supported} so far" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("argv, routed_argv", [
@@ -320,7 +328,8 @@ def test_container_audit_is_not_a_thing():
 
 def test_strict_screen_reaches_compose_run_and_no_other_compose_subcommand(monkeypatch):
     seen = []
-    monkeypatch.setattr(compose_run, "gate", lambda *args: seen.append(args) or 0)
+    run_entry = CommandEntry(lambda *args: seen.append(args) or 0, strict_names=("run",))
+    monkeypatch.setattr(docker_compose, "COMMANDS", {**docker_compose.COMMANDS, "run": run_entry})
 
     assert dispatch(["--strict-screen", "compose", "run", "web"])[0] == 0
     assert seen[0][0].is_strict

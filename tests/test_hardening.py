@@ -181,8 +181,8 @@ def test_the_audit_names_every_service_that_gets_the_defaults_in_one_line(capsys
 
 
 def test_fix_is_an_alias_of_harden_and_is_listed_once_in_the_help():
-    assert docker_compose.COMMANDS["fix"] is docker_compose.COMMANDS["harden"]
-    assert docker_compose.ALIASES == {"fix": "harden"}
+    assert docker_compose.COMMANDS["fix"].gate is docker_compose.COMMANDS["harden"].gate
+    assert docker_compose.COMMANDS["fix"].alias_of == "harden"
 
 
 # --- names in `user:`, hook users and group_add -------------------------------------
