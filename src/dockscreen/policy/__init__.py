@@ -12,6 +12,16 @@ Contents:
 - projectfixes: the fixes `harden` writes out for a project, for the user to adopt
 - finding, notice, report: what the rules find, and the verdict of a whole screening
 
+Names of what the policy returns:
+- problems: plain sentences, list[str]. The rules' `_check_KEY` methods (rules.servicerules.SERVICE_CHECKS)
+  and the `*_problems` functions return them, for one key or one value.
+- findings: refusals, warnings and failures (finding.Finding), with notices beside them (ReportEntry).
+  Policy's public `check_*` methods return them; finding.judge turns problems into findings by the origin of
+  the value and the trust of the policy.
+- decisions: what the policy decides about a user (userdecision.UserDecision, decisions.Decisions), with
+  the findings that the decision gives. The `decide_*` methods return them.
+- patches: changes to make to a project or a command line (projectpatch, commandlinepatch).
+
 Not here: getting the facts. A Policy judges what it is given; screen gets those facts through docker and
 builds the Policy for each target (Screener). Not here either: what to do with a verdict (run, stop, which
 exit status), which is the command's (commands).

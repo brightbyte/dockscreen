@@ -33,9 +33,9 @@ from dockscreen.policy.userdecision import UserDecision
 
 
 class Screener(NamedTuple):
-    """Judge of what one command runs: a factory of the policies its checks need, and a service object that
-    looks at images through docker and has them judged (look, assess, decide). It holds the runtime and the
-    way a refusal tells the user to allow their own ids.
+    """Factory of the policies that screening one command needs, and service object that inspects images
+    through docker and has the policy decide their users (inspect_container_image, decide_container_user,
+    decide). It holds the runtime and the way a refusal tells the user to allow their own ids.
 
     Create one per command from its Runtime, which says whether the command line allows the invoking user's
     own ids (Runtime.is_me_allowed). Pass an own_ids_hint for a command that cannot allow them with
@@ -146,13 +146,14 @@ class Screener(NamedTuple):
         return Decisions.of(project, self.project_policy(project, section_images), self.local_accounts,
                             inspections, failures)
 
-    def assess(self, directory: str | None, container: str, container_info: dict[str, Any],
-               origin: Origin | None = None, has_mounts: bool | None = None, reference: str | None = None,
-               is_built: bool = False) -> UserDecision:
+    def decide_container_user(self, directory: str | None, container: str, container_info: dict[str, Any],
+                              origin: Origin | None = None, has_mounts: bool | None = None,
+                              reference: str | None = None, is_built: bool = False) -> UserDecision:
         """Decides the user that the container's image may run as (rules.userrules), for a project in
         directory. directory is the current one for a container that a command line runs, and None for a
-        container that existed before. This looks at the image as far as the policy needs (look), and the
-        policy then judges the facts found (Policy.check_image).
+        container that existed before. This looks at the image as far as the policy needs
+        (inspect_container_image), and the policy then decides from the facts found
+        (Policy.decide_image_user).
 
         Returns a UserDecision. Its origin is the origin of the container's user, if that user does not come
         from the image. Raises DockerError if docker cannot inspect the image, or if its passwd or group file
@@ -168,14 +169,14 @@ class Screener(NamedTuple):
         - is_built: whether the service builds the image from a Dockerfile; no image section of the config
           file applies then
         """
-        inspection, image_policy = self.look(directory, container, container_info, origin, has_mounts,
-                                             reference, is_built)
-        return image_policy.check_image(inspection, origin or inspection.user_origin)
+        inspection, image_policy = self.inspect_container_image(directory, container, container_info, origin,
+                                                                has_mounts, reference, is_built)
+        return image_policy.decide_image_user(inspection, origin or inspection.user_origin)
 
-    def look(self, directory: str | None, container: str, container_info: dict[str, Any],
-             origin: Origin | None = None,
-             has_mounts: bool | None = None, reference: str | None = None, is_built: bool = False
-             ) -> tuple[ImageInspection, Policy]:
+    def inspect_container_image(self, directory: str | None, container: str, container_info: dict[str, Any],
+                                origin: Origin | None = None, has_mounts: bool | None = None,
+                                reference: str | None = None, is_built: bool = False
+                                ) -> tuple[ImageInspection, Policy]:
         """Looks at the container's image as far as the policy for the image needs, without judging it.
         Returns the facts found, and the policy for the image's section (section_for).
 
@@ -185,8 +186,8 @@ class Screener(NamedTuple):
         passwd or group file is too large.
 
         Parameters:
-        - directory, container, container_info, origin, has_mounts, reference, is_built: as the method assess
-          takes them
+        - directory, container, container_info, origin, has_mounts, reference, is_built: as the method
+          decide_container_user takes them
         """
         # by the id docker created the container from: someone may have moved the name to another image since
         image_info = self.docker.inspect_image(container_info["Image"])

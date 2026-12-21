@@ -67,8 +67,9 @@ def create(screener: Screener, run_args: runargs.RunArgs[str], changes: CommandL
         if problems:
             decision = UserDecision(None, image, (), tuple(problems))
         else:
-            decision = first_decision or screener.assess(screener.runtime.cwd, container.id, container.info,
-                                                         container.user_origin, reference=run_args.image)
+            decision = first_decision or screener.decide_container_user(
+                screener.runtime.cwd, container.id, container.info, container.user_origin,
+                reference=run_args.image)
     except (DockerError, ValueError, KeyError) as e:
         decision = UserDecision.failure(image, messages.with_output(e))
     return code, (container, decision)
@@ -180,7 +181,7 @@ def check_existing(screener: Screener, ref: str, is_strict: bool) -> list[Report
     problems: list[ReportEntry] = []
     try:
         info = screener.docker.inspect_container(ref)
-        decision = screener.assess(None, info["Id"], info)
+        decision = screener.decide_container_user(None, info["Id"], info)
         replaces_image_user = decision.pins_user and decision.origin is not Origin.IMAGE
         if replaces_image_user and not _runs_as_pinned_user(info, decision):
             user_spec = ids.format_user(decision.pinned_user)

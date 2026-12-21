@@ -1,5 +1,5 @@
 """This module defines the UserDecision class, a record of a judgement of the user that a container would run
-as. The method Policy.check_image returns a UserDecision.
+as. The method Policy.decide_image_user returns a UserDecision.
 
 The decision records the user's origin, like any other value's. The user can be:
 - the image's own user (Origin.IMAGE), which the id rules judge;
@@ -24,9 +24,9 @@ class UserDecision(NamedTuple):
     """Record of a judgement of the user that a container would run as. It holds the origin of that user, the
     image, the notices and findings, the identity read from the image, and the user that dockscreen pins.
 
-    Instances come from Policy.check_image, through Screener.assess for one container and through
-    Screener.decide for a project. The classmethod UserDecision.failure returns a decision for an image that
-    dockscreen could not look at.
+    Instances come from Policy.decide_image_user, through Screener.decide_container_user for one container and
+    through Screener.decide for a project. The classmethod UserDecision.failure returns a decision for an
+    image that dockscreen could not look at.
 
     Attributes:
     - origin: where the user comes from; None if dockscreen could not look at the image
@@ -57,7 +57,7 @@ class UserDecision(NamedTuple):
         return cls(None, image, (), (Finding.of(reason, Verdict.FAILED),))
 
     @property
-    def is_refused(self) -> bool:
+    def forbids_running(self) -> bool:
         """Tells whether the container must not run: refused, or not assessed at all."""
         return bool(self.findings)
 
@@ -72,7 +72,7 @@ class UserDecision(NamedTuple):
         user is the image's own, the config file's or the default user, but never a user that the command
         line chose.
         """
-        return self.user is not None and not self.is_refused
+        return self.user is not None and not self.forbids_running
 
     @property
     def is_accepted(self) -> bool:

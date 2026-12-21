@@ -1,13 +1,13 @@
 """This module provides functions for screening a compose project in stages, and for running docker compose
 from the config that was checked, not from the files compose would find itself.
 
-Each stage is a function. It takes what the stage before it gave, and returns what the next stage needs,
-or the report that stops screening. The function check judges the loaded project (load_project,
-LoadedProject) before dockscreen looks at any image, and clears it (ClearedProject). The function decide
-then acquires the project's images and decides about them. The function finish checks the project with
-those decisions once more, and makes it runnable (RunnableProject). A caller composes the stages it
-needs. The types say which stage may follow which, so dockscreen pulls or builds nothing for a project
-that the policy did not clear, and runs nothing that the policy did not check last.
+Each stage is a function. It takes what the stage before it gave, and returns what the next stage needs, or
+the report that stops screening. The function check judges the loaded project (load_project, LoadedProject)
+before dockscreen looks at any image, and clears it (ClearedProject). The function acquire_and_decide then
+acquires the project's images and decides about them. The function finish checks the project with those
+decisions once more, and makes it runnable (RunnableProject). A caller composes the stages it needs. The types
+say which stage may follow which, so dockscreen pulls or builds nothing for a project that the policy did not
+clear, and runs nothing that the policy did not check last.
 
 Commands that act on a project's existing containers check only its name (check_name). Commands that
 only build check only what the builds can reach (check_build).
@@ -19,8 +19,9 @@ root on this host, and a project is a directory that someone else wrote. The sta
   project directory first, because the policy judges bind mounts against it.
 - check: the policy judges the definition's requests before dockscreen pulls or builds anything, because
   building runs the project's Dockerfile, and a refused project should not get even that far.
-- decide: a service without `user:` runs as the user its image chooses, and only the image can tell which
-  user that is. dockscreen acquires the image as compose would, then looks at it without starting it.
+- acquire_and_decide: a service without `user:` runs as the user its image chooses, and only the image can
+  tell which user that is. dockscreen acquires the image as compose would, then looks at it without starting
+  it.
 - finish: the defaults, the decided users and the pinned images change the project, so the policy judges
   the result once more, as the project that will run.
 - running from the generated file: if compose read the project's own files again, it could see something
@@ -33,12 +34,12 @@ root on this host, and a project is a directory that someone else wrote. The sta
 
 dockscreen hardens the resolved config, has the policy check it, writes it to a private temporary file
 (`config` prints a literal `$` as `$$`, so compose reads the file back to the same values) and hands it to
-compose as its only file, together with the project directory and name it came from. The checked config
-is then exactly the one that runs: compose does not read the project's files a second time, and there are
-no discovery rules to mirror. Before it pulls or builds any image, dockscreen asks compose for the config of
-the generated file, and refuses the run if that config differs from the checked config (decide). The price is
-that compose runs as a child process (so that dockscreen can remove the file afterwards) and shows the
-temporary file as its config file.
+compose as its only file, together with the project directory and name it came from. The checked config is
+then exactly the one that runs: compose does not read the project's files a second time, and there are no
+discovery rules to mirror. Before it pulls or builds any image, dockscreen asks compose for the config of the
+generated file, and refuses the run if that config differs from the checked config (acquire_and_decide). The
+price is that compose runs as a child process (so that dockscreen can remove the file afterwards) and shows
+the temporary file as its config file.
 """
 
 import contextlib
@@ -104,9 +105,9 @@ class LoadedProject(NamedTuple):
         """Returns the project directory."""
         return self.resolved_project.directory
 
-    def static_project(self) -> Project:
+    def project_before_images(self) -> Project:
         """Returns the hardened project as the checks before any image see it. Those checks leave the users
-        that the images decide to a later stage.
+        that the images acquire_and_decide to a later stage.
         """
         hardened_project = self.hardened_project
         services_without_user = hardened_project.services_without_user
@@ -128,7 +129,7 @@ class LoadedProject(NamedTuple):
 
 class ClearedProject(NamedTuple):
     """Record of a loaded project that passed the checks made before dockscreen looks at any image.
-    The stage decide, which acquires the images, needs such a record. It holds the project.
+    The stage acquire_and_decide, which acquires the images, needs such a record. It holds the project.
 
     Instances come from the function check.
 
@@ -186,14 +187,14 @@ def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.Addr
 
 
 def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject | Report:
-    """Checks the project as it is before dockscreen looks at any image (LoadedProject.static_project). It
-    checks the definition and the daemon and, once those pass, the containers that already have the
+    """Checks the project as it is before dockscreen looks at any image (LoadedProject.project_before_images).
+    It checks the definition and the daemon and, once those pass, the containers that already have the
     project's name.
 
     Returns the project cleared for acquiring its images, or the report that stops it.
     """
     static_policy = screener.project_policy(loaded_project.resolved_project)
-    static_report = Report.of([*static_policy.check_project(loaded_project.static_project()),
+    static_report = Report.of([*static_policy.check_project(loaded_project.project_before_images()),
                                *static_policy.check_daemon(loaded_project.is_remote)])
     if static_report.has_passed:  # asking docker about the name is left until nothing else stands in the way
         conflicts = _name_conflicts(loaded_project, static_policy, screener)
@@ -201,8 +202,9 @@ def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject |
     return ClearedProject(loaded_project) if static_report.has_passed else static_report
 
 
-def decide(cleared_project: ClearedProject, screener: Screener, command: Command, args: Sequence[str] = (),
-           chosen_services: frozenset[str] = frozenset(), is_build_requested: bool = False) -> Decisions:
+def acquire_and_decide(cleared_project: ClearedProject, screener: Screener, command: Command,
+                       args: Sequence[str] = (), chosen_services: frozenset[str] = frozenset(),
+                       is_build_requested: bool = False) -> Decisions:
     """Finds out what screening needs to know about the services of the hardened project
     (serviceinfo.prepare), and decides their users (Screener.decide). It does this only after compose has
     read the generated file back as the project's definition.
@@ -211,7 +213,7 @@ def decide(cleared_project: ClearedProject, screener: Screener, command: Command
 
     Parameters:
     - cleared_project: the project, as the function check cleared it
-    - screener: the Screener to pull, build, look and decide with
+    - screener: the Screener to pull, build, look and acquire_and_decide with
     - command: writes the generated file (generated_files())
     - args, chosen_services, is_build_requested: as serviceinfo.prepare takes them
     """
@@ -237,7 +239,7 @@ def finish(cleared_project: ClearedProject, decisions: Decisions, screener: Scre
 
     Parameters:
     - cleared_project: the project, as the function check cleared it
-    - decisions: the decisions that the function decide made about its images
+    - decisions: the decisions that the function acquire_and_decide made about its images
     - screener: the Screener of the command
     - user_args: the arguments of the subcommand, with the user the command line chose (compose_run)
     - is_strict: --strict-screen was given. The policy then judges the service as `run`'s options change it

@@ -75,7 +75,7 @@ def _audit_images(loaded_project: projectscreening.LoadedProject, screener: Scre
                               "as")
     cleared_project = check_result
     with loaded_project.generated_files(screener.docker.binary) as command:
-        decisions = projectscreening.decide(cleared_project, screener, command)
+        decisions = projectscreening.acquire_and_decide(cleared_project, screener, command)
     # the last stage is the check that `up` repeats before it runs; image sections need proof at that point
     finish_result = projectscreening.finish(cleared_project, decisions, screener)
     final_report = finish_result if isinstance(finish_result, Report) else finish_result.report

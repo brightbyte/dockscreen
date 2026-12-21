@@ -288,7 +288,7 @@ def test_security_opts_from_the_config_file_are_allowed_too(project):
 def test_a_mount_outside_says_how_the_config_file_can_allow_it(project):
     config_file = "/home/me/.config/dockscreen/config.toml"
     policy = Policy(id_facts(is_me_allowed=True), config_file=config_file)
-    assert policy._check_mounts([bind("/srv/data")], web(project=project)) == [
+    assert policy._check_volumes([bind("/srv/data")], web(project=project)) == [
         (f"bind mount '/srv/data' is outside {project}; to allow it, add a directory that contains it to "
          f'mount_dirs under [projects."{project}"] in /home/me/.config/dockscreen/config.toml')]
 
@@ -329,7 +329,7 @@ def access_problems(project, mode, user="65534:65534", directory=None, **mount):
     source = "data" if directory else str(project / "data")
     mounted = {"type": "bind", "source": source, "target": "/x", **mount}
     found = web({"user": user, "volumes": [mounted]}, directory or project)
-    return Policy(id_facts())._check_mounts([mounted], found)
+    return Policy(id_facts())._check_volumes([mounted], found)
 
 
 def test_a_bind_mount_that_the_services_ids_may_not_write_must_be_read_only(project):
@@ -355,7 +355,7 @@ def test_with_rootless_docker_a_bind_mount_is_judged_by_the_ids_the_host_sees(pr
     mounted = {"type": "bind", "source": str(project / "data"), "target": "/x"}
 
     def problems(user):
-        return Policy(id_facts(mapping=mapping))._check_mounts([mounted], web({"user": user}, project))
+        return Policy(id_facts(mapping=mapping))._check_volumes([mounted], web({"user": user}, project))
 
     assert problems("0:0") == []  # container root is the invoking user, who owns the directory
     assert problems("65534:65534") == [
@@ -371,12 +371,12 @@ def test_a_bind_mount_is_not_judged_before_the_service_has_a_numeric_user(projec
     (project / "data").chmod(0o700)
     mounted = [{"type": "bind", "source": str(project / "data"), "target": "/x"}]
     for user in ({}, {"user": "app"}, {"user": "1000"}):
-        assert Policy(id_facts())._check_mounts(mounted, web(user, project)) == []
+        assert Policy(id_facts())._check_volumes(mounted, web(user, project)) == []
 
 
 def test_a_bind_source_that_does_not_exist_is_not_judged(project):
     mounted = [{"type": "bind", "source": str(project / "new"), "target": "/x"}]
-    assert Policy(id_facts())._check_mounts(mounted, web({"user": "65534:65534"}, project)) == []
+    assert Policy(id_facts())._check_volumes(mounted, web({"user": "65534:65534"}, project)) == []
 
 
 # --- build ----------------------------------------------------------------
@@ -847,20 +847,22 @@ def inspected(user, mounts=False):
     ("app", Origin.IMAGE, False, (100000, 100001)),
 ])
 def test_an_images_own_user_is_judged_from_its_files_without_docker(user, origin, root, runs_as):
-    found = policy.Policy(id_facts()).check_image(inspected(user), Origin.IMAGE)
+    found = policy.Policy(id_facts()).decide_image_user(inspected(user), Origin.IMAGE)
 
-    assert (found.origin, found.replaces_root, found.user, found.is_refused) == (origin, root, runs_as, False)
+    assert (found.origin, found.replaces_root, found.user) == (origin, root, runs_as)
+    assert not found.forbids_running
 
 
 def test_the_default_user_the_config_file_sets_comes_from_it():
     settings = Config(default_user=(9, 9), configured_keys=frozenset({"default_user"}))
-    found = policy.Policy.for_settings(settings, id_facts()).check_image(inspected("root"), Origin.IMAGE)
+    configured_policy = policy.Policy.for_settings(settings, id_facts())
+    found = configured_policy.decide_image_user(inspected("root"), Origin.IMAGE)
     assert (found.origin, found.replaces_root, found.user) == (Origin.CONFIG, True, (9, 9))
 
 
 def test_an_image_user_the_id_rules_refuse_with_host_mounts_is_refused():
-    found = policy.Policy(id_facts()).check_image(inspected("app", mounts=True), Origin.IMAGE)
-    assert found.is_refused and str(found.findings[0]).startswith("the image's uid 100000")
+    found = policy.Policy(id_facts()).decide_image_user(inspected("app", mounts=True), Origin.IMAGE)
+    assert found.forbids_running and str(found.findings[0]).startswith("the image's uid 100000")
 
 
 def test_the_files_are_needed_only_for_the_images_own_user_when_none_is_configured():
@@ -869,7 +871,7 @@ def test_the_files_are_needed_only_for_the_images_own_user_when_none_is_configur
     assert plain.needs_user_files(Origin.IMAGE)
     assert not plain.needs_user_files(Origin.COMMAND_LINE)
     assert not configured.needs_user_files(Origin.IMAGE)
-    found = configured.check_image(inspected("root")._replace(passwd=None), Origin.IMAGE)
+    found = configured.decide_image_user(inspected("root")._replace(passwd=None), Origin.IMAGE)
     assert (found.origin, found.replaces_root, found.user) == (Origin.CONFIG, False, (7, 7))
 
 

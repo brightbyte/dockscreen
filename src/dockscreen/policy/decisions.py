@@ -57,7 +57,7 @@ class Decisions(NamedTuple):
         - inspections: by service, what was seen of the images that decide the users
         - failures: the failures to pull, build or list the project's services
         """
-        decisions = project_policy.assess_images(inspections)
+        decisions = project_policy.decide_image_users(inspections)
         report = Report.of([*failures, *project_policy.check_images(inspections)])
         return cls(project, project_policy, local_accounts, decisions, report,
                    project_policy.user_changes(project, decisions))
@@ -78,7 +78,7 @@ class Decisions(NamedTuple):
             text = f"no user set; image {decision.image.reference} {outcome}"
             if decision.is_accepted:
                 lines.append(messages.Message(userdecisionview.dot(decision), f"service {name}: {text}"))
-            elif decision.replaces_root and not decision.is_refused:
+            elif decision.replaces_root and not decision.forbids_running:
                 lines.append(Notice(text, NoticeSeverity.WARNING, f"service {name}", USER_HELP))
             for note in decision.notices:
                 lines.append(Notice(f"note: {note}", NoticeSeverity.WARNING, f"service {name}"))

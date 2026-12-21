@@ -46,7 +46,7 @@ from dockscreen.policy.rules.servicerules import (
     ServiceRules,
 )
 from dockscreen.policy.rules.useroptionrules import UserOptionRules
-from dockscreen.policy.rules.userrules import UserRules, image_problem
+from dockscreen.policy.rules.userrules import UserRules, image_finding
 from dockscreen.policy.userdecision import UserDecision
 
 
@@ -215,15 +215,16 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
 
     def check_images(self, inspections: Mapping[str, ImageInspection | UnseenImage]) -> list[Finding]:
         """Checks the images that decide the users of a project's services, as dockscreen saw them. Returns
-        one finding for each service that must not run (image_problem).
+        one finding for each service that must not run (image_finding).
 
         Parameters:
         - inspections: by service, what was seen of the images (ImageInspection, or UnseenImage)
         """
-        return [image_problem(name, decision, self.config_file)
-                for name, decision in self.assess_images(inspections).items() if decision.is_refused]
+        decisions = self.decide_image_users(inspections)
+        return [image_finding(name, decision, self.config_file)
+                for name, decision in decisions.items() if decision.forbids_running]
 
-    def assess_images(self, inspections: Mapping[str, ImageInspection | UnseenImage]
+    def decide_image_users(self, inspections: Mapping[str, ImageInspection | UnseenImage]
                       ) -> dict[str, UserDecision]:
         """Decides the user of each service whose image decides it. This method judges the image as dockscreen
         saw it, with the policy for that service (for_service). Returns the UserDecisions by service.
@@ -237,7 +238,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
                 decisions[name] = UserDecision.failure(inspection.image, inspection.reason)
             else:
                 service_policy = self.for_service(name)
-                decisions[name] = service_policy.check_image(inspection, Origin.IMAGE)
+                decisions[name] = service_policy.decide_image_user(inspection, Origin.IMAGE)
         return decisions
 
 

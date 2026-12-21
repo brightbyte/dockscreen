@@ -62,7 +62,7 @@ def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs
         return 1
     cleared_project = check_result
     with loaded_project.generated_files(screener.docker.binary) as command:
-        decisions = projectscreening.decide(cleared_project, screener, command, user_args.args,
+        decisions = projectscreening.acquire_and_decide(cleared_project, screener, command, user_args.args,
                                             _chosen_services(user_args),
                                             is_build_requested=sub == "watch" or "--build" in user_args.args)
         finish_result = projectscreening.finish(cleared_project, decisions, screener, user_args, is_strict)

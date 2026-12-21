@@ -16,7 +16,7 @@ from dockscreen.util.messages import printable_text
 
 def dot(decision: UserDecision) -> messages.Mark:
     """Returns the mark for a decision of an image's user: BAD if refused, GOOD if accepted, else WARN."""
-    if decision.is_refused:
+    if decision.forbids_running:
         return messages.BAD
     return messages.GOOD if decision.is_accepted else messages.WARN
 
@@ -35,7 +35,7 @@ def outcome(decision: UserDecision, local_accounts: hostusers.HostAccounts) -> s
         return f"runs as {ids.format_user(decision.pinned_user)}, the user the config file sets for it"
     if decision.is_accepted:
         return f"runs as {identity_text}; accepted"
-    if decision.replaces_root and not decision.is_refused:
+    if decision.replaces_root and not decision.forbids_running:
         return f"would run as {identity_text}; {userrules.instead_of_root(decision)}"
     reasons = "; ".join(printable_text(r.text) for r in decision.findings)
     if decision.has_failed:

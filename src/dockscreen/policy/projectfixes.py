@@ -17,7 +17,7 @@ from dockscreen.policy import policy
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.rules import servicerules
 from dockscreen.policy.rules.base import is_inside_any
-from dockscreen.policy.rules.userrules import image_problem
+from dockscreen.policy.rules.userrules import image_finding
 from dockscreen.policy.userdecision import UserDecision
 from dockscreen.util import ids
 
@@ -114,8 +114,8 @@ def set_image_users(fixed_config: dict[str, Any], decisions: Mapping[str, UserDe
     notes: list[str] = []
     for name, decision in decisions.items():
         if decision.has_failed:  # setting a user does not fix an image that could not be read
-            remaining_problems.append(image_problem(name, decision))
-        elif decision.is_refused:
+            remaining_problems.append(image_finding(name, decision))
+        elif decision.forbids_running:
             fixed_config["services"][name]["user"] = USER_TEMPLATE
             notes.append(f"service {name}: image {decision.image.reference} chose a user that is not "
                          "acceptable, so user is set explicitly")

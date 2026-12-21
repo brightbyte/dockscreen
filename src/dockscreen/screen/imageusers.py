@@ -10,7 +10,7 @@ command line asks for it: a build runs whatever the Dockerfile says, image_repos
 lines, and the project alone must not be able to start one. These are then the images that run, since the
 policy pins them. Next, dockscreen looks at each
 image it was asked about, through a container that docker creates from it and that no one starts
-(Screener.look).
+(Screener.inspect_container_image).
 """
 
 from collections.abc import Collection, Sequence
@@ -128,8 +128,8 @@ def _image_exists(docker: Docker, image: str) -> bool:
 
 def _look(project: Project, name: str, screener: Screener) -> ImageInspection | UnseenImage:
     """Looks at the image of the service called name, as far as the policy needs in order to decide the user
-    it may run as (Screener.look). It looks through a container that docker creates from the image, and
-    that dockscreen removes again. Returns an UnseenImage if looking fails.
+    it may run as (Screener.inspect_container_image). It looks through a container that docker creates from
+    the image, and that dockscreen removes again. Returns an UnseenImage if looking fails.
     """
     config = project.definition
     service = config["services"][name]
@@ -142,9 +142,10 @@ def _look(project: Project, name: str, screener: Screener) -> ImageInspection | 
         return UnseenImage(image, "the image is not available locally")
     try:
         container_info = screener.docker.inspect_container(container)
-        inspection, _ = screener.look(project.directory, container, container_info, Origin.IMAGE,
-                                      has_mounts=project.service(name).reaches_host,
-                                      reference=image.reference, is_built=image.is_built)
+        service_reaches_host = project.service(name).reaches_host
+        inspection, _ = screener.inspect_container_image(project.directory, container, container_info,
+                                                         Origin.IMAGE, has_mounts=service_reaches_host,
+                                                         reference=image.reference, is_built=image.is_built)
         return inspection
     except (DockerError, ValueError, KeyError) as e:
         return UnseenImage(image, messages.with_output(e))

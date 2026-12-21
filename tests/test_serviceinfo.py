@@ -167,7 +167,7 @@ def test_the_images_own_user_is_judged_as_docker_run_does(image_user, replaces_r
     prepared, _, images = prepare(project(), FakeImages(users={"web:1": image_user}))
 
     decision = prepared.by_service["web"]
-    assert (decision.replaces_root, decision.is_refused) == (replaces_root, refused)
+    assert (decision.replaces_root, decision.forbids_running) == (replaces_root, refused)
     assert prepared.report.has_passed is not refused
     assert [call for call in images.calls if call[0] == "remove"] == [("remove", "c1")]  # nothing is left
 
@@ -320,7 +320,7 @@ BIND = {"volumes": [{"type": "bind", "source": "/p/data", "target": "/data"}]}
 
 def test_with_mounts_an_image_user_outside_the_nobody_range_is_refused():
     prepared, _, _ = prepare(project(web=BIND), FakeImages(users={"web:1": "app"}))
-    assert prepared.by_service["web"].is_refused
+    assert prepared.by_service["web"].forbids_running
     assert "the image's uid 100000 is not in the nobody range 65530-65534" in str(prepared.report.findings[0])
 
 
@@ -328,8 +328,8 @@ def test_without_mounts_a_low_unknown_id_is_accepted_and_with_mounts_it_is_not()
     images = FakeImages(users={"web:1": "pg"})
     plain, _, _ = prepare(project(web={}), images)
     mounted, _, _ = prepare(project(web=BIND), images)
-    assert plain.by_service["web"].origin is Origin.IMAGE and not plain.by_service["web"].is_refused
-    assert mounted.by_service["web"].is_refused
+    assert plain.by_service["web"].origin is Origin.IMAGE and not plain.by_service["web"].forbids_running
+    assert mounted.by_service["web"].forbids_running
 
 
 def test_with_mounts_a_root_image_still_runs_as_the_default_user():
@@ -398,7 +398,7 @@ def test_the_policy_decides_from_what_serviceinfo_saw():
     screener, _ = make_screener(FakeImages(users={"web:1": ""}), reads=lambda _: project())
     found, _ = serviceinfo.prepare(COMMAND, project_of(project()), [], screener)
     prepared = screener.decide(project_of(project()), found)
-    assert found and prepared.by_service == prepared.policy.assess_images(found.inspections)
+    assert found and prepared.by_service == prepared.policy.decide_image_users(found.inspections)
 
 
 def test_an_image_name_that_looks_like_an_option_is_not_read_as_one():

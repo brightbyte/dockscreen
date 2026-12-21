@@ -123,7 +123,7 @@ def _create_and_check(screener: Screener, run_args: runargs.RunArgs[str], change
         Report.failure(f"docker could not create a container for {run_args.image}").show_screening()
         return code
     container, decision = creation_result
-    if decision.is_refused:
+    if decision.forbids_running:
         screener.docker.remove(container.id)
         Report.of(explain(decision, screener.runtime.config_file)).show_screening()
         return 1
@@ -207,7 +207,7 @@ def _report_decision(screener: Screener, image: str, decision: UserDecision) -> 
         messages.print_line(messages.Message(dot, f"image {name}: {outcome}"))
         for note in decision.notices:
             messages.print_line(Notice(f"note: {note}", NoticeSeverity.WARNING))
-    if decision.is_refused:
+    if decision.forbids_running:
         if not decision.has_failed:
             messages.print_line(messages.Message(messages.HINT, userrules.CHOOSE_HINT))
             hint = userdecisionview.config_hint(image, screener.runtime.config_file)

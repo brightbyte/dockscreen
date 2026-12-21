@@ -231,7 +231,7 @@ sequenceDiagram
         end
         Screen->>Docker: rm
     end
-    Screen->>Policy: check_image (Screener.decide)
+    Screen->>Policy: decide_image_user (Screener.decide)
     Cmd->>Screen: finish
     Screen->>Policy: user_changes, check_project
     Cmd->>Docker: compose -f FILE up (run_child)
@@ -266,7 +266,7 @@ sequenceDiagram
     opt needs_user_files
         Screen->>Docker: cp /etc/passwd, /etc/group
     end
-    Screen->>Policy: check_image (assess)
+    Screen->>Policy: decide_image_user (assess)
     alt the policy refuses the user
         Cmd->>Docker: rm
         Cmd-->>User: refusal, exit status 1
@@ -333,7 +333,7 @@ For `up`, `create`, `run`, `watch`, `scale` and `alpha`, dockscreen screens the 
      - an image's own user was already checked when the policy decided it;
      - a user from the config file (a configured user, or the default user that the file sets) is trusted, so the policy points out its objections instead of refusing;
      - dockscreen's own choices (its own default user, the defaults, the pinned image) are checked like the project's values.
-6. Before anything is pulled or built (`projectscreening.decide`, ahead of step 4), dockscreen asks compose for the config of the generated file, and refuses the run unless it equals the config the policy checked: compose interpolates the files it reads.
+6. Before anything is pulled or built (`projectscreening.acquire_and_decide`, ahead of step 4), dockscreen asks compose for the config of the generated file, and refuses the run unless it equals the config the policy checked: compose interpolates the files it reads.
 7. `projectrun.check_and_run` writes the final config to a mode 0600 file in a private temporary directory. It runs `docker compose -f FILE --project-directory DIR --project-name NAME SUBCOMMAND …` as a child process, then removes the file.
 
 `build` and `bake` get only `Policy.check_project_build` (`projectscreening.check_build`, `bakescreening.check`), with no runtime checks. A service's `build:` is an `imagebuild.ImageBuild`, and so is a bake target; the rules they share are in `Policy.check_build`. Each build knows the directory that its paths are relative to: its project's directory, or the directory that bake ran in. The policy judges the build's inputs against that directory:
@@ -372,6 +372,8 @@ The origins are as coarse as docker's view. Everything in `compose config` comes
 
 Every structure has its own key list, in the rules that judge it (`servicerules`, `projectrules`, `buildrules`): service, mount, build, volume, network, secret, deploy, develop, hooks and top level. A key is either harmless, so any value passes, or has a check function in `servicerules.SERVICE_CHECKS`.
 
+The policy's names say what a function returns. A rule's `_check_KEY` method and a `*_problems` function return problems, plain sentences about one value. `Policy.check_*` returns findings: refusals, warnings and failures, which `finding.judge` makes from problems by the origin of the value and the trust of the policy. `decide_*` returns a decision about a user (`UserDecision`, `Decisions`), which carries its findings. Screening is what `screen` does around this: it gathers the facts, has the policy decide and check, and applies the patches that result.
+
 | Area | Rule |
 |---|---|
 | `user`, hook `user` | `uid:gid` after names are resolved (a uid alone is refused); each id passes the id rules below, with the service's mounts |
@@ -388,10 +390,10 @@ Every structure has its own key list, in the rules that judge it (`servicerules`
 
 `Policy.id_problems` (`rules.idrules`) implements [the id rules](#ids-the-project-and-the-image-may-not-choose), with their facts in `idrules.IdFacts` (which include the `IdMapping`). It reads `/etc/subuid` and `/etc/subgid` when it checks, and looks up local accounts through NSS, so LDAP and sssd accounts count.
 
-`Screener.assess` implements [steps 2 and 3](#deciding-the-user) for compose and `docker run` alike. It works in two parts:
+`Screener.decide_container_user` implements [steps 2 and 3](#deciding-the-user) for compose and `docker run` alike. It works in two parts:
 
 - `Screener.look` reads the image as far as the policy needs (`image.ImageInspection`): where the image was pulled from, its own user, and the container's user. It reads the image's passwd and group files only if the decision needs them (`Policy.needs_user_files`).
-- `Policy.check_image` (`rules.userrules`) decides from those facts alone.
+- `Policy.decide_image_user` (`rules.userrules`) decides from those facts alone.
 
 `sections.section_for` decides which image section applies, and `sections.effective_settings` decides whether a `user` is configured. If no user is configured, dockscreen resolves the image's identity from its `/etc/passwd` and `/etc/group`, the way moby does. It copies these files out of a container that is created but never started (`docker cp`, capped at 1 MiB). The result is pinned as numbers, so docker reads neither file at run time. A difference between this reading and docker's can therefore at worst refuse a good image.
 

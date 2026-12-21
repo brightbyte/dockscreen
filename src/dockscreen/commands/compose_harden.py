@@ -64,7 +64,7 @@ def harden(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         messages.print_notice(refusal)
         return 1
 
-    static_project = loaded_project.static_project()
+    static_project = loaded_project.project_before_images()
     fixed_config = projectfixes.fix_config(static_project, static_policy)
     # the patch as compose would read it, which is the config that runs. Compose interpolates the generated
     # file and makes its paths absolute, so ${UID} or ./ETC in it would read back differently from the checked
@@ -81,7 +81,7 @@ def harden(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     else:
         cleared_project = check_result
         with cleared_project.loaded_project.generated_files(screener.docker.binary) as command:
-            decisions = projectscreening.decide(cleared_project, screener, command)
+            decisions = projectscreening.acquire_and_decide(cleared_project, screener, command)
         if decisions.by_service:
             remaining_problems, image_notes = projectfixes.set_image_users(fixed_config, decisions.by_service)
             notes += image_notes

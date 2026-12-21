@@ -5,7 +5,7 @@ idrules, and the rules for the users that a command line gives are in useroption
 A service's user. `user:` and hook users must be numeric `uid:gid` once dockscreen has resolved the names in
 them on this host, and they must pass the id rules (check_user).
 
-An image's user (check_image). The rules judge it from what dockscreen saw of the image
+An image's user (decide_image_user). The rules judge it from what dockscreen saw of the image
 (model.image.ImageInspection), for `docker run` and compose alike. The image is untrusted: its own
 /etc/passwd and /etc/group decide the identity that docker would use (see imageuser), and the id rules
 decide whether the image may have it. When no user is chosen, the rules decide in this order:
@@ -66,8 +66,8 @@ CHOOSE_HINT = (f"pass --user UID:GID, {commandline.AS_OPTION} NAME or {commandli
 class UserRules(IdRules):
     """Mixin of Policy with the rules for the users that containers run as. It is not used on its own.
 
-    The rules judge a service's user (check_user) and an image's user (check_image), with the id rules that
-    the class inherits from IdRules. They also work out the changes that follow: names in a project
+    The rules judge a service's user (check_user) and an image's user (decide_image_user), with the id rules
+    that the class inherits from IdRules. They also work out the changes that follow: names in a project
     resolved to ids (resolve_user_names), and the decided users pinned in the things that run (user_changes,
     user_amendments).
     """
@@ -101,13 +101,13 @@ class UserRules(IdRules):
                                           allowed_pairs=configured_pairs)]
 
     def needs_user_files(self, origin: Origin) -> bool:
-        """Tells whether check_image needs the image's passwd and group files (ImageInspection.passwd), for a
-        container whose user comes from origin. It needs them only to judge the image's own user, when the
-        config file sets no user for the image.
+        """Tells whether decide_image_user needs the image's passwd and group files (ImageInspection.passwd),
+        for a container whose user comes from origin. It needs them only to judge the image's own user, when
+        the config file sets no user for the image.
         """
         return origin is Origin.IMAGE and not self.configured_user
 
-    def check_image(self, inspection: ImageInspection, origin: Origin) -> UserDecision:
+    def decide_image_user(self, inspection: ImageInspection, origin: Origin) -> UserDecision:
         """Decides the user that the container may run as, by the rules in this module's docstring. The
         container is the one that inspection looked through. Returns the UserDecision.
 
@@ -214,7 +214,7 @@ class UserRules(IdRules):
         return CommandLinePatch.of(amendments)
 
 
-def image_problem(name: str, decision: UserDecision, config_file: str | None = None) -> Finding:
+def image_finding(name: str, decision: UserDecision, config_file: str | None = None) -> Finding:
     """Returns, as one finding, the reason that the service called name must not run. decision is the
     decision of the service's image, which refused or failed.
 

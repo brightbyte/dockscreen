@@ -24,7 +24,8 @@ NOTE = Notice("hm", NoticeSeverity.WARNING)
 ])
 def test_decision_predicates(origin, root, user, notices, findings, refused, pins_user, accepted):
     decision = UserDecision(origin, IMAGE, notices, findings, user=user, replaces_root=root)
-    assert (decision.is_refused, decision.pins_user, decision.is_accepted) == (refused, pins_user, accepted)
+    assert (decision.forbids_running, decision.pins_user, decision.is_accepted) == (
+        refused, pins_user, accepted)
 
 
 def test_a_decision_tells_failures_from_refusals():

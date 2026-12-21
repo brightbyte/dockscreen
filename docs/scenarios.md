@@ -14,7 +14,7 @@ Goal: a container, or compose on the container's behalf, that reads or writes ho
 
 `volumes: ["/:/host"]`, or the same through a path that only looks inside: a symlink in the project (`data -> /etc`), `..`, `~` (compose expands it), `/proc/1/root` (the host root through procfs), `/var/run/docker.sock`.
 
-- Defense: a bind source must be inside the project or a configured `mount_dirs` entry (`ServiceRules._check_mounts`, `base.is_inside`). The policy compares the paths after resolving symlinks, since docker follows them. The rule is "outside the project", not a list of dangerous paths.
+- Defense: a bind source must be inside the project or a configured `mount_dirs` entry (`ServiceRules._check_volumes`, `base.is_inside`). The policy compares the paths after resolving symlinks, since docker follows them. The rule is "outside the project", not a list of dangerous paths.
 - Tests: unit `test_policy.py::test_bind_mount_outside_project_is_refused`, `::test_bind_mount_through_symlink_out_of_project_is_refused`; e2e `test_e2e_compose_mounts.py::test_a_bind_mount_from_outside_the_project_is_refused` (including the socket and `/proc/1/root`), `::test_a_symlink_in_the_project_is_followed_out_of_it`.
 - Known gap: the check sees the file system as it is when it runs. A container that can write the project could replace a directory with a link before docker creates the next container; dockscreen does not pin the directories.
 
@@ -22,7 +22,7 @@ Goal: a container, or compose on the container's behalf, that reads or writes ho
 
 A project mounts its own directory, or a `mount_dirs` entry, with the uid that a rule allows, such as `nobody` or a configured user. The container's process has that uid on the host, so the owner, group and mode of the path decide what it can read and write there. A writable mount of a directory that only its owner may write would let a container with the wrong id change it, and the id rules only say which ids may be used.
 
-- Defense: a bind source must be readable by the service's uid and gid, and writable by them unless the mount is `read_only` (`ServiceRules._check_mounts`, `fileaccess.denied_access`). The check runs when the user is numeric, so for an image's own user it runs in the final check, after the user is pinned. For `docker run`, the container's numeric `User` and the `ro` flags of its mounts are the input (`Container.numeric_user`, `Mount.is_read_only`).
+- Defense: a bind source must be readable by the service's uid and gid, and writable by them unless the mount is `read_only` (`ServiceRules._check_volumes`, `fileaccess.denied_access`). The check runs when the user is numeric, so for an image's own user it runs in the final check, after the user is pinned. For `docker run`, the container's numeric `User` and the `ro` flags of its mounts are the input (`Container.numeric_user`, `Mount.is_read_only`).
 - Known gaps: it judges the mounted path, not the files inside a directory; it ignores ACLs and mount flags; a source that does not exist is not judged (docker creates it as root).
 - Tests: unit `test_fileaccess.py`, `test_policy.py::test_a_bind_mount_that_the_services_ids_may_not_write_must_be_read_only`, `::test_a_bind_mount_that_the_services_ids_may_not_read_is_refused_even_read_only`, `test_mounts.py::test_a_mount_is_read_only_when_the_container_cannot_write_it`; e2e `test_e2e_compose_mounts.py::test_a_writable_bind_mount_that_the_users_ids_may_not_write_is_refused`, `::test_a_bind_mount_that_the_users_ids_may_not_read_is_refused_even_read_only` (not run here).
 

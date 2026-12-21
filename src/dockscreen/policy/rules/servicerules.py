@@ -245,7 +245,7 @@ class ServiceRules(RuleBase):
             if str(source).startswith("container:")
         ]
 
-    def _check_mounts(self, value: Any, service: JudgedService) -> list[str]:
+    def _check_volumes(self, value: Any, service: JudgedService) -> list[str]:
         """Checks a service's volumes. Returns their unknown keys and types, the bind mounts outside the
         mount roots, and the bind mounts that the service's uid and gid may not use.
 
@@ -407,7 +407,7 @@ SERVICE_CHECKS: dict[str, Check] = {
     **{key: _check_namespace(key) for key in NAMESPACE_KEYS if key != "network_mode"},
     "network_mode": ServiceRules._check_network_mode,
     "image": ServiceRules._check_image,
-    "volumes": ServiceRules._check_mounts,
+    "volumes": ServiceRules._check_volumes,
     "volumes_from": ServiceRules._check_volumes_from,
     "build": BuildRules._check_build,
     "env_file": _check_host_files("env_file"),
