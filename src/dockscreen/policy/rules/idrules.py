@@ -32,6 +32,7 @@ Allowed ids are:
 """
 
 from collections.abc import Collection, Iterable
+from enum import Enum
 from typing import NamedTuple
 
 from dockscreen.host import hostusers, idmapping
@@ -44,6 +45,26 @@ MAX_ID = 2**31 - 1
 
 # The hint that comes with a refusal of an id of the invoking user's: the way to allow it.
 ALLOW_ME_HINT = f"pass {commandline.ALLOW_ME_OPTION} to allow it"
+
+
+class IdKind(Enum):
+    """Enum of the kinds of id a container runs with, for judging each (IdRules.id_problem).
+
+    Attributes:
+    - label: how the problems name it
+    - base: "uid" or "gid", as the host's id mappings and subordinate ranges take it
+    - index: its place in a (uid, gid) pair
+    - account: what an account with the id is on this host: "user" or "group"
+    """
+    UID = ("uid", "uid", 0, "user")
+    GID = ("gid", "gid", 1, "group")
+    SUPPLEMENTARY_GID = ("supplementary gid", "gid", 1, "group")
+
+    def __init__(self, label: str, base: str, index: int, account: str) -> None:
+        self.label = label
+        self.base = base
+        self.index = index
+        self.account = account
 
 
 class IdFacts(NamedTuple):
@@ -76,63 +97,73 @@ class IdRules(RuleBase):
     own. UserRules applies these rules to the users of services and images.
     """
 
-    def _is_allowed_id(self, kind: str, value: int, allowed_pairs: Iterable[tuple[int, int]] = ()) -> bool:
-        """Tells whether value is an allowed id of kind ("uid" or "gid").
+    def _is_allowed_id(self, kind: IdKind, value: int, allowed_pairs: Iterable[tuple[int, int]] = ()
+                       ) -> bool:
+        """Tells whether value is an allowed id of kind.
 
         Allowed are the nobody range, and the ids of the default user, of the pairs in allowed_pairs, and of
         the invoking user if is_me_allowed is set.
         """
-        index = 0 if kind == "uid" else 1
         low, high = self.nobody_range
         pairs = [self.default_user, *allowed_pairs, *([self.ids.me] if self.ids.is_me_allowed else [])]
-        return low <= value <= high or any(pair[index] == value for pair in pairs)
+        return low <= value <= high or any(pair[kind.index] == value for pair in pairs)
 
-    def id_problem(self, kind: str, value: int, has_mounts: bool,
+    def id_problem(self, kind: IdKind, value: int, has_mounts: bool,
                    allowed_pairs: Iterable[tuple[int, int]] = ()) -> str | None:
         """Returns the reason that value may not be used as an id of kind, or None if it may.
 
         Parameters:
-        - kind: "uid", "gid" or "supplementary gid"
+        - kind: the kind of id
         - value: the id
         - has_mounts: the container has host mounts, which leaves only allowed ids
         - allowed_pairs: further allowed (uid, gid) pairs
         """
-        base = "uid" if kind == "uid" else "gid"
-        if self.ids.mapping.to_host(base, value) is None:
-            return (f"{kind} {value} is not mapped for the invoking user: "
-                    "/etc/subuid and /etc/subgid give too few ids")
+        subject = f"{kind.label} {value}"
+        if self.ids.mapping.to_host(kind.base, value) is None:
+            return (f"{subject} is not mapped for the invoking user: /etc/subuid and /etc/subgid give too "
+                    "few ids")
         # first: allowed ids such as the nobody user's usually exist on this host too
-        if self._is_allowed_id(base, value, allowed_pairs):
+        if self._is_allowed_id(kind, value, allowed_pairs):
             return None
         is_rootless = self.ids.mapping.is_rootless
         if value == 0 and is_rootless:
-            hint = self.ids.own_ids_hint
-            return f"{kind} 0 is you, because rootless docker maps container root to your ids" \
-                + (f"; {hint}" if hint else "")
+            return self._with_own_ids_hint(f"{subject} is you, because rootless docker maps container root "
+                                           "to your ids")
         if value == 0:
-            return f"{kind} 0 is root"
+            return f"{subject} is root"
         if value in ids.NO_ID:
-            return f"{kind} {value} means \"no id\" to many tools"
+            return f"{subject} means \"no id\" to many tools"
         if value > MAX_ID:
-            return f"{kind} {value} is above {MAX_ID}, the largest id docker accepts"
+            return f"{subject} is above {MAX_ID}, the largest id docker accepts"
         # before the account lookup, which finds the invoking user too, but cannot give the --allow-me hint
-        if value == self.ids.me[0 if base == "uid" else 1]:
-            hint = self.ids.own_ids_hint
-            return f"{kind} {value} is yours" + (f"; {hint}" if hint else "")
+        if value == self.ids.me[kind.index]:
+            return self._with_own_ids_hint(f"{subject} is yours")
         # container ids are not host ids with rootless docker, so neither accounts nor subordinate ranges
         # of this host say anything about them
-        accounts = self.ids.local_accounts
-        name = None if is_rootless else \
-            accounts.user_name(value) if base == "uid" else accounts.group_name(value)
-        if name is not None:
-            account = "user" if base == "uid" else "group"
-            return f"{kind} {value} exists on this host (local {account} {name})"
-        if not is_rootless and self.ids.subordinate.contains(base, value):
-            return f"{kind} {value} is in a subordinate id range of this host (rootless containers)"
+        if not is_rootless and (host_problem := self._host_id_problem(kind, subject, value)):
+            return host_problem
         if has_mounts:
             low, high = self.nobody_range
-            return f"{kind} {value} is not in the nobody range {low}-{high}, and there are host mounts"
+            return f"{subject} is not in the nobody range {low}-{high}, and there are host mounts"
         return None
+
+    def _host_id_problem(self, kind: IdKind, subject: str, value: int) -> str | None:
+        """Returns the reason that value may not be used as an id of kind because of what this host has: an
+        account with the id, or a subordinate range that holds it; None if it has neither. subject names the
+        id in the reason.
+        """
+        accounts = self.ids.local_accounts
+        name = accounts.user_name(value) if kind is IdKind.UID else accounts.group_name(value)
+        if name is not None:
+            return f"{subject} exists on this host (local {kind.account} {name})"
+        if self.ids.subordinate.contains(kind.base, value):
+            return f"{subject} is in a subordinate id range of this host (rootless containers)"
+        return None
+
+    def _with_own_ids_hint(self, problem: str) -> str:
+        """Returns problem, about one of the invoking user's own ids, with the way to allow them, if any."""
+        hint = self.ids.own_ids_hint
+        return f"{problem}; {hint}" if hint else problem
 
     def id_problems(self, uid: int | None, gid: int | None, supplementary: Iterable[int] = (),
                     has_mounts: bool = False, allowed_pairs: Collection[tuple[int, int]] = ()) -> list[str]:
@@ -143,7 +174,8 @@ class IdRules(RuleBase):
         - supplementary: the supplementary gids
         - has_mounts, allowed_pairs: as id_problem takes them
         """
-        checks = [("uid", uid), ("gid", gid), *(("supplementary gid", g) for g in supplementary)]
+        checks = [(IdKind.UID, uid), (IdKind.GID, gid),
+                  *((IdKind.SUPPLEMENTARY_GID, extra_gid) for extra_gid in supplementary)]
         problems = [self.id_problem(kind, value, has_mounts, allowed_pairs) for kind,
                     value in checks if value is not None]
         return [p for p in problems if p]
