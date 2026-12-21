@@ -19,6 +19,7 @@ from dockscreen.commands import (
     docker_run,
     docker_start,
     helptext,
+    ownoptions,
 )
 from dockscreen.host.runtime import Runtime
 from dockscreen.policy.report import Report
@@ -99,7 +100,7 @@ class DockerCommand:
             return Report.refusal(commandline.allow_me_refusal(judging_names)).show()
         if cli.is_bridge_allowed and not entry.judges_containers:
             return Report.refusal(commandline.allow_bridge_refusal(judging_names)).show()
-        runtime = self.runtime.with_command_line_options(cli)
+        runtime = ownoptions.apply(cli, self.runtime)
         if entry.requires_args and not cli.args:
             return PASSTHROUGH.gate(cli, runtime)
         return _gate(COMMANDS, cli, runtime)

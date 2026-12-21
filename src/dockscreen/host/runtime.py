@@ -14,16 +14,16 @@ from dockscreen.host import config, hostusers, idmapping
 from dockscreen.host.docker import Docker, DockerNotFoundError
 from dockscreen.model.settings import Config
 from dockscreen.util import messages
-from dockscreen.util.commandline import CommandLine
 
 
 class Runtime(NamedTuple):
     """Snapshot of the facts that dockscreen takes from the process it runs in, so that nothing below the
     entry points reads the environment, the config file or this host's accounts on its own. It holds the
     settings, the real docker, the host's accounts, and the invoking user's ids, environment and
-    directories.
+    directories, and what dockscreen's own options on the command line allow beyond the settings.
 
-    Instances come from load_runtime, at the entry point.
+    Instances come from load_runtime, at the entry point. The dispatchers apply the own options
+    (commands.ownoptions), with with_me_allowed and with_network_mode.
 
     Attributes:
     - settings: the invoking user's settings (Config)
@@ -37,8 +37,7 @@ class Runtime(NamedTuple):
     - home: the invoking user's home directory
     - cwd: the directory dockscreen was started in
     - is_me_allowed: whether the command line allows the invoking user's own ids (--allow-me), for the users
-      of the containers and services it judges. Set by the dispatchers (with_command_line_options), and read
-      by every policy the command builds (screen.Screener)
+      of the containers and services it judges; every policy the command builds reads it (screen.Screener)
     """
     settings: Config
     docker: Docker
@@ -69,14 +68,6 @@ class Runtime(NamedTuple):
         env, this process's own environment, stays as it is.
         """
         return self._replace(docker=self.docker.with_env(variables))
-
-    def with_command_line_options(self, cli: CommandLine) -> Self:
-        """Returns this runtime with dockscreen's own options on cli applied to everything the command judges:
-        --allow-me allows the invoking user's ids, and --allow-bridge adds "bridge" to network_modes
-        (with_network_mode). An option this runtime has already applied stays applied.
-        """
-        runtime = self.with_network_mode("bridge") if cli.is_bridge_allowed else self
-        return runtime._replace(is_me_allowed=self.is_me_allowed or cli.is_me_allowed)
 
     def with_me_allowed(self) -> Self:
         """Returns this runtime with the invoking user's own ids allowed, as --allow-me allows them."""

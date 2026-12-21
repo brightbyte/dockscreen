@@ -4,7 +4,7 @@ import subprocess
 import pytest
 from fakes import ME, FakeImages, compose_line, compose_project, make_runtime, make_screener, read_raw
 
-from dockscreen.commands import compose_run, compose_up
+from dockscreen.commands import compose_run, compose_up, ownoptions
 from dockscreen.host.docker import Docker
 from dockscreen.model.settings import Config, ConfigSection
 from dockscreen.policy.finding import Verdict
@@ -27,7 +27,7 @@ def up(argv, idx, runtime, is_me_allowed=False):
     line = commandline.CommandLine(argv[idx], argv[idx + 1:], argv[:idx], own, prefix=["compose"])
     # the dispatcher applies dockscreen's own options to the runtime before the gate runs
     gate = compose_run.gate if line.cmd == "run" else compose_up.gate
-    return gate(line, runtime.with_command_line_options(line))
+    return gate(line, ownoptions.apply(line, runtime))
 
 
 def last(recorder):

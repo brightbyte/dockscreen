@@ -20,6 +20,7 @@ from dockscreen.commands import (
     compose_run,
     compose_up,
     helptext,
+    ownoptions,
 )
 from dockscreen.host import shellenv
 from dockscreen.host.runtime import Runtime
@@ -99,7 +100,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     # UID and GID, for `user: "${UID}:${GID}"` in compose files. Only compose gets them, not this process.
     # With --skip-screening, compose does not get them either, since that option leaves compose as it is
     variables = shellenv.exported_variables(runtime.container_me)
-    runtime = runtime.with_docker_env(variables).with_command_line_options(cli)
+    runtime = ownoptions.apply(cli, runtime.with_docker_env(variables))
     return ComposeCommand(cli, runtime).dispatch()
 
 
