@@ -43,8 +43,9 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.fixture
-def webapp(world, ordinary_ids):
-    """Given the webapp, and the images it pulls: a registry out of reach skips the scenario."""
+def webapp(world, webapp_app):
+    """Given the webapp, its app image built, and the images it pulls: a registry out of reach skips the
+    scenario."""
     for image in (ALPINE, REDIS, NGINX):
         given_image(world, image)
     given_example_project(world, "webapp")

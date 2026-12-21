@@ -44,7 +44,9 @@ from steps import (
 pytestmark = pytest.mark.e2e
 
 # With docker's containerd image store, RepoDigests lists a digest under every name an image has, so a
-# local tag or build passes for having been pulled from that repository (docs/security-review.md).
+# local tag or build passes for having been pulled from that repository (docs/security-review.md, 1a; the
+# fixture local_name_proves_a_pull). The scenario with a locally tagged image fails on the classic store as
+# well, for a reason not yet known, so that one is expected to fail everywhere.
 LOCAL_NAME_PROVES_A_PULL = "a locally tagged or built image counts as pulled from its repository"
 
 
@@ -175,7 +177,7 @@ def test_an_image_section_does_not_apply_to_an_image_tagged_locally(world):
     then_nothing_handed_off(world)
 
 
-@pytest.mark.xfail(strict=True, reason=LOCAL_NAME_PROVES_A_PULL)
+@pytest.mark.usefixtures("local_name_proves_a_pull")
 def test_an_image_section_does_not_apply_to_an_image_another_service_builds(world):
     given_image(world, ALPINE)
     free = free_id(my_ids())

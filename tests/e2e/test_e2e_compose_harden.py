@@ -33,7 +33,7 @@ pytestmark = pytest.mark.e2e
 DEBUG = ("compose", "-f", "compose.yaml", "-f", "compose.debug.yaml")
 
 
-def test_harden_fixes_the_debug_override_so_that_the_audit_passes(world, ordinary_ids):
+def test_harden_fixes_the_debug_override_so_that_the_audit_passes(world, webapp_app):
     for image in (ALPINE, REDIS, NGINX):
         given_image(world, image)
     given_example_project(world, "webapp")

@@ -120,6 +120,10 @@ class RealDocker:
                               text=True, timeout=900)
         return Result(done.returncode, done.stdout, done.stderr)
 
+    def uses_containerd_image_store(self) -> bool:
+        """Tells whether the daemon stores images in containerd, rather than in its classic store."""
+        return "io.containerd.snapshotter" in self("info", "--format", "{{json .DriverStatus}}").stdout
+
     def remove_images(self, *images: str) -> None:
         """Removes the images that exist of these; the others are ignored."""
         for image in images:

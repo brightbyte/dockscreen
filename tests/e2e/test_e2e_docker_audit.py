@@ -32,10 +32,6 @@ from steps import (
 
 pytestmark = pytest.mark.e2e
 
-# With docker's containerd image store, RepoDigests lists a digest under every name an image has, so a
-# local tag or build passes for having been pulled from that repository (docs/security-review.md).
-LOCAL_NAME_PROVES_A_PULL = "a locally tagged or built image counts as pulled from its repository"
-
 
 def test_a_root_image_runs_as_the_default_user(world):
     given_image(world, ALPINE)
@@ -126,14 +122,16 @@ def test_a_network_of_this_directorys_project_passes_a_strict_audit_if_internal(
 
 def test_every_network_of_a_strict_audit_is_judged_not_only_the_first(world):
     given_image(world, ALPINE)
-    network = f"{world.name}_shared"
-    world.docker("network", "create", "--internal", "--label=dockscreen-e2e=1", network)
-    world.networks.append(network)
-    # docker 25 and later take --network more than once; docker records the later ones when it creates
-    # the container, before it starts
-    when_dockscreen(world, "--strict-screen", "audit", "--network=none", f"--network={network}", ALPINE,
+    listed, unlisted = f"{world.name}_listed", f"{world.name}_unlisted"
+    for network in (listed, unlisted):
+        world.docker("network", "create", "--internal", "--label=dockscreen-e2e=1", network)
+        world.networks.append(network)
+    given_config(world, f"external_networks = [{toml_string(listed)}]")
+    # docker 25 and later take --network more than once, for networks by name only; docker records the
+    # later ones when it creates the container, before it starts
+    when_dockscreen(world, "--strict-screen", "audit", f"--network={listed}", f"--network={unlisted}", ALPINE,
                     "true")
-    then_refused(world, f"external network {network!r} may belong to another project")
+    then_refused(world, f"external network {unlisted!r} may belong to another project")
 
 
 def test_an_image_from_an_unlisted_repository_fails_a_strict_audit(world):
@@ -226,7 +224,7 @@ def test_an_image_section_sets_the_user_of_an_image_pulled_from_its_repository(w
     then_said(world, "runs as 101:101, the user the config file sets for it")
 
 
-@pytest.mark.xfail(strict=True, reason=LOCAL_NAME_PROVES_A_PULL)
+@pytest.mark.usefixtures("local_name_proves_a_pull")
 def test_an_image_section_says_why_it_does_not_apply(world):
     given_image(world, ALPINE)
     world.docker("tag", ALPINE, "dockscreen-e2e/lookalike:1")

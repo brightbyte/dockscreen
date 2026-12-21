@@ -32,6 +32,7 @@ from realdocker import (
     STRANGER_IMAGE,
     SUBORDINATE_IMAGE,
     SYSTEM_CONFIG,
+    WEBAPP_APP,
     PreconditionWarning,
     RealDocker,
     find_docker,
@@ -106,6 +107,44 @@ def _build_app(docker, pulled, tag, uid, gid):
                    str(PROJECTS / "webapp"))
     assert built.status == 0, built.stderr
     return tag
+
+
+@pytest.fixture(scope="session")
+def webapp_app(docker, pulled, ordinary_ids):
+    """The webapp's app image, as `docker compose build` would build it for the invoking user: dockscreen
+    builds only when the command line asks, so a scenario that audits or starts the webapp needs it built.
+    """
+    return _build_app(docker, pulled, WEBAPP_APP, *ordinary_ids)
+
+
+@pytest.fixture(scope="session")
+def ssh_agent_socket(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """The socket of an SSH agent: the host's, or one started for the session. `buildx bake --print` fails
+    on a target with `ssh = ["default"]` when no agent is there.
+    """
+    if HOST_ENV.get("SSH_AUTH_SOCK"):
+        yield HOST_ENV["SSH_AUTH_SOCK"]
+        return
+    require(shutil.which("ssh-agent") is not None, "no SSH agent is running and ssh-agent is not installed")
+    socket_path = tmp_path_factory.mktemp("ssh-agent") / "socket"
+    started = subprocess.run(["ssh-agent", "-s", "-a", str(socket_path)], capture_output=True, text=True,
+                             check=True)
+    agent_pid = started.stdout.split("SSH_AGENT_PID=")[1].split(";")[0]
+    yield str(socket_path)
+    # ssh-agent -k stops the agent that SSH_AGENT_PID names, which is the one started above
+    subprocess.run(["ssh-agent", "-k"], env={**HOST_ENV, "SSH_AGENT_PID": agent_pid}, capture_output=True,
+                   check=False)
+
+
+@pytest.fixture
+def local_name_proves_a_pull(request: pytest.FixtureRequest, docker: RealDocker) -> None:
+    """Marks the scenario as an expected failure where the daemon uses the containerd image store. There,
+    RepoDigests lists a digest under every name an image has, so a local tag or build passes for having been
+    pulled from that repository (docs/security-review.md, 1a). The classic store does not do this.
+    """
+    if docker.uses_containerd_image_store():
+        request.applymarker(pytest.mark.xfail(
+            strict=True, reason="a locally tagged or built image counts as pulled from its repository"))
 
 
 @pytest.fixture(scope="session")

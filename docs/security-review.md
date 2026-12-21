@@ -18,7 +18,7 @@ Fix: refuse them in the raw config, or document them as out of scope.
 
 `sections.section_for` takes an entry in `RepoDigests` for the repository as proof that the image was pulled from there. With docker's containerd image store, `RepoDigests` lists a digest under every name the image has. So `docker tag`, or a build with `image: mariadb:x`, gives the image such a digest. A project can build an image under the name of a repository that the config file has a section for. A second service, which does not build, can then run that image as the section's user, with host mounts.
 
-Seen in the end-to-end tests, for a tagged and for a built image: `test_e2e_compose_images.py` and `test_e2e_docker_audit.py` have the scenarios, marked as expected failures until this is fixed. The classic image store does not do this (unverified).
+Seen in the end-to-end tests, for a tagged and for a built image: `test_e2e_compose_images.py` and `test_e2e_docker_audit.py` have the scenarios, marked as expected failures with the containerd store until this is fixed. On GitHub's runners, which use the classic store, the scenarios with a built image (compose) and with a tagged image (`docker audit`) pass, so the classic store does not do this. The compose scenario with a tagged image fails there too, for a reason not yet known.
 
 Fix: a proof that a local name cannot fake, for example that the digest is known to the registry, or not trusting `RepoDigests` with the containerd store.
 

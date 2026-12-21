@@ -14,6 +14,7 @@ A refused bake builds nothing; the one that passes is held back before it builds
 import pytest
 from realdocker import ALPINE, require
 from steps import (
+    given_env,
     given_example_project,
     given_file,
     given_image,
@@ -31,9 +32,11 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.fixture
-def bakefile(world):
-    """Returns given(target body), which writes a docker-bake.hcl with one target, `app`, set up so."""
+def bakefile(world, ssh_agent_socket):
+    """Returns given(target body), which writes a docker-bake.hcl with one target, `app`, set up so. An SSH
+    agent is there, since `--print` fails on an ssh entry without one."""
     require(world.docker("buildx", "version").status == 0, "docker buildx is not installed")
+    given_env(world, SSH_AUTH_SOCK=ssh_agent_socket)
     given_file(world, "Dockerfile", f"FROM {ALPINE}\n")
 
     def given(body: str) -> None:

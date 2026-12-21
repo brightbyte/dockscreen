@@ -198,7 +198,7 @@ def test_a_daemon_that_may_not_be_this_hosts_is_refused(world):
     then_nothing_acquired(world)
 
 
-def test_the_example_webapp_runs_with_allow_me_as_checked(world, ordinary_ids):
+def test_the_example_webapp_runs_with_allow_me_as_checked(world, webapp_app, ordinary_ids):
     for image in (ALPINE, "redis:7.4-alpine", "nginx:1.27-alpine"):
         given_image(world, image)
     given_example_project(world, "webapp")
