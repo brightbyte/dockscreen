@@ -125,8 +125,6 @@ def with_output(text: object) -> str:
 
 
 _is_helpful = False
-_has_hidden_help = False
-HELPFUL_HINT = "--helpful adds advice to these messages"
 
 
 def set_helpful(is_helpful: bool) -> None:
@@ -201,7 +199,6 @@ def _wrap(text: str | HasMark, width: int | None, should_colour: bool) -> list[s
     tells whether to colour the mark.
     """
     if isinstance(text, HasMark):
-        _note_hidden_help(text)
         lead, body = f"{text.mark} ", printable_text(text.display_text)
     else:
         lead, body = "", printable_text(text)
@@ -222,27 +219,8 @@ def _paint(line: object, stream: TextIO) -> str:
     """
     if not isinstance(line, HasMark):
         return printable_text(line)
-    _note_hidden_help(line)
     mark = _colour(line.mark) if _wants_colour(stream) else line.mark
     return f"{mark} {printable_text(line.display_text)}"
-
-
-def _note_hidden_help(line: object) -> None:
-    """Records that a line was printed without its help, because helpful mode is off (print_helpful_hint)."""
-    global _has_hidden_help
-    if help_of(line) and not _is_helpful:
-        _has_hidden_help = True
-
-
-def print_helpful_hint() -> None:
-    """Prints a hint at --helpful if a message since the last hint was printed without its help, so that the
-    hint shows only where it would add something. Callers print it before docker takes over the terminal,
-    and when dockscreen ends.
-    """
-    global _has_hidden_help
-    if _has_hidden_help:
-        _has_hidden_help = False
-        print_notice(Message(HINT, HELPFUL_HINT))
 
 
 def _colour(mark: Mark) -> str:
