@@ -72,6 +72,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     - own_networks: by name, the networks of the current directory's compose project that a container may
       join as that project's services do, with whether each is internal (screen.containerscreening)
     - image_repos: the repositories services may pull images from; empty for any (config file)
+    - allowed_users: the (uid, gid) pairs whose ids are allowed ids besides the nobody range, the default
+      user and the configured user (allowed_users in the config file)
     - configured_user: the user the config file sets for this service (its image's or project's, or the top
       level's), whose uid and gid are allowed ids for the service too, whoever names them; None if none
     - section: the image section of the config file that applies to this policy's image, or the reason that
@@ -95,6 +97,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     own_networks: Mapping[str, bool] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
     image_repos: tuple = ()
     configured_user: tuple | None = None
+    allowed_users: tuple = ()
     nobody_range: tuple[int, int] = Config().nobody_range
     default_user: tuple[int, int] = Config().default_user
     default_home: str = Config().default_home
@@ -117,7 +120,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         return cls(ids, settings.mount_dirs, config_file=config_file, nobody_range=settings.nobody_range,
                    security_opts=settings.security_opts, network_modes=settings.network_modes,
                    external_networks=settings.external_networks, image_repos=settings.image_repos,
-                   configured_user=settings.user,
+                   configured_user=settings.user, allowed_users=settings.allowed_users,
                    default_user=settings.default_user, default_home=settings.default_home,
                    default_origin=_origin_of(settings, "default_user"))
 

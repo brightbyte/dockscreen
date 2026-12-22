@@ -26,6 +26,14 @@ A project mounts its own directory, or a `mount_dirs` entry, with the uid that a
 - Known gaps: it judges the mounted path, not the files inside a directory; it ignores ACLs and mount flags; a source that does not exist is not judged (docker creates it as root).
 - Tests: unit `test_fileaccess.py`, `test_policy.py::test_a_bind_mount_that_the_services_ids_may_not_write_must_be_read_only`, `::test_a_bind_mount_that_the_services_ids_may_not_read_is_refused_even_read_only`, `test_mounts.py::test_a_mount_is_read_only_when_the_container_cannot_write_it`; e2e `test_e2e_compose_mounts.py::test_a_writable_bind_mount_that_the_users_ids_may_not_write_is_refused`, `::test_a_bind_mount_that_the_users_ids_may_not_read_is_refused_even_read_only` (not run here).
 
+### H1b. Files in a bind mount that the invoking user cannot change or delete
+
+A container writes into a writable bind mount, such as a directory the user made world-writable for it. The files and directories it creates there belong to its uid and gid, with the modes its umask gives. If the invoking user is neither that uid nor in that group, they can read the files at best, and cannot change them, or delete anything inside a directory the container created.
+
+- Defense: a writable bind mount is refused unless the container's uid, as the host sees it, is the invoking user's, or its gid is one of the invoking user's groups (`IdFacts.relation_to`, `ServiceRules._check_volumes`). A read-only mount is not affected. Under rootless docker only container root is the invoking user. A command line's mounts are trusted, as its other requests are: `audit` points them out, and `--strict-screen` refuses them.
+- Known gaps: in the group case the container's own umask decides whether the group may change the files: docker gives 0022, which leaves them read-only to the group, and dockscreen does not set a umask ([FUTURE.md](../FUTURE.md)); a named volume whose `driver_opts` bind a host path is not judged by this rule.
+- Tests: unit `test_policy.py::test_a_writable_bind_mount_needs_a_user_whose_files_the_invoking_user_can_manage`, `test_idrules.py::test_a_user_relates_to_the_invoking_user_by_uid_and_then_by_group`.
+
 ### H2. A named volume that is a host mount
 
 ```yaml

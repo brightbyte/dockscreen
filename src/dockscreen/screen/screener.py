@@ -61,7 +61,7 @@ class Screener(NamedTuple):
         """
         runtime = self.runtime
         return idrules.IdFacts(runtime.container_me, runtime.is_me_allowed, runtime.accounts,
-                               runtime.subordinate, runtime.mapping, self.own_ids_hint)
+                               runtime.subordinate, runtime.mapping, runtime.groups, self.own_ids_hint)
 
     @property
     def local_accounts(self) -> hostusers.HostAccounts:

@@ -6,6 +6,7 @@ import pytest
 
 from dockscreen.host import config
 from dockscreen.model.settings import Config, ConfigSection
+from dockscreen.policy import sections
 
 
 def write(path, text, mode=0o600):
@@ -35,6 +36,7 @@ user = "4100:4101"
 default_user = "4000:4001"
 default_home = "/var/empty"
 nobody_range = [70000, 70010]
+allowed_users = ["1002:1000"]
 mount_dirs = ["/data"]
 security_opts = ["seccomp=/etc/docker/strict.json"]
 network_modes = ["bridge"]
@@ -56,6 +58,7 @@ security_opts = ["apparmor=acme"]
 [projects."/home/me/src/shop"]
 default_user = "5000:5000"
 nobody_range = [80000, 80010]
+allowed_users = ["1003:1000"]
 network_modes = ["host"]
 external_networks = ["shop_egress"]
 image_repos = ["registry.shop.example/*"]
@@ -65,6 +68,7 @@ image_repos = ["registry.shop.example/*"]
     assert settings.default_user == (4000, 4001)
     assert settings.default_home == "/var/empty"
     assert settings.nobody_range == (70000, 70010)
+    assert settings.allowed_users == ((1002, 1000),)
     assert settings.mount_dirs == ("/data",)
     assert settings.security_opts == ("seccomp=/etc/docker/strict.json",)
     assert settings.network_modes == ("bridge",)
@@ -80,6 +84,7 @@ image_repos = ["registry.shop.example/*"]
         "ghcr.io/acme/tool": ConfigSection(default_home="")}  # "" is a choice: no HOME
     assert dict(settings.projects) == {
         "/home/me/src/shop": ConfigSection(default_user=(5000, 5000), nobody_range=(80000, 80010),
+                                           allowed_users=((1003, 1000),),
                                            network_modes=("host",), external_networks=("shop_egress",),
                                            image_repos=("registry.shop.example/*",))}
 
@@ -120,6 +125,10 @@ user = "5000:5000"
     ('[projects."/srv/shop"]\nnobody_range = [0, 10]',
      "projects '/srv/shop' nobody_range must be [low, high]"),
     ('mount_dirs = ["relative"]', "mount_dirs must be a list of absolute paths"),
+    ('allowed_users = "1002:1000"', 'allowed_users must be a list of "uid:gid"'),
+    ('allowed_users = ["agent"]', 'allowed_users must be "uid:gid" with numeric ids'),
+    ('[images.mariadb]\nallowed_users = ["1002:1000"]',
+     "images 'mariadb' allowed_users applies to projects, not images"),
     ('docker = "docker"', "docker must be an absolute path"),
     ('subnet_pool = "10.77.0.0/25"', "subnet_pool must be an IPv4 network of /24 or wider"),
     ('subnet_pool = "fd00::/48"', "subnet_pool must be an IPv4 network"),
@@ -213,15 +222,14 @@ def test_the_template_examples_are_valid_settings(tmp_path):
     path = tmp_path / "config.toml"
     config._create_user_file(str(path))
     text = path.read_text()
-    empty_lists = ("#mount_dirs = []\n", "#security_opts = []\n", "#network_modes = []\n",
-                   "#external_networks = []\n", "#image_repos = []\n")
-    for empty in empty_lists:
-        text = text.replace(empty, "")
+    for key in sections.LIST_KEYS:  # each list's default, `[]`, comes before its example
+        text = text.replace(f"#{key} = []\n", "")
     # settings and section headers are commented out as `#key` and `#[section]`, prose as `# text`
     path.write_text("\n".join(line[1:] if line.startswith("#") and not line.startswith("# ") else line
                               for line in text.splitlines()))
     settings = load(str(path))
     assert settings.mount_dirs == ("/srv/shared-data",)
+    assert settings.allowed_users == ((1002, 1000),)
     assert settings.network_modes == ("bridge",)
     assert settings.external_networks == ("shared_egress",)
     assert settings.image_repos == ("docker.io/library/*", "docker-registry.wikimedia.org/*")

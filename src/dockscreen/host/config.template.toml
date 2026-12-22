@@ -19,6 +19,13 @@
 # Ids any project or image may use, with or without host mounts (inclusive).
 #nobody_range = [65530, 65534]
 
+# Further users whose ids any project or image may use, mounts or not, and a command line under
+# --strict-screen too, as numeric "uid:gid": an agent's account, say. Each id is allowed on its own:
+# "1002:1000" allows uid 1002 and gid 1000. Such ids may own files on this host, and a container that runs
+# with them can change those files in what it mounts. Not in image sections.
+#allowed_users = []
+#allowed_users = ["1002:1000"]
+
 # Absolute directories, besides the project, that bind mounts may come from.
 #mount_dirs = []
 #mount_dirs = ["/srv/shared-data"]

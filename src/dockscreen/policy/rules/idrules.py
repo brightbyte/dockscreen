@@ -67,6 +67,15 @@ class IdKind(Enum):
         self.account = account
 
 
+class UserRelation(Enum):
+    """Enum of how the user of a container relates to the invoking user, which decides whether the invoking
+    user can manage the files that the container writes into host mounts (IdFacts.relation_to).
+    """
+    SAME_USER = "same user"  # the invoking user owns the files
+    SHARED_GROUP = "shared group"  # the files' group is one of the invoking user's groups
+    UNRELATED = "unrelated"  # only the mode bits for others apply to the invoking user
+
+
 class IdFacts(NamedTuple):
     """Value object for the facts that the id rules (IdRules.id_problems) judge uids and gids by, besides
     the settings of the config file, which the policy holds. The facts are the invoking user's ids and whether
@@ -81,6 +90,7 @@ class IdFacts(NamedTuple):
     - local_accounts: the accounts on this host (HostAccounts)
     - subordinate: the ranges in /etc/subuid and /etc/subgid (SubordinateRanges)
     - mapping: the translation of container ids to host ids on the daemon (IdMapping)
+    - groups: the invoking user's groups on this host, the primary gid included (Runtime.groups)
     - own_ids_hint: the command's way to allow the invoking user's ids, given after refusing them; empty if
       the command has no way
     """
@@ -89,7 +99,17 @@ class IdFacts(NamedTuple):
     local_accounts: hostusers.HostAccounts
     subordinate: hostusers.SubordinateRanges
     mapping: idmapping.IdMapping
+    groups: frozenset[int]
     own_ids_hint: str = ALLOW_ME_HINT
+
+    def relation_to(self, host_user: tuple[int, int]) -> UserRelation:
+        """Returns how a process with host_user, a (uid, gid) as this host sees it, relates to the invoking
+        user, by the files it creates: they are the invoking user's own, or of one of the invoking user's
+        groups, or neither.
+        """
+        if host_user[0] == self.mapping.me[0]:
+            return UserRelation.SAME_USER
+        return UserRelation.SHARED_GROUP if host_user[1] in self.groups else UserRelation.UNRELATED
 
 
 class IdRules(RuleBase):
@@ -101,11 +121,12 @@ class IdRules(RuleBase):
                        ) -> bool:
         """Tells whether value is an allowed id of kind.
 
-        Allowed are the nobody range, and the ids of the default user, of the pairs in allowed_pairs, and of
-        the invoking user if is_me_allowed is set.
+        Allowed are the nobody range, and the ids of the default user, of the configured allowed_users, of
+        the pairs in allowed_pairs, and of the invoking user if is_me_allowed is set.
         """
         low, high = self.nobody_range
-        pairs = [self.default_user, *allowed_pairs, *([self.ids.me] if self.ids.is_me_allowed else [])]
+        pairs = [self.default_user, *self.allowed_users, *allowed_pairs,
+                 *([self.ids.me] if self.ids.is_me_allowed else [])]
         return low <= value <= high or any(pair[kind.index] == value for pair in pairs)
 
     def id_problem(self, kind: IdKind, value: int, has_mounts: bool,
