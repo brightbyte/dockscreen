@@ -35,6 +35,15 @@ def test_a_command_line_is_split_at_its_command(argv, split):
     assert (line.lead_args, line.cmd, line.args) == split
 
 
+@pytest.mark.parametrize("args", [["--force-user", "1002:1000"], ["--force-user=1002:1000"]])
+def test_an_own_option_with_a_value_is_taken_out_with_its_value(args):
+    compose = docker_line("compose", *args, "-f", "a.yml", "up", "-d").subcommand(
+        docker_compose.GLOBAL_OPTS_WITH_VALUE, docker_compose.OWN_OPTIONS,
+        own_value_opts=docker_compose.OWN_VALUE_OPTIONS)
+    assert compose.forced_user == "1002:1000"
+    assert compose.full_argv == ["compose", "-f", "a.yml", "up", "-d"]
+
+
 def test_a_subcommand_keeps_the_options_given_before_it_and_knows_what_came_before():
     line = docker_line("--allow-me", "-H", "unix:///s", "compose", "--helpful", "-f", "a.yml", "up", "-d")
     compose = line.subcommand(docker_compose.GLOBAL_OPTS_WITH_VALUE, docker_compose.OWN_OPTIONS)

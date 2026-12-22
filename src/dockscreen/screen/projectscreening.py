@@ -169,6 +169,8 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     is_remote_daemon = is_remote(args, runtime.docker)
     project_policy = Screener(runtime).policy(inspected_project.directory)
     hardening_patch = hardening.changes(inspected_project, project_policy)
+    if runtime.forced_user is not None:
+        hardening_patch += runoptions.forced_user_patch(inspected_project, runtime.forced_user)
     hardened_project = hardening_patch.apply_to(inspected_project)
     if hostgateway.needs_addresses(hardened_project):
         space = _address_space(runtime, is_remote_daemon)

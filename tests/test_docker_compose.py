@@ -168,6 +168,30 @@ def test_allow_me_before_the_subcommand_reaches_the_checks_and_not_compose(tmp_p
     assert recorder.children[-1][-1] == "up" and runtime.docker.forwarded == []
 
 
+def test_force_user_runs_every_service_as_that_user_whatever_the_project_or_image_chooses(tmp_path):
+    chosen = {"name": "proj", "services": {"web": {"image": "x:1", "user": "65534:65534"},
+                                           "db": {"image": "x:1"}}}  # db runs as its image's user
+    runtime, recorder = compose_project(tmp_path, chosen)
+
+    assert docker_dispatch(["compose", "--force-user", "1002:4343", "up", "-d", "web"], runtime) == 0
+
+    services = recorder.configs[-1]["services"]
+    assert {name: service["user"] for name, service in services.items()} == {
+        "web": "1002:4343", "db": "1002:4343"}  # compose may start db for web, too
+
+
+@pytest.mark.parametrize("argv", [
+    ["compose", "--force-user", "app", "up"],  # a name: docker and dockscreen might read it differently
+    ["compose", "--force-user=1002", "up"],  # a uid alone takes its gid from the image
+    ["compose", "--force-user", "1002:4343", "ps"],  # runs no service of the project
+])
+def test_force_user_is_refused_unless_numeric_and_before_a_command_that_runs_services(
+        runtime, forwarded, capsys, argv):
+    assert docker_dispatch(argv, runtime) == 1
+    assert "--force-user takes a numeric uid:gid, and only before compose up," in capsys.readouterr().err
+    assert forwarded == []
+
+
 def test_as_me_before_the_subcommand_is_refused(runtime, forwarded, capsys):
     assert docker_dispatch(["compose", "--as-me", "up"], runtime) == 2
     assert "--as-me goes after run or exec" in capsys.readouterr().err and forwarded == []

@@ -1,6 +1,10 @@
-"""This module provides functions for turning the options of `docker compose run` into substitutions on the
-service it runs, with the command line as their origin, so that the policy can judge the service as it will
-run.
+"""This module provides functions for turning the options of `docker compose run`, and dockscreen's own
+--force-user, into substitutions on the services they change, with the command line as their origin, so
+that the policy can judge the services as they will run.
+
+--force-user gives every service of the project a user, whatever the project or its images choose
+(forced_user_patch). It is a user from the command line, which the policy trusts: what the id rules object
+to in it is a warning, not a refusal.
 
 Compose applies these options to the service itself, from the command line, after reading the project:
 `--user` replaces the service's user; `-v` adds a mount; `--cap-add` and `--cap-drop` each add to their own
@@ -19,13 +23,24 @@ from typing import Any
 
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.origin import Origin
-from dockscreen.model.project import Service
-from dockscreen.policy.projectpatch import ProjectPatch, Substitution
+from dockscreen.model.project import Project, Service
+from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
 from dockscreen.screen import userargs
+from dockscreen.util import commandline, ids
 
 USER = ("--user", "-u")
 VOLUME = ("--volume", "-v")
 ENV_FILE = ("--env-from-file",)
+
+
+def forced_user_patch(project: Project, user: tuple[int, int]) -> ProjectPatch:
+    """Returns the patch that sets the user of every service of project to user, a (uid, gid), as
+    --force-user forces it.
+    """
+    user_spec = ids.format_user(user)
+    group = SubstitutionGroup(f"services {{names}} run as {user_spec} ({commandline.FORCE_USER_OPTION})")
+    return ProjectPatch.of([Substitution(service.name, "user", user_spec, group=group,
+                                         origin=Origin.COMMAND_LINE) for service in project.services])
 
 
 def substitutions(user_args: userargs.UserArgs[str], service: Service, runtime: Runtime) -> ProjectPatch:

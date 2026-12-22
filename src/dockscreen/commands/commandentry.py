@@ -31,6 +31,8 @@ class CommandEntry(NamedTuple):
     - requires_args: whether the command needs arguments; without them it goes to the real docker, which
       says what is missing
     - is_container_command: whether `docker container NAME` is the same command
+    - takes_forced_user: whether the command runs services of a compose project, so that --force-user
+      sets their user
     """
     gate: Gate
     help: Callable[[str], HelpTopic] | None = None
@@ -39,6 +41,7 @@ class CommandEntry(NamedTuple):
     alias_of: str | None = None
     requires_args: bool = False
     is_container_command: bool = False
+    takes_forced_user: bool = False
 
 
 def _hand_on(cli: CommandLine, runtime: Runtime) -> NoReturn:

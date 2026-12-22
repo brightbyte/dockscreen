@@ -97,6 +97,9 @@ def docker_options(strict_commands: Sequence[str], allow_option_commands: Sequen
 COMPOSE_OPTIONS = (
     HelpOption(commandline.ALLOW_BRIDGE_OPTION, "Let the project's networks reach outside it, for this run"),
     HelpOption(commandline.ALLOW_ME_OPTION, "Allow services to run as you"),
+    HelpOption(commandline.FORCE_USER_OPTION,
+               "Run every service as this numeric uid:gid, whatever the project or its images choose "
+               "(up, create, audit)", value="string"),
     HelpOption(commandline.HELPFUL_OPTION,
                "Also show advice on each message (also --verbose, which is not passed on)"),
     HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),

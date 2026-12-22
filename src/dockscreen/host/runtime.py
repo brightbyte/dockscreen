@@ -39,6 +39,8 @@ class Runtime(NamedTuple):
     - cwd: the directory dockscreen was started in
     - is_me_allowed: whether the command line allows the invoking user's own ids (--allow-me), for the users
       of the containers and services it judges; every policy the command builds reads it (screen.Screener)
+    - forced_user: the (uid, gid) that every service of a compose project runs as (--force-user), whatever
+      the project or its images choose; None to leave the user to them
     """
     settings: Config
     docker: Docker
@@ -51,6 +53,7 @@ class Runtime(NamedTuple):
     home: str
     cwd: str
     is_me_allowed: bool = False
+    forced_user: tuple[int, int] | None = None
 
     @property
     def container_me(self) -> tuple[int, int]:
@@ -70,6 +73,12 @@ class Runtime(NamedTuple):
         env, this process's own environment, stays as it is.
         """
         return self._replace(docker=self.docker.with_env(variables))
+
+    def with_forced_user(self, user: tuple[int, int]) -> Self:
+        """Returns this runtime with user, a (uid, gid), as the user of every service, as --force-user
+        forces it.
+        """
+        return self._replace(forced_user=user)
 
     def with_me_allowed(self) -> Self:
         """Returns this runtime with the invoking user's own ids allowed, as --allow-me allows them."""

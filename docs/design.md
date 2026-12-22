@@ -137,6 +137,7 @@ A project section (`[projects."DIRECTORY"]`) applies when the project directory 
 | `--as NAME` | the same | `--user=uid:gid` of that account on this host |
 | `--as-me` | the same | `--user=` my `uid:gid` |
 | `--allow-me` | before the compose subcommand, or before `run`, `create`, `start`, `restart` and `audit`; `exec` and the other docker commands refuse it | me becomes an allowed id: in `user:` (literal, name or `${UID}`), and as an image's own user |
+| `--force-user uid:gid` | before the compose subcommand, for `up`, `create`, `audit` (and `watch`, `scale`); every other subcommand refuses it | every service of the project runs as that user, whatever the project or its images choose; a user from the command line, which the policy trusts: what the id rules object to in it, such as a local account, is a warning, and `allowed_users` accepts it (`runoptions.forced_user_patch`) |
 
 `--as`, `--as-me` and `--allow-me` are dockscreen's own: docker and compose never see them. The user options go after the subcommand and before the image, service or container.
 

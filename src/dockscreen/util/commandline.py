@@ -33,7 +33,8 @@ The helpers are not full parsers: each one knows only the options that take a va
 given. The callers handle the result so that a misreading leads to a refusal, or changes nothing.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from types import MappingProxyType
 
 from dockscreen.util import messages
 
@@ -43,6 +44,7 @@ ALLOW_BRIDGE_OPTION = "--allow-bridge"
 AS_OPTION = "--as"
 AS_ME_OPTION = "--as-me"
 STRICT_SCREEN_OPTION = "--strict-screen"
+FORCE_USER_OPTION = "--force-user"
 # The warnings that --skip-screening has turned screening off for a command.
 SKIP_SCREENING_WARNINGS = (f"{SKIP_SCREENING_OPTION} given: screening is disabled.",
                            "nothing in this command is checked, and no defaults are added.")
@@ -86,10 +88,19 @@ def listing(names: Sequence[str]) -> str:
     return " and ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
 
 
-def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts: Collection[str] = ()
-               ) -> tuple[str | None, tuple[str, ...], tuple[str, ...], frozenset[str]]:
+def force_user_refusal(supported_commands: Sequence[str]) -> str:
+    """Returns the refusal of --force-user with a value that is not a numeric uid:gid, or before a command
+    that does not support it, naming supported_commands.
+    """
+    return f"{FORCE_USER_OPTION} takes a numeric uid:gid, and only before {listing(supported_commands)}"
+
+
+def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts: Collection[str] = (),
+                own_value_opts: Collection[str] = ()
+                ) -> tuple[str | None, tuple[str, ...], tuple[str, ...], frozenset[str], dict[str, str]]:
     """Splits argv at its command and returns (command, arguments after it, options before it, own options
-    taken out). The command is None, and the arguments are empty, if argv has no command before `--`.
+    taken out, the values of own options taken out). The command is None, and the arguments are empty, if
+    argv has no command before `--`.
 
     Only the own options before the command are taken out; the own options after the command, and any after
     `--`, stay.
@@ -99,16 +110,26 @@ def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts:
     - value_opts: the options before the command that take the next token as their value, which is then
       not the command
     - own_opts: dockscreen's own options, to take out of those before the command
+    - own_value_opts: dockscreen's own options that take a value, as `--opt value` or `--opt=value`, to take
+      out of those before the command; one without a value gets ""
     """
     taken_options: set[str] = set()
+    taken_values: dict[str, str] = {}
     kept_args: list[str] = []
     i = 0
     while i < len(argv):
         token = argv[i]
+        name, equals_sign, value = token.partition("=")
         if token == "--":
             break
         if token in own_opts:
             taken_options.add(token)
+            i += 1
+        elif name in own_value_opts:
+            if not equals_sign:
+                i += 1
+                value = argv[i] if i < len(argv) else ""
+            taken_values[name] = value
             i += 1
         elif token in value_opts:
             kept_args += argv[i:i + 2]
@@ -121,10 +142,10 @@ def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts:
     remaining_args = (*kept_args, *argv[i:])
     subcommand_index = _find_subcommand(remaining_args, value_opts)
     if subcommand_index is None:
-        return None, (), remaining_args, frozenset(taken_options)
+        return None, (), remaining_args, frozenset(taken_options), taken_values
     subcommand = remaining_args[subcommand_index]
     lead_args, args = remaining_args[:subcommand_index], remaining_args[subcommand_index + 1:]
-    return subcommand, args, lead_args, frozenset(taken_options)
+    return subcommand, args, lead_args, frozenset(taken_options), taken_values
 
 
 class CommandLine:
@@ -143,12 +164,15 @@ class CommandLine:
     - args: the arguments after the command; empty if there is none
     - own_args: dockscreen's own options that were given, at this level or a level before it; none of them
       is in argv
+    - own_values: the values of dockscreen's own options that take one, by option, given at this level or
+      a level before it; none of them is in argv
     - prefix: the docker command line before this level, up to and including the command it belongs to
       (`compose` for compose's command line); empty for docker's own
     """
 
     def __init__(self, cmd: str | None, args: Collection[str], lead_args: Collection[str] = (),
-                 own_args: Collection[str] = (), prefix: Collection[str] = ()) -> None:
+                 own_args: Collection[str] = (), prefix: Collection[str] = (),
+                 own_values: Mapping[str, str] | None = None) -> None:
         """Holds a command line that is already split.
 
         Parameters:
@@ -157,12 +181,14 @@ class CommandLine:
         - lead_args: the options before the command
         - own_args: dockscreen's own options that were given
         - prefix: the docker command line before this level (prefix in the class docstring)
+        - own_values: the values of dockscreen's own options that take one, by option; None for none
         """
         self.cmd = cmd
         self.args = tuple(args)
         self.lead_args = tuple(lead_args)
         self.own_args = frozenset(own_args)
         self.prefix = tuple(prefix)
+        self.own_values = MappingProxyType(dict(own_values or {}))
 
     def has_own(self, option: str) -> bool:
         """Tells whether option, one of dockscreen's own, was given."""
@@ -216,12 +242,17 @@ class CommandLine:
         return self.has_own(STRICT_SCREEN_OPTION)
 
     @property
+    def forced_user(self) -> str | None:
+        """Returns the user that --force-user gives, as given; None if it was not given."""
+        return self.own_values.get(FORCE_USER_OPTION)
+
+    @property
     def is_helpful(self) -> bool:
         """Tells whether --helpful or --verbose was given."""
         return self.has_own(HELPFUL_OPTION) or self.has_own(VERBOSE_OPTION)
 
     def subcommand(self, value_opts: Collection[str] = (), own_opts: Collection[str] = (),
-                   should_inherit_lead: bool = False) -> "CommandLine":
+                   should_inherit_lead: bool = False, own_value_opts: Collection[str] = ()) -> "CommandLine":
         """Returns the command line of the command, read from the arguments after it. For example, it returns
         `up -d` for the `compose -f a.yml up -d` of `docker compose -f a.yml up -d`.
 
@@ -235,13 +266,16 @@ class CommandLine:
         - value_opts: the command's options that take the next token as their value
         - own_opts: dockscreen's own options, to take out of those before its command
         - should_inherit_lead: whether the subcommand replaces this command, keeping the options before it
+        - own_value_opts: dockscreen's own options that take a value, to take out of those before its command
         """
-        cmd, args, lead_args, taken_options = _split_argv(self.args, value_opts, own_opts)
+        cmd, args, lead_args, taken_options, taken_values = _split_argv(self.args, value_opts, own_opts,
+                                                                        own_value_opts)
+        own_values = {**self.own_values, **taken_values}
         if should_inherit_lead:
             return CommandLine(cmd, args, [*self.lead_args, *lead_args], self.own_args | taken_options,
-                               self.prefix)
+                               self.prefix, own_values)
         prefix = [*self.prefix, *self.lead_args, *([self.cmd] if self.cmd is not None else [])]
-        return CommandLine(cmd, args, lead_args, self.own_args | taken_options, prefix)
+        return CommandLine(cmd, args, lead_args, self.own_args | taken_options, prefix, own_values)
 
 
 def main_commandline(argv: Sequence[str], value_opts: Collection[str] = (),
@@ -253,7 +287,7 @@ def main_commandline(argv: Sequence[str], value_opts: Collection[str] = (),
     - value_opts: docker's options that take the next token as their value, which is then not the command
     - own_opts: dockscreen's own options, to take out of those before the command
     """
-    cmd, args, lead_args, taken_options = _split_argv(argv, value_opts, own_opts)
+    cmd, args, lead_args, taken_options, _ = _split_argv(argv, value_opts, own_opts)
     return CommandLine(cmd, args, lead_args, taken_options)
 
 

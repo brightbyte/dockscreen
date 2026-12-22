@@ -34,6 +34,8 @@ OWN_OPTIONS = frozenset({
     commandline.AS_ME_OPTION,
     commandline.HELPFUL_OPTION, commandline.VERBOSE_OPTION,
 })
+# dockscreen's own options before the compose subcommand that take a value
+OWN_VALUE_OPTIONS = frozenset({commandline.FORCE_USER_OPTION})
 
 # Global `docker compose` options that consume the following token as their value.
 # Needed to tell `-f foo.yml up` (subcommand "up") from `-f up` (a value).
@@ -50,7 +52,7 @@ GLOBAL_OPTS_WITH_VALUE = frozenset({
 
 
 PASSTHROUGH = commandentry.PASSTHROUGH
-UP = commandentry.CommandEntry(compose_up.gate, compose_up.help)
+UP = commandentry.CommandEntry(compose_up.gate, compose_up.help, takes_forced_user=True)
 BUILD = commandentry.CommandEntry(compose_build.gate, compose_build.help)
 # Checks only the project's name.
 NAMED_PROJECT = commandentry.CommandEntry(compose_lifecycle.gate)
@@ -61,20 +63,22 @@ COMMANDS = MappingProxyType({
     # create containers from the config. `alpha` is a group (older compose has `alpha watch`); screening it
     # is cheap and errs on the safe side.
     "up": UP, "watch": UP, "scale": UP, "alpha": UP,
-    "create": commandentry.CommandEntry(compose_create.gate, compose_create.help),
+    "create": commandentry.CommandEntry(compose_create.gate, compose_create.help, takes_forced_user=True),
     "run": commandentry.CommandEntry(compose_run.gate, compose_run.help, ("run",)),
     # only build: they get the build-related checks, not the runtime policy
     "build": BUILD, "bake": BUILD,
     "exec": commandentry.CommandEntry(compose_exec.gate, compose_exec.help),
     # stop, change or remove what the project's name stands for
     **dict.fromkeys(("down", "rm", "stop", "kill", "restart", "start", "pause", "unpause"), NAMED_PROJECT),
-    "audit": commandentry.CommandEntry(compose_audit.audit, compose_audit.help),
+    "audit": commandentry.CommandEntry(compose_audit.audit, compose_audit.help, takes_forced_user=True),
     "harden": HARDEN,
     "fix": HARDEN._replace(alias_of="harden"),
     "forward": commandentry.CommandEntry(compose_forward.forward, compose_forward.help),
     "list-ports": commandentry.CommandEntry(compose_list_ports.list_ports, compose_list_ports.help),
 })
 STRICT_REFUSAL = commandline.strict_refusal(commandentry.strict_subcommand_names("compose", COMMANDS))
+FORCE_USER_REFUSAL = commandline.force_user_refusal(
+    [f"compose {name}" for name, entry in COMMANDS.items() if entry.takes_forced_user])
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
@@ -92,7 +96,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if parent_cli.lead_args:
         messages.print_notice("docker options before `compose` are not supported")
         return 1
-    cli = parent_cli.subcommand(GLOBAL_OPTS_WITH_VALUE, OWN_OPTIONS)
+    cli = parent_cli.subcommand(GLOBAL_OPTS_WITH_VALUE, OWN_OPTIONS, own_value_opts=OWN_VALUE_OPTIONS)
     if cli.is_screening_skipped:
         for warning in commandline.SKIP_SCREENING_WARNINGS:
             messages.print_warning(warning)
@@ -138,6 +142,8 @@ class ComposeCommand:
         if cli.is_strict and not entry.strict_names:
             # refused, not ignored: a user who asks for strict screening must not get the lenient kind
             return Report.refusal(STRICT_REFUSAL).show()
+        if cli.forced_user is not None and (not entry.takes_forced_user or runtime.forced_user is None):
+            return Report.refusal(FORCE_USER_REFUSAL).show()
         return entry.gate(cli, runtime)
 
     def _help_request(self) -> str | None:

@@ -17,8 +17,10 @@ from dockscreen.util import commandline, messages
 # - strict-screen: --strict-screen judges a run command line as a compose project's, network and image
 #   included (Policy.check_container)
 # - allow-me, allow-bridge: these options, for compose and for the docker commands that judge a container
-# - image-repos, network-modes, external-networks: these settings of the config file
-FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks")
+# - image-repos, network-modes, external-networks, allowed-users: these settings of the config file
+# - force-user: --force-user before compose up, create and audit
+FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks",
+            "allowed-users", "force-user")
 JSON_OPTION = "--json"
 USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
 
