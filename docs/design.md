@@ -55,7 +55,7 @@ Who a container runs as is the decision dockscreen spends most of its effort on.
 - **nobody range**: ids any project or image may use, mounts or not. `nobody_range`, 65530–65534 by default.
 - **default user**: the replacement for an image's root user. `default_user`, 65534:65534 by default. It also gets `HOME` set to `default_home`, which is `/tmp` by default, because the image's own `HOME` is root's. This does not happen when the default user is root, or when `default_home` is `""`. A `HOME` that the command line, an env file or the service sets stays. For `docker run`, a `HOME` in the created container that differs from the image's `ENV` counts as set by the invoking user. The image's own user and a configured user keep the home that docker finds in passwd.
 - **configured user**: a `uid:gid` that `user` sets in the config file, at the top level or in the image's or project's section.
-- **allowed ids**: the nobody range, the default user, the uid and the gid of the configured user that applies to the service, and me when `--allow-me` was given. Each id is allowed on its own: with a configured `900:900`, `900:65534` passes too. A top-level `user` makes its ids allowed for every service of every project.
+- **allowed ids**: the nobody range, the default user, the uids and gids of `allowed_users`, the uid and the gid of the configured user that applies to the service, and me when `--allow-me` was given. Each id is allowed on its own: with a configured `900:900`, `900:65534` passes too. A top-level `user` makes its ids allowed for every service of every project.
 - **host mounts**: bind mounts, devices, `volumes_from`, secrets and configs, and a named volume whose `driver_opts` mount a device or a host path (`mounts.service_reaches_host`, `mounts.container_reaches_host`). Other named volumes and tmpfs are not host mounts.
 
 ### Forms
@@ -429,6 +429,7 @@ The config files are TOML, which dockscreen reads with `tomllib`. The user's fil
 | `default_user` | `65534:65534` | replaces an image's root user; a notice on every run if it is root |
 | `default_home` | `/tmp` | `HOME` of the default user, which has none of its own; `""` leaves `HOME` alone |
 | `nobody_range` | `[65530, 65534]` | ids any project or image may use, mounts or not; may not include 65535 |
+| `allowed_users` | none | further `uid:gid` pairs whose ids any project or image may use, mounts or not, and a command line under `--strict-screen` too, such as an agent's account; each id on its own; not in image sections |
 | `mount_dirs` | none | absolute directories, besides the project, that bind mounts may come from |
 | `user` | none | the user every image runs as when the service or command line chooses none |
 | `security_opts` | none | security options allowed besides no-new-privileges |

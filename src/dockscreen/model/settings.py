@@ -14,13 +14,14 @@ class ConfigSection(NamedTuple):
     section sets; None, or () for a list, leaves a setting to the levels above.
 
     Attributes:
-    - user, default_user, default_home, nobody_range, mount_dirs, security_opts, network_modes,
-      external_networks, image_repos: as in Config
+    - user, default_user, default_home, nobody_range, allowed_users, mount_dirs, security_opts,
+      network_modes, external_networks, image_repos: as in Config
     """
     user: tuple[int, int] | None = None
     default_user: tuple[int, int] | None = None
     default_home: str | None = None
     nobody_range: tuple[int, int] | None = None
+    allowed_users: tuple = ()
     mount_dirs: tuple = ()
     security_opts: tuple = ()
     network_modes: tuple = ()
@@ -42,6 +43,8 @@ class Config(NamedTuple):
     - default_user: the (uid, gid) that replaces an image's root user
     - default_home: the HOME of the default user; "" leaves HOME alone
     - nobody_range: the inclusive range of ids any image or project may use
+    - allowed_users: further (uid, gid) pairs whose ids any image, project or strict command line may use;
+      each id is allowed on its own
     - mount_dirs: the absolute directories bind mounts may come from
     - security_opts: the security options allowed besides no-new-privileges
     - network_modes: the network access a project may have besides internal networks: "bridge" (networks
@@ -60,6 +63,7 @@ class Config(NamedTuple):
     default_user: tuple[int, int] = (65534, 65534)
     default_home: str = "/tmp"
     nobody_range: tuple[int, int] = (65530, 65534)
+    allowed_users: tuple = ()
     mount_dirs: tuple = ()
     security_opts: tuple = ()
     network_modes: tuple = ()

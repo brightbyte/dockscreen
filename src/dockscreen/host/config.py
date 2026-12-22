@@ -32,7 +32,7 @@ SYSTEM_FILE = "/etc/dockscreen/config.toml"
 SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
-PROJECT_SETTINGS = frozenset({"network_modes", "external_networks", "image_repos"})
+PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos"})
 NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "subnet_pool", "images", "projects"}
 
@@ -225,6 +225,15 @@ def _home(prefix: str, key: str, value: object) -> str:
     return value
 
 
+def _users(prefix: str, key: str, value: object) -> tuple[tuple[int, int], ...]:
+    """Returns the (uid, gid) of each "uid:gid" in value; raises ConfigError unless value is a list of
+    them.
+    """
+    if not isinstance(value, list):
+        raise ConfigError(f"{prefix}{key} must be a list of \"uid:gid\" with numeric ids")
+    return tuple(_user_value(prefix, key, entry) for entry in value)
+
+
 def _list_of(entry_kind: str, is_valid_entry: Callable[[str], bool]) -> SettingReader:
     """Returns the reader of a setting whose value is a list of strings that is_valid_entry accepts. Its
     error says the value must be a list of entry_kind.
@@ -266,6 +275,7 @@ SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "default_user": _user_value,
     "default_home": _home,
     "nobody_range": _id_range,
+    "allowed_users": _users,
     "mount_dirs": _list_of("absolute paths", os.path.isabs),
     "security_opts": _list_of("security options", bool),
     "network_modes": _list_of(", ".join(sorted(NETWORK_MODES)), NETWORK_MODES.__contains__),

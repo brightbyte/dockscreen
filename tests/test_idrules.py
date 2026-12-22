@@ -75,6 +75,13 @@ def test_the_nobody_range_and_the_default_user_are_allowed_even_where_they_exist
     assert policy.id_problems(4000, 4001, has_mounts=True) == []
 
 
+def test_the_allowed_users_of_the_config_file_are_allowed_even_where_they_exist_locally():
+    local = Accounts(uids={1002: "agent", 1003: "other"}, gids={1000: "daniel"})
+    policy = policy_with(local=local, settings=Config(allowed_users=((1002, 1000),)))
+    assert policy.id_problems(1002, 1000, (1000,), has_mounts=True) == []
+    assert policy.id_problems(1003, 1000) == ["uid 1003 exists on this host (local user other)"]
+
+
 def test_the_callers_ids_are_refused_with_a_pointer_to_allow_me_and_allowed_with_it():
     assert policy_with(me=(1000, 1000), local=Accounts()).id_problems(1000, 1000) == [
         "uid 1000 is yours; pass --allow-me to allow it",

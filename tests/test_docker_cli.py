@@ -8,6 +8,7 @@ from dockscreen.commands import docker_compose
 from dockscreen.commands.commandentry import CommandEntry
 from dockscreen.host import config
 from dockscreen.host.docker import Docker
+from dockscreen.model.settings import Config
 
 DEFAULTS = ["--cap-drop=ALL", "--security-opt=no-new-privileges:true"]
 
@@ -282,6 +283,15 @@ def test_strict_screen_refuses_what_a_run_command_line_asks_for():
 
     assert dispatch(["run", "img"], privileged())[0] == 42  # the command line is trusted
     assert dispatch(["--strict-screen", "run", "img"], privileged()) == (1, [])
+
+
+def test_strict_screen_runs_as_a_local_account_that_the_config_file_allows():
+    def as_daniel():  # fakes.Accounts: daniel is 1000:1000, a local account
+        return FakeDocker(image_user="nobody", container_user="1000:1000")
+
+    argv = ["--strict-screen", "run", "--user", "1000:1000", "img"]
+    assert dispatch(argv, as_daniel())[0] == 1
+    assert dispatch(argv, as_daniel(), settings=Config(allowed_users=((1000, 1000),)))[0] == 42
 
 
 DOCKER_STRICT = "run, create, start, restart, audit, compose run and buildx bake"

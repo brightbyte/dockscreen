@@ -96,6 +96,7 @@ class RuleBase:
     own_networks: Mapping[str, bool]
     image_repos: tuple
     configured_user: tuple | None
+    allowed_users: tuple
     nobody_range: tuple[int, int]
     default_user: tuple[int, int]
     default_home: str

@@ -121,11 +121,12 @@ class IdRules(RuleBase):
                        ) -> bool:
         """Tells whether value is an allowed id of kind.
 
-        Allowed are the nobody range, and the ids of the default user, of the pairs in allowed_pairs, and of
-        the invoking user if is_me_allowed is set.
+        Allowed are the nobody range, and the ids of the default user, of the configured allowed_users, of
+        the pairs in allowed_pairs, and of the invoking user if is_me_allowed is set.
         """
         low, high = self.nobody_range
-        pairs = [self.default_user, *allowed_pairs, *([self.ids.me] if self.ids.is_me_allowed else [])]
+        pairs = [self.default_user, *self.allowed_users, *allowed_pairs,
+                 *([self.ids.me] if self.ids.is_me_allowed else [])]
         return low <= value <= high or any(pair[kind.index] == value for pair in pairs)
 
     def id_problem(self, kind: IdKind, value: int, has_mounts: bool,
