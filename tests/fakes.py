@@ -128,10 +128,13 @@ class Executing:
 
 
 class FakeImages(Executing):
-    """A docker that knows images by name: the user each sets, and which are present locally."""
+    """A docker that knows images by name: the user each sets, and which are present locally. Its daemon has
+    the networks given, by name, as `docker network inspect` describes them.
+    """
 
-    def __init__(self, users=None, local=None, digests=None):
+    def __init__(self, users=None, local=None, digests=None, networks=None):
         self.executed, self.forwarded = [], []
+        self.daemon_networks = networks or {}
         self.users = users or {}
         self.digests = digests or {}  # image name -> RepoDigests: where it was pulled from
         self.local = set(self.users if local is None else local)
@@ -139,6 +142,16 @@ class FakeImages(Executing):
         self.created = []
         self._containers = {}
         self.project_dirs = []  # working_dir labels of the containers of the project, whatever its name
+
+    def inspect_network(self, ref):
+        self.calls.append(("network inspect", ref))
+        if ref not in self.daemon_networks:
+            raise DockerError(f"No such network: {ref}")
+        return self.daemon_networks[ref]
+
+    def networks(self):
+        self.calls.append(("network ls",))
+        return list(self.daemon_networks.values())
 
     def context(self):
         return "default"

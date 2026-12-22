@@ -10,6 +10,7 @@ Contents:
 - sections: which sections of the config files apply to an image and a project, and the settings
   that result
 - projectfixes: the fixes `harden` writes out for a project, for the user to adopt
+- egressproxy: the configured proxy for the services whose networks hardening makes internal
 - finding, notice, report: what the rules find, and the verdict of a whole screening
 
 Names of what the policy returns:

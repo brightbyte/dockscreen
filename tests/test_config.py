@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from dockscreen.host import config
-from dockscreen.model.settings import Config, ConfigSection
+from dockscreen.model.settings import Config, ConfigSection, ProxySettings
 from dockscreen.policy import sections
 
 
@@ -89,6 +89,13 @@ image_repos = ["registry.shop.example/*"]
                                            image_repos=("registry.shop.example/*",))}
 
 
+def test_the_proxy_is_read_as_a_whole(tmp_path):
+    path = write(tmp_path / "c.toml", '[proxy]\nnetwork = "egress"\nurl = "http://proxy:3128"\n'
+                                      'no_proxy = ["intranet.example"]\n')
+    assert load(path).proxy == ProxySettings("egress", "http://proxy:3128", ("intranet.example",))
+    assert load(write(tmp_path / "d.toml", "")).proxy is None
+
+
 def test_the_users_file_overrides_the_system_file_key_by_key_and_section_by_section(tmp_path):
     system = write(tmp_path / "etc.toml", '''
 default_user = "4000:4000"
@@ -130,6 +137,13 @@ user = "5000:5000"
     ('[images.mariadb]\nallowed_users = ["1002:1000"]',
      "images 'mariadb' allowed_users applies to projects, not images"),
     ('docker = "docker"', "docker must be an absolute path"),
+    ('proxy = "http://proxy:3128"', "proxy must be a table"),
+    ('[proxy]\nurl = "http://proxy:3128"', "proxy network must be the name of a docker network"),
+    ('[proxy]\nnetwork = "egress"\nurl = "proxy:3128"', "proxy url must be an http or https URL with a host"),
+    ('[proxy]\nnetwork = "egress"\nurl = "socks5://proxy:1080"', "proxy url must be an http or https URL"),
+    ('[proxy]\nnetwork = "egress"\nurl = "http://p:1"\nport = 1', "proxy: unknown key 'port'"),
+    ('[proxy]\nnetwork = "egress"\nurl = "http://p:1"\nno_proxy = "a"',
+     "proxy no_proxy must be a list of hosts"),
     ('subnet_pool = "10.77.0.0/25"', "subnet_pool must be an IPv4 network of /24 or wider"),
     ('subnet_pool = "fd00::/48"', "subnet_pool must be an IPv4 network"),
     ('subnet_pool = "10.77.0.1/16"', "subnet_pool must be an IPv4 network"),
@@ -235,6 +249,7 @@ def test_the_template_examples_are_valid_settings(tmp_path):
     assert settings.image_repos == ("docker.io/library/*", "docker-registry.wikimedia.org/*")
     assert settings.subnet_pool == "172.31.0.0/16"
     assert settings.images["docker.io/library/mariadb"].user == (999, 999)
+    assert settings.proxy == ProxySettings("egress", "http://proxy:3128", ("intranet.example.org",))
     assert list(settings.projects) == ["/home/me/src/shop"]
 
 

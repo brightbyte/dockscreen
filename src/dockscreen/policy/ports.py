@@ -11,6 +11,7 @@ from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple
 
 from dockscreen.model.project import Project
+from dockscreen.policy import egressproxy
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules import base
 
@@ -68,7 +69,8 @@ def unpublished_notices(project: Project) -> list[Notice]:
     for service in project.services:
         name, networks = service.name, service.networks
         ports = service.definition.get("ports") or []
-        if ports and networks and all(n.is_internal for n in networks):
+        # dockscreen adds the proxy's network only once docker shows it internal (egressproxy)
+        if ports and networks and all(n.is_internal or n.key == egressproxy.NETWORK_KEY for n in networks):
             mappings = ", ".join(str(_mapping(name, port)) for port in ports)
             notices.append(Notice(f"ports {mappings} not published: its networks are internal; "
                                   "`docker compose forward` forwards them",

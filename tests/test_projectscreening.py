@@ -6,7 +6,7 @@ from fakes import ME, FakeImages, compose_line, compose_project, make_runtime, m
 
 from dockscreen.commands import compose_run, compose_up, ownoptions
 from dockscreen.host.docker import Docker
-from dockscreen.model.settings import Config, ConfigSection
+from dockscreen.model.settings import Config, ConfigSection, ProxySettings
 from dockscreen.policy.finding import Verdict
 from dockscreen.policy.report import Report
 from dockscreen.screen import projectscreening
@@ -480,24 +480,12 @@ def test_a_project_the_checks_refuse_is_not_cleared_for_its_images(tmp_path):
     assert isinstance(found, Report) and not found.has_passed
 
 
-class NetworkedImages(FakeImages):
-    """FakeImages whose daemon has the networks given, as `docker network inspect` describes them."""
-
-    def __init__(self, networks, **kwargs):
-        super().__init__(**kwargs)
-        self.daemon_networks, self.network_calls = networks, 0
-
-    def networks(self):
-        self.network_calls += 1
-        return self.daemon_networks
-
-
 def test_host_gateway_on_an_internal_network_resolves_to_the_hosts_address_there(tmp_path):
     existing = {"Name": "proj_default", "Internal": True,
                 "IPAM": {"Config": [{"Subnet": "172.31.9.0/24", "Gateway": "172.31.9.1"}]}}
     config = {**project_config(extra_hosts=["host.docker.internal=host-gateway"]),
               "networks": {"default": {"name": "proj_default"}}}
-    images = NetworkedImages([existing], users={"x:1": "app"})
+    images = FakeImages(users={"x:1": "app"}, networks={"proj_default": existing})
     runtime, _ = compose_project(tmp_path, config, images)
 
     loaded = projectscreening.load_project([], runtime)
@@ -511,9 +499,77 @@ def test_host_gateway_on_an_internal_network_resolves_to_the_hosts_address_there
 
 
 def test_the_daemons_networks_are_not_asked_for_without_host_gateway(tmp_path):
-    images = NetworkedImages([], users={"x:1": "app"})
+    images = FakeImages(users={"x:1": "app"})
     runtime, _ = compose_project(tmp_path, project_config(extra_hosts=["db=10.0.0.5"]), images)
 
     projectscreening.load_project([], runtime)
 
-    assert images.network_calls == 0
+    assert ("network ls",) not in images.calls
+
+
+# --- the egress proxy ------------------------------------------------------------------
+
+PROXY = Config(proxy=ProxySettings("egress", "http://proxy:3128", ("intranet.example",)))
+INTERNAL_EGRESS = {"Name": "egress", "Internal": True}
+
+
+def networked_project():
+    """A project whose service web is on the project's default network, as compose config writes it."""
+    return {"name": "proj", "networks": {"default": {"name": "proj_default"}},
+            "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"default": None}}}}
+
+
+def test_services_on_a_network_made_internal_reach_outside_only_through_the_proxy(tmp_path, capsys):
+    images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
+    runtime, recorder = compose_project(tmp_path, networked_project(), images, settings=PROXY)
+
+    assert up(["up"], 0, runtime) == 0
+
+    config = last(recorder)[1]
+    web = config["services"]["web"]
+    assert list(web["networks"]) == ["default", "dockscreen-proxy"]
+    assert config["networks"]["dockscreen-proxy"] == {"name": "egress", "external": True}
+    assert web["environment"]["HTTPS_PROXY"] == web["environment"]["http_proxy"] == "http://proxy:3128"
+    assert web["environment"]["NO_PROXY"] == "localhost,127.0.0.1,host.docker.internal,web,intranet.example"
+    assert ("services web reach outside the project only through the proxy at http://proxy:3128 (network "
+            "egress)") in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("networks, reason", [
+    ({}, "is not there"),
+    ({"egress": {"Name": "egress", "Internal": False}}, "is not internal"),  # it would bypass the proxy
+])
+def test_a_proxy_that_is_missing_or_not_internal_is_a_warning_and_changes_nothing(
+        tmp_path, capsys, networks, reason):
+    images = FakeImages(users={"x:1": "app"}, networks=networks)
+    runtime, recorder = compose_project(tmp_path, networked_project(), images, settings=PROXY)
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert list(last(recorder)[1]["services"]["web"]["networks"]) == ["default"]
+    assert (f"proxy network 'egress' {reason}: services web reach nothing outside the project"
+            in capsys.readouterr().err)
+
+
+def test_no_proxy_is_looked_for_where_the_networks_stay_as_they_are(tmp_path):
+    images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
+    runtime, recorder = compose_project(tmp_path, networked_project(), images,
+                                        settings=PROXY._replace(network_modes=("bridge",)))
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert list(last(recorder)[1]["services"]["web"]["networks"]) == ["default"]
+    assert ("network inspect", "egress") not in images.calls
+
+
+def test_ports_behind_the_proxy_are_still_reported_as_not_published(tmp_path, capsys):
+    project = networked_project()
+    project["services"]["web"]["ports"] = [{"mode": "ingress", "target": 80, "published": "8080",
+                                            "protocol": "tcp"}]
+    images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
+    runtime, _ = compose_project(tmp_path, project, images, settings=PROXY)
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "service web: ports 8080:80 not published" in capsys.readouterr().err
+

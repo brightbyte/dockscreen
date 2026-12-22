@@ -63,7 +63,16 @@
 # and VPNs' ranges. Not in sections.
 #subnet_pool = "172.31.0.0/16"
 
-# The settings above, except docker and subnet_pool, for every image pulled from one repository (no tag). They apply
+# An egress proxy for the services whose networks dockscreen makes internal: they join the proxy's network
+# and get HTTP_PROXY, HTTPS_PROXY and NO_PROXY, whatever the project sets. The network must be internal, so
+# that the proxy is the only way out. dockscreen warns if it is missing or not internal, and adds nothing
+# then. NO_PROXY holds the project's services, localhost, and the hosts of no_proxy. Not in sections.
+#[proxy]
+#network = "egress"
+#url = "http://proxy:3128"
+#no_proxy = ["intranet.example.org"]
+
+# The settings above, except docker, subnet_pool and proxy, for every image pulled from one repository (no tag). They apply
 # after the ones above: a single value replaces, a list adds to.
 #[images."mariadb"]
 #user = "999:999"

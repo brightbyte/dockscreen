@@ -56,7 +56,7 @@ from dockscreen.host.runtime import Runtime
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import finding, hardening, hostgateway, policy
+from dockscreen.policy import egressproxy, finding, hardening, hostgateway, policy
 from dockscreen.policy.decisions import Decisions
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice
@@ -89,11 +89,14 @@ class LoadedProject(NamedTuple):
     - resolved_project: the project as compose resolved it
     - is_remote: whether its daemon may not be this host's
     - hardening: the patch that adds the defaults
+    - notices: what loading found about the project's surroundings that no substitution reports, such as a
+      configured proxy that is not there (surroundings)
     """
     global_args: tuple[str, ...]
     resolved_project: Project
     is_remote: bool
     hardening: ProjectPatch
+    notices: tuple[Notice, ...] = ()
 
     @property
     def hardened_project(self) -> Project:
@@ -175,7 +178,29 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     if hostgateway.needs_addresses(hardened_project):
         space = _address_space(runtime, is_remote_daemon)
         hardening_patch += hostgateway.changes(hardened_project, space)
-    return LoadedProject(tuple(args), inspected_project, is_remote_daemon, hardening_patch)
+    proxy_patch, proxy_notices = _proxy_changes(hardened_project, hardening_patch, runtime)
+    return LoadedProject(tuple(args), inspected_project, is_remote_daemon, hardening_patch + proxy_patch,
+                         tuple(proxy_notices))
+
+
+def _proxy_changes(hardened_project: Project, hardening_patch: ProjectPatch, runtime: Runtime
+                   ) -> tuple[ProjectPatch, list[Notice]]:
+    """Returns the patch that gives the configured proxy to the services on a network that hardening made
+    internal (egressproxy), or the warning that the proxy's network is missing or not internal. Both are
+    empty without a proxy, or without such services.
+    """
+    proxy = runtime.settings.proxy
+    made_internal = [s.name for s in hardening_patch if s.group is hardening.INTERNAL_NETWORKS]
+    services = egressproxy.proxied_services(hardened_project, made_internal) if proxy else []
+    if proxy is None or not services:
+        return ProjectPatch(), []
+    try:
+        proxy_network = DaemonNetwork.from_inspect(runtime.docker.inspect_network(proxy.network))
+    except DockerError:
+        return ProjectPatch(), [egressproxy.unavailable_notice(proxy, services, "is not there")]
+    if not proxy_network.is_internal:
+        return ProjectPatch(), [egressproxy.unavailable_notice(proxy, services, "is not internal")]
+    return egressproxy.proxy_patch(hardened_project, services, proxy), []
 
 
 def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.AddressSpace:
@@ -264,13 +289,13 @@ def finish(cleared_project: ClearedProject, decisions: Decisions, screener: Scre
 def surroundings(loaded_project: LoadedProject, screener: Screener) -> list[Notice]:
     """Returns the policy's findings about what the project takes from its surroundings: configured mount
     dirs that contain sensitive paths (Policy.check_mount_dirs), and variables that its services take from
-    the shell (Policy.check_shell_env).
+    the shell (Policy.check_shell_env), after what loading the project found (LoadedProject.notices).
     """
     runtime, project_policy = screener.runtime, screener.policy(loaded_project.directory)
     sensitive_mount_dirs = inspect.sensitive_mount_dirs(runtime)
     copied_variables = shellenv.copied_shell_variables(loaded_project.hardened_project.definition,
                                                        runtime.env)
-    return [*project_policy.check_mount_dirs(sensitive_mount_dirs),
+    return [*loaded_project.notices, *project_policy.check_mount_dirs(sensitive_mount_dirs),
             *project_policy.check_shell_env(copied_variables)]
 
 

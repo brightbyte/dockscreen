@@ -103,13 +103,16 @@ class ProjectPatch:
         return project.with_definition(definition).with_origins(self.origins())
 
     def apply_to_definition(self, definition: dict[str, Any]) -> dict[str, Any]:
-        """Returns a copy of the compose definition with the substitutions made, in their order."""
+        """Returns a copy of the compose definition with the substitutions made, in their order. A
+        substitution for a network that the definition does not have adds the network.
+        """
         changed_definition = copy.deepcopy(definition)
         for s in self.substitutions:
+            section = changed_definition.setdefault(s.section, {})
             # compose writes a network or service that sets nothing as null
-            item = changed_definition[s.section][s.name] or {}
+            item = section.get(s.name) or {}
             item[s.key] = copy.deepcopy(s.value)
-            changed_definition[s.section][s.name] = item
+            section[s.name] = item
         return changed_definition
 
     def origins(self) -> dict[str, dict[str, Origin]]:

@@ -19,12 +19,13 @@ import ipaddress
 import os
 import stat
 import tomllib
+import urllib.parse
 from collections.abc import Callable, Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
 
 from dockscreen.model.image import repository_pattern, split_reference
-from dockscreen.model.settings import Config, ConfigSection
+from dockscreen.model.settings import Config, ConfigSection, ProxySettings
 from dockscreen.util import ids, messages
 
 SYSTEM_FILE = "/etc/dockscreen/config.toml"
@@ -34,7 +35,8 @@ SETTINGS = frozenset(ConfigSection._fields)
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
 PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos"})
 NETWORK_MODES = frozenset({"bridge", "host"})
-KEYS = SETTINGS | {"docker", "subnet_pool", "images", "projects"}
+KEYS = SETTINGS | {"docker", "subnet_pool", "proxy", "images", "projects"}
+PROXY_KEYS = frozenset({"network", "url", "no_proxy"})
 
 
 class ConfigError(Exception):
@@ -126,6 +128,8 @@ def _merge(config: Config, path: str, data: dict[str, Any]) -> Config:
         changes["docker"] = data["docker"]
     if "subnet_pool" in data:
         changes["subnet_pool"] = _subnet_pool(path, data["subnet_pool"])
+    if "proxy" in data:
+        changes["proxy"] = _proxy(path, data["proxy"])
     return config._replace(**changes, images=MappingProxyType({**config.images, **image_sections}),
                            projects=MappingProxyType({**config.projects, **project_sections}),
                            configured_keys=config.configured_keys | (set(data) & SETTINGS))
@@ -282,6 +286,27 @@ SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "external_networks": _list_of("network names", bool),
     "image_repos": _image_repos,
 })
+
+
+def _proxy(path: str, value: object) -> ProxySettings:
+    """Returns the proxy that the [proxy] table value gives; raises ConfigError, naming path, unless it has a
+    network name, an http or https URL with a host, and a list of hosts as no_proxy if any.
+    """
+    if not isinstance(value, dict):
+        raise ConfigError(f"{path}: proxy must be a table")
+    data: dict[str, Any] = value
+    unknown_keys = sorted(set(data) - PROXY_KEYS)
+    if unknown_keys:
+        raise ConfigError(f"{path}: proxy: unknown key {unknown_keys[0]!r}")
+    network, url = data.get("network"), data.get("url")
+    if not isinstance(network, str) or not network:
+        raise ConfigError(f"{path}: proxy network must be the name of a docker network")
+    parsed_url = urllib.parse.urlsplit(url if isinstance(url, str) else "")
+    if not isinstance(url, str) or parsed_url.scheme not in ("http", "https") or not parsed_url.hostname:
+        raise ConfigError(f"{path}: proxy url must be an http or https URL with a host, such as "
+                          "\"http://proxy:3128\"")
+    no_proxy = _list_of("hosts", bool)(f"{path}: proxy ", "no_proxy", data.get("no_proxy", []))
+    return ProxySettings(network, url, no_proxy)
 
 
 def _subnet_pool(path: str, value: object) -> str:

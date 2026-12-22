@@ -29,6 +29,22 @@ class ConfigSection(NamedTuple):
     image_repos: tuple = ()
 
 
+class ProxySettings(NamedTuple):
+    """Record of the egress proxy that the config file names, for the services of a project whose networks
+    dockscreen made internal. It holds the proxy's network, its URL, and further hosts to reach without it.
+
+    Attributes:
+    - network: the name of the docker network that the proxy is on; it must be internal, so that the proxy
+      is the only way out of it
+    - url: the proxy's URL, such as http://proxy:3128, as the services get it in HTTP_PROXY and HTTPS_PROXY
+    - no_proxy: further hosts and domains that the services reach without the proxy, besides their own
+      project's services and localhost
+    """
+    network: str
+    url: str
+    no_proxy: tuple[str, ...] = ()
+
+
 class Config(NamedTuple):
     """Record of dockscreen's settings, as the config files give them, with their sections per image
     repository and per project directory. It holds the top-level settings, filled in with the defaults, the
@@ -55,6 +71,8 @@ class Config(NamedTuple):
     - docker: the absolute path of the real docker, or None
     - subnet_pool: the IPv4 range that dockscreen takes a network's subnet from, when a service reaches the
       host from an internal network (policy.hostgateway)
+    - proxy: the egress proxy for services whose networks dockscreen makes internal (ProxySettings); None for
+      none
     - images: the image sections, by normalised repository (ConfigSection)
     - projects: the project sections, by absolute directory (ConfigSection)
     - configured_keys: the names of the settings a config file sets; the others are defaults
@@ -71,6 +89,7 @@ class Config(NamedTuple):
     image_repos: tuple = ()
     docker: str | None = None
     subnet_pool: str = "172.31.0.0/16"
+    proxy: ProxySettings | None = None
     images: MappingProxyType = MappingProxyType({})
     projects: MappingProxyType = MappingProxyType({})
     configured_keys: frozenset = frozenset()

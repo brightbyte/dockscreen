@@ -119,7 +119,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         """
         return cls(ids, settings.mount_dirs, config_file=config_file, nobody_range=settings.nobody_range,
                    security_opts=settings.security_opts, network_modes=settings.network_modes,
-                   external_networks=settings.external_networks, image_repos=settings.image_repos,
+                   external_networks=(*settings.external_networks, *_proxy_networks(settings)),
+                   image_repos=settings.image_repos,
                    configured_user=settings.user, allowed_users=settings.allowed_users,
                    default_user=settings.default_user, default_home=settings.default_home,
                    default_origin=_origin_of(settings, "default_user"))
@@ -254,3 +255,10 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
 def _origin_of(settings: Config, key: str) -> Origin:
     """Returns where the setting called key comes from: the config file if one sets it, else dockscreen."""
     return Origin.CONFIG if key in settings.configured_keys else Origin.DOCKSCREEN
+
+
+def _proxy_networks(settings: Config) -> tuple[str, ...]:
+    """Returns the network of the proxy that settings name, if any: dockscreen adds it to the services whose
+    networks it made internal (egressproxy), so the policy allows it as it allows external_networks.
+    """
+    return (settings.proxy.network,) if settings.proxy else ()
