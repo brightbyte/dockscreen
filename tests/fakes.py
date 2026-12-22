@@ -62,14 +62,15 @@ class NoSubordinate:
 ME = (4242, 4343)
 
 
-def id_facts(me=ME, is_me_allowed=False, local=None, subordinate=None, mapping=None):
+def id_facts(me=ME, is_me_allowed=False, local=None, subordinate=None, mapping=None, groups=None):
     """idrules.IdFacts for the host of Accounts, with no subordinate ranges unless subordinate says
     otherwise, and with rootful docker unless mapping says otherwise.
 
-    The invoking user is ME.
+    The invoking user is ME, in its primary group only unless groups says otherwise.
     """
+    my_groups = frozenset({ME[1]} if groups is None else groups)
     return idrules.IdFacts(me, is_me_allowed, local or Accounts(), subordinate or NoSubordinate(),
-                           mapping or IdMapping.new_for_testing(ME))
+                           mapping or IdMapping.new_for_testing(ME), my_groups)
 
 
 class Accounts:
@@ -105,7 +106,8 @@ def make_runtime(**fields):
         fields["docker"] = FakeImages()
         fake_compose(fields["docker"])
     defaults = {"settings": Config(), "accounts": Accounts(), "subordinate": NoSubordinate(),
-                "me": ME, "mapping": IdMapping.new_for_testing(ME), "env": os.environ,
+                "me": ME, "groups": frozenset({ME[1]}),
+                "mapping": IdMapping.new_for_testing(ME), "env": os.environ,
                 "home": os.path.expanduser("~"), "cwd": os.getcwd()}
     return Runtime(**{**defaults, **fields})
 

@@ -31,6 +31,7 @@ class Runtime(NamedTuple):
     - accounts: the accounts on this host (HostAccounts)
     - subordinate: the ranges in /etc/subuid and /etc/subgid (SubordinateRanges)
     - me: the invoking user's real (uid, gid)
+    - groups: the invoking user's groups on this host, the primary gid included
     - mapping: the translation between container ids and host ids on the daemon (IdMapping)
     - env: the environment, which compose and docker inherit; it must not be changed in place, and the
       method with_docker_env returns a runtime whose docker passes more variables
@@ -44,6 +45,7 @@ class Runtime(NamedTuple):
     accounts: hostusers.HostAccounts
     subordinate: hostusers.SubordinateRanges
     me: tuple
+    groups: frozenset[int]
     mapping: idmapping.IdMapping
     env: MutableMapping
     home: str
@@ -100,6 +102,7 @@ def load_runtime() -> Runtime:
         accounts=accounts,
         subordinate=hostusers.SubordinateRanges(),
         me=me,
+        groups=frozenset({me[1], *os.getgroups()}),
         mapping=idmapping.IdMapping(docker, me, accounts),
         env=env,
         home=home,

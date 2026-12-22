@@ -19,7 +19,6 @@ import os
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
-from dockscreen.host import idmapping
 from dockscreen.model import image
 from dockscreen.model.networking import NetworkMode, NetworkModeKind
 from dockscreen.model.origin import Origin
@@ -32,6 +31,7 @@ from dockscreen.policy.rules.base import (
     unknown_key_problems,
 )
 from dockscreen.policy.rules.buildrules import BuildRules
+from dockscreen.policy.rules.idrules import IdFacts, UserRelation
 from dockscreen.policy.rules.userrules import UserRules
 from dockscreen.util import fileaccess, ids
 
@@ -260,8 +260,9 @@ class ServiceRules(RuleBase):
         holds another image's files.
 
         A bind mount inside the roots must also be a path that the service's uid and gid may use on this
-        host (_access_problem). The check needs the numeric user, so it waits until dockscreen has pinned
-        the user of an image that chose its own.
+        host, and a writable one must leave what the service writes there to the invoking user to manage
+        (_access_problem). The check needs the numeric user, so it waits until dockscreen has pinned the
+        user of an image that chose its own.
         """
         problems = []
         for mount in value or []:
@@ -274,8 +275,7 @@ class ServiceRules(RuleBase):
                 if not is_inside_any(mount.get("source", ""), self.mount_roots(service.directory)):
                     problems.append(self._outside_problem(f"bind mount {mount.get('source')!r}",
                                                           service.directory))
-                elif problem := _access_problem(mount, service.numeric_user, service.directory,
-                                                self.ids.mapping):
+                elif problem := _access_problem(mount, service.numeric_user, service.directory, self.ids):
                     problems.append(problem)
             elif kind not in ("volume", "tmpfs", "image"):
                 problems.append(f"mount type {kind!r} is not allowed")
@@ -314,31 +314,42 @@ class ServiceRules(RuleBase):
 
 
 def _access_problem(mount: dict[str, Any], user: tuple[int, int] | None, directory: str | None,
-                    mapping: idmapping.IdMapping) -> str | None:
+                    id_facts: IdFacts) -> str | None:
     """Returns the problem with a bind mount that user, a (uid, gid), may not use as the mount asks, or None.
 
-    The container's process has these ids on this host, or the ids that mapping gives them (rootless docker),
-    so the mode of the mounted path decides what it can do with the path (util.fileaccess). A path that it
-    cannot read is refused. A path that it can read but not write is refused unless the mount is read-only.
-    Without a known user there is nothing to judge.
+    The container's process has these ids on this host, or the ids that the id mapping gives them (rootless
+    docker), so the mode of the mounted path decides what it can do with the path (util.fileaccess). A path
+    that it cannot read is refused. A path that it can read but not write is refused unless the mount is
+    read-only. Without a known user there is nothing to judge, and neither is there for a path that does not
+    exist: docker creates it, owned by root.
+
+    A writable mount is refused, too, if the user is neither the invoking user nor in one of the invoking
+    user's groups (IdFacts.relation_to): the invoking user could then not change or delete what the
+    container writes there.
 
     Parameters:
     - mount: a bind mount, in compose's long syntax
     - user: the service's (uid, gid); None if not known
     - directory: the project directory that a relative source is relative to; None if not known
-    - mapping: the translation of the container's ids to the host's
+    - id_facts: the invoking user, and the translation of the container's ids to the host's
     """
-    host_user = None if user is None else mapping.to_host_user(user)
+    host_user = None if user is None else id_facts.mapping.to_host_user(user)
     if user is None or host_user is None:  # unmapped ids are refused as ids
         return None
     source = mount.get("source", "")
     is_read_only = bool(mount.get("read_only"))
     path = os.path.join(directory, source) if directory is not None else source
-    denied = fileaccess.denied_access(path, *host_user, is_write_needed=not is_read_only)
-    if denied is None:
+    if not os.path.exists(path):
         return None
-    text = f"bind mount {source!r}: user {ids.format_user(user)} may not {denied} it on this host"
-    return text + ("; mount it read-only" if denied == "write" else "")
+    user_text = f"bind mount {source!r}: user {ids.format_user(user)}"
+    denied = fileaccess.denied_access(path, *host_user, is_write_needed=not is_read_only)
+    if denied is not None:
+        hint = "; mount it read-only" if denied == "write" else ""
+        return f"{user_text} may not {denied} it on this host{hint}"
+    if is_read_only or id_facts.relation_to(host_user) is not UserRelation.UNRELATED:
+        return None
+    return (f"{user_text} would write files there that you could not change or delete; run it as you or as a "
+            "user in one of your groups, or mount it read-only")
 
 
 # A check of one service key: it takes the Policy, the value and the service, and returns the problems.

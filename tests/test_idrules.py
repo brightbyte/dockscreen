@@ -160,3 +160,12 @@ def test_with_rootless_docker_mounts_still_leave_only_the_nobody_range():
     assert policy.id_problems(1000, 1000, has_mounts=True) == [
         "uid 1000 is not in the nobody range 65530-65534, and there are host mounts",
         "gid 1000 is not in the nobody range 65530-65534, and there are host mounts"]
+
+
+def test_a_user_relates_to_the_invoking_user_by_uid_and_then_by_group():
+    facts = id_facts(groups={4343, 27})  # the invoking user is fakes.ME, 4242:4343
+
+    assert facts.relation_to((4242, 65534)) is idrules.UserRelation.SAME_USER
+    assert facts.relation_to((65534, 27)) is idrules.UserRelation.SHARED_GROUP
+    assert facts.relation_to((65534, 4343)) is idrules.UserRelation.SHARED_GROUP
+    assert facts.relation_to((65534, 65534)) is idrules.UserRelation.UNRELATED

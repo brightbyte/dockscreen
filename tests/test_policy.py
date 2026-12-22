@@ -337,7 +337,17 @@ def test_a_bind_mount_that_the_services_ids_may_not_write_must_be_read_only(proj
     assert access_problems(project, 0o755) == [
         (f"bind mount '{project / 'data'}': user 65534:65534 may not write it on this host; "
          "mount it read-only")]
-    assert access_problems(project, 0o777) == []
+    assert access_problems(project, 0o777, user=OWN) == []
+
+
+def test_a_writable_bind_mount_needs_a_user_whose_files_the_invoking_user_can_manage(project):
+    unmanageable = (f"bind mount '{project / 'data'}': user 65534:65534 would write files there that you "
+                    "could not change or delete; run it as you or as a user in one of your groups, or mount "
+                    "it read-only")
+    assert access_problems(project, 0o777) == [unmanageable]
+    assert access_problems(project, 0o777, read_only=True) == []
+    assert access_problems(project, 0o777, user=OWN) == []  # the invoking user's own
+    assert access_problems(project, 0o777, user="65534:4343") == []  # the invoking user's group
 
 
 def test_a_bind_mount_that_the_services_ids_may_not_read_is_refused_even_read_only(project):
