@@ -186,21 +186,27 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
 def _proxy_changes(hardened_project: Project, hardening_patch: ProjectPatch, runtime: Runtime
                    ) -> tuple[ProjectPatch, list[Notice]]:
     """Returns the patch that gives the configured proxy to the services on a network that hardening made
-    internal (egressproxy), or the warning that the proxy's network is missing or not internal. Both are
-    empty without a proxy, or without such services.
+    internal, and to those that the project puts on the proxy's network itself (egressproxy), or the warning
+    that the proxy's network is missing or not internal. Both are empty without a proxy, or without such
+    services.
     """
     proxy = runtime.settings.proxy
-    made_internal = [s.name for s in hardening_patch if s.group is hardening.INTERNAL_NETWORKS]
-    services = egressproxy.proxied_services(hardened_project, made_internal) if proxy else []
-    if proxy is None or not services:
+    if proxy is None:
         return ProjectPatch(), []
+    made_internal = [s.name for s in hardening_patch if s.group is hardening.INTERNAL_NETWORKS]
+    joining = egressproxy.joining_services(hardened_project, made_internal, proxy)
+    joined = egressproxy.joined_services(hardened_project, proxy)
+    services = [*joining, *joined]
+    if not services:
+        return ProjectPatch(), []
+    consequence = f"services {', '.join(s.name for s in services)} reach nothing outside the project"
     try:
         proxy_network = DaemonNetwork.from_inspect(runtime.docker.inspect_network(proxy.network))
     except DockerError:
-        return ProjectPatch(), [egressproxy.unavailable_notice(proxy, services, "is not there")]
+        return ProjectPatch(), [egressproxy.unavailable_notice(proxy, "is not there", consequence)]
     if not proxy_network.is_internal:
-        return ProjectPatch(), [egressproxy.unavailable_notice(proxy, services, "is not internal")]
-    return egressproxy.proxy_patch(hardened_project, services, proxy), []
+        return ProjectPatch(), [egressproxy.unavailable_notice(proxy, "is not internal", consequence)]
+    return egressproxy.proxy_patch(hardened_project, joining, joined, proxy), []
 
 
 def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.AddressSpace:

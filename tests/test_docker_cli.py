@@ -8,7 +8,7 @@ from dockscreen.commands import docker_compose
 from dockscreen.commands.commandentry import CommandEntry
 from dockscreen.host import config
 from dockscreen.host.docker import Docker
-from dockscreen.model.settings import Config
+from dockscreen.model.settings import Config, ProxySettings
 
 DEFAULTS = ["--cap-drop=ALL", "--security-opt=no-new-privileges:true"]
 
@@ -413,3 +413,43 @@ def test_a_strict_run_refuses_a_file_outside_the_current_directory_that_docker_w
     assert f"{key} '/home/me/.aws/credentials' is outside /work" in capsys.readouterr().err
     assert dispatch(["--strict-screen", "run", option, "app.env", "img"], isolated(), cwd="/work")[0] == 42
     assert dispatch(["run", option, "/home/me/.aws/credentials", "img"], isolated(), cwd="/work")[0] == 42
+
+
+# --- the egress proxy ------------------------------------------------------------------
+
+PROXY = Config(proxy=ProxySettings("egress", "http://proxy:3128"))
+EGRESS = {"Name": "egress", "Internal": True}
+OUTSIDE = {"Name": "outside", "Internal": False}
+
+
+def created_args(docker):
+    """The arguments of the first container that docker created."""
+    return next(call[1] for call in docker.calls if call[0] == "create")
+
+
+def test_a_container_on_the_proxy_network_gets_the_proxy_variables_before_its_own_options():
+    docker = FakeDocker(image_user="nobody", networks={"egress": EGRESS})
+    assert dispatch(["run", "--network", "egress", "-e", "HTTP_PROXY=mine", "img"], docker,
+                    settings=PROXY)[0] == 42
+
+    args = created_args(docker)
+    assert args.index("--env=HTTP_PROXY=http://proxy:3128") < args.index("-e")  # the command line's own wins
+    assert "--env=NO_PROXY=localhost,127.0.0.1,host.docker.internal" in args
+
+
+@pytest.mark.parametrize("networks, argv", [
+    ({"egress": EGRESS, "outside": OUTSIDE}, ["run", "--network", "egress", "--network=outside", "img"]),
+    ({"egress": EGRESS}, ["run", "img"]),  # docker's default bridge: the proxy is not asked for
+])
+def test_a_container_with_another_way_out_gets_no_proxy_variables(networks, argv):
+    docker = FakeDocker(image_user="nobody", networks=networks)
+    assert dispatch(argv, docker, settings=PROXY)[0] == 42
+    assert not any("PROXY" in arg for arg in created_args(docker))
+
+
+def test_a_proxy_network_that_is_not_there_is_a_warning_for_docker_run(capsys):
+    docker = FakeDocker(image_user="nobody")
+    assert dispatch(["run", "--network", "egress", "img"], docker, settings=PROXY)[0] == 42
+    assert "proxy network 'egress' is not there: the container gets no proxy variables" in \
+        capsys.readouterr().err
+

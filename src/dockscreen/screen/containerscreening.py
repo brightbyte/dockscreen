@@ -30,14 +30,14 @@ from dockscreen.model.container import Container
 from dockscreen.model.image import Image
 from dockscreen.model.networking import DaemonNetwork, NetworkMode, NetworkModeKind
 from dockscreen.model.origin import STRICT_ORIGINS, Origin
-from dockscreen.policy import finding
+from dockscreen.policy import egressproxy, finding
 from dockscreen.policy.commandlinepatch import CommandLinePatch
 from dockscreen.policy.finding import Finding, ReportEntry
 from dockscreen.policy.userdecision import UserDecision
 from dockscreen.policy.userdecisionview import explain_existing
 from dockscreen.screen import inspect, runargs
 from dockscreen.screen.screener import Screener
-from dockscreen.util import ids, messages
+from dockscreen.util import commandline, ids, messages
 
 
 def create(screener: Screener, run_args: runargs.RunArgs[str], changes: CommandLinePatch,
@@ -162,6 +162,41 @@ def _project_network_internal(docker: Docker, name: str, directory: str) -> bool
     if not directories or any(d != directory for d in directories):
         return None
     return network.is_internal
+
+
+def proxy_patch(screener: Screener, run_args: runargs.RunArgs[str]) -> CommandLinePatch:
+    """Returns the patch that gives the container of a `docker run` or `create` command line the proxy
+    variables (egressproxy.run_patch), if the command line puts it on the proxy's network and on no network
+    that reaches outside: the proxy's own container, on a bridged network too, gets none. Returns a patch
+    that only warns if the proxy's network is not there or not internal, and an empty patch if the config
+    file names no proxy or the command line does not ask for its network.
+
+    Parameters:
+    - screener: the Screener of the command
+    - run_args: the command line, read (runargs.parse)
+    """
+    proxy = screener.runtime.settings.proxy
+    options = run_args.create_args[:len(run_args.create_args) - len(run_args.command) - 1]
+    names = [*commandline.option_values(options, "--network", None),
+             *commandline.option_values(options, "--net", None)]
+    if proxy is None or proxy.network not in names:
+        return CommandLinePatch()
+    is_internal = {name: _is_internal_network(screener.docker, name) for name in names}
+    if is_internal[proxy.network] is None:
+        return egressproxy.unavailable_run_patch(proxy, "is not there")
+    if not is_internal[proxy.network]:
+        return egressproxy.unavailable_run_patch(proxy, "is not internal")
+    return egressproxy.run_patch(proxy) if all(is_internal.values()) else CommandLinePatch()
+
+
+def _is_internal_network(docker: Docker, name: str) -> bool | None:
+    """Tells whether the network called name is internal; None if docker cannot show it, such as for a
+    network mode like `host` or `container:NAME`.
+    """
+    try:
+        return DaemonNetwork.from_inspect(docker.inspect_network(name)).is_internal
+    except DockerError:
+        return None
 
 
 def check_existing(screener: Screener, ref: str, is_strict: bool) -> list[ReportEntry]:

@@ -573,3 +573,32 @@ def test_ports_behind_the_proxy_are_still_reported_as_not_published(tmp_path, ca
 
     assert "service web: ports 8080:80 not published" in capsys.readouterr().err
 
+
+def project_on_the_proxy_network(**web):
+    """A project whose service web is on its own network and on the proxy's network, as an external one."""
+    return {"name": "proj", "networks": {"default": {"name": "proj_default"},
+                                         "egress": {"name": "egress", "external": True}},
+            "services": {"web": {"image": "x:1", "user": "65534:65534",
+                                 "networks": {"default": None, "egress": None}, **web}}}
+
+
+def test_a_service_that_the_project_puts_on_the_proxy_network_gets_the_proxy_variables(tmp_path):
+    images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
+    runtime, recorder = compose_project(tmp_path, project_on_the_proxy_network(), images, settings=PROXY)
+
+    assert up(["up"], 0, runtime) == 0
+
+    web = last(recorder)[1]["services"]["web"]
+    assert list(web["networks"]) == ["default", "egress"]  # joins nothing more
+    assert web["environment"]["HTTP_PROXY"] == "http://proxy:3128"
+
+
+def test_the_proxy_itself_on_a_network_that_reaches_outside_gets_no_proxy_variables(tmp_path):
+    images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
+    runtime, recorder = compose_project(tmp_path, project_on_the_proxy_network(), images,
+                                        settings=PROXY._replace(network_modes=("bridge",)))
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "environment" not in last(recorder)[1]["services"]["web"]
+

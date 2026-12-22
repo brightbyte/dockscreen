@@ -66,7 +66,7 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if run_args is None:
         return user_report.show()
     default_user_notice = root_default_notice(screener.policy(runtime.cwd).default_user)
-    default_patch = hardening.container_defaults()
+    default_patch = hardening.container_defaults() + containerscreening.proxy_patch(screener, run_args)
     for message in [*user_report.notices, default_user_notice, *default_patch.notices()]:
         if message:
             messages.print_notice(message)
@@ -182,7 +182,8 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
             messages.print_notice(message)
 
     try:
-        _, creation_result = containerscreening.create(screener, run_args, hardening.container_defaults())
+        default_patch = hardening.container_defaults() + containerscreening.proxy_patch(screener, run_args)
+        _, creation_result = containerscreening.create(screener, run_args, default_patch)
     except DockerNotFoundError as e:
         return Report.failure(str(e)).show(is_brief)
     if creation_result is None:
