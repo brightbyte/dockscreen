@@ -27,6 +27,14 @@ Two sections could match one image: one for the repository (`mariadb`) and one f
 
 Why it is not done yet: the idea needs a rule for an image that docker pulled under several tags, and no one has needed version-specific settings yet.
 
+## A umask that leaves files in host mounts to the user
+
+A container writes into a writable bind mount with its own uid and gid, and the modes its umask gives. If its gid is one of the invoking user's groups (an agent's account with the user's group, say), the user can manage those files only if the umask leaves the group able to write. Docker gives every process 0022, and an exec'd process gets 0022 from runc whatever the container's first process has. dockscreen could choose the umask from how the container's user relates to the invoking user: 0002 where its gid is one of theirs and the container has a writable host mount, none where the uid is theirs. A `umask` setting could override it, with a warning where the override leaves the files out of the user's reach.
+
+Docker has no way to set a umask, so dockscreen would have to run each command under a program that sets it: `/bin/sh -c 'umask 0002 && exec "$@"'` in front of the entrypoint and command of `run`, `create` and compose services, and in front of the command of `docker exec` and `compose exec`. An image without `/bin/sh` would need a static helper that dockscreen mounts into the container. The branch `umask-exec-abandoned` has a working version for `docker exec`.
+
+Why it is not done yet: it rewrites what runs in every container with such a mount, works only where the image has a shell, and goes against docker, which leaves the umask to the image. A default ACL on the host directory (`setfacl -d -m u:$USER:rwX`) gives the user access to new files whatever the container's umask, without touching the container.
+
 ## A doctor command
 
 `dockscreen doctor` could report dockscreen's setup on this host:
