@@ -14,6 +14,7 @@ remove it after the scenario.
 """
 
 import json
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -69,6 +70,8 @@ def given_internet(world: World) -> None:
     for url in (ALLOWED_URL, DENIED_URL):
         try:
             urllib.request.urlopen(url, timeout=10).close()
+        except urllib.error.HTTPError:
+            pass  # an answer, even a refusal of urllib's user agent, is reaching the host
         except OSError as e:
             require(False, f"this host does not reach {url}: {e}")
 
