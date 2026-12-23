@@ -22,7 +22,7 @@ import time
 import urllib.request
 
 import pytest
-from realdocker import ALPINE
+from realdocker import PYTHON
 from steps import (
     World,
     given_config,
@@ -41,9 +41,10 @@ from steps import (
 
 pytestmark = pytest.mark.e2e
 
-# Where web listens. Alpine runs as root, so web runs as dockscreen's default user, which may write to /tmp
+# Where web listens. Python's image runs as root, so web runs as dockscreen's default user, which needs to
+# write nothing to serve a directory listing of /
 WEB_PORT = 8080
-WEB_COMMAND = ["sh", "-c", f"echo ok > /tmp/index.html && exec httpd -f -p {WEB_PORT} -h /tmp"]
+WEB_COMMAND = ["python3", "-m", "http.server", str(WEB_PORT), "--directory", "/"]
 FORWARDER_SERVICE = "dockscreen-forwarder-default"
 
 
@@ -54,15 +55,15 @@ def free_port() -> int:
 
 
 def given_published_web(world: World, port: int) -> None:
-    """Given the service web, busybox's httpd, which publishes its port on port, naming no address
+    """Given the service web, Python's http.server, which publishes its port on port, naming no address
     (`PORT:TARGET`), which docker alone would publish on every address."""
     given_web(world, f"{port}:{WEB_PORT}")
 
 
 def given_web(world: World, port_spec: str) -> None:
-    """Given the service web, busybox's httpd, which publishes its port as port_spec gives it."""
-    given_image(world, ALPINE)
-    given_service(world, "web", command=WEB_COMMAND, ports=[port_spec])
+    """Given the service web, Python's http.server, which publishes its port as port_spec gives it."""
+    given_image(world, PYTHON)
+    given_service(world, "web", image=PYTHON, command=WEB_COMMAND, ports=[port_spec])
 
 
 def fetch_status(port: int, timeout: float = 15) -> int:

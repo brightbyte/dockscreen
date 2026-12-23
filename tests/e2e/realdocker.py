@@ -30,6 +30,7 @@ ALPINE = "alpine:3.20"
 REDIS = "redis:7.4-alpine"
 NGINX = "nginx:1.27-alpine"
 NGINX_UNPRIVILEGED = "nginxinc/nginx-unprivileged:1.27-alpine"  # USER 101
+PYTHON = "python:3.13-alpine"  # root, so it runs as dockscreen's default user
 
 # Images the tests build; removed before and after the session.
 WEBAPP_APP = "dockscreen-e2e-webapp-app"  # what compose names the webapp's built app image
