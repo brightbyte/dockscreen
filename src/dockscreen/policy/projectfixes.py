@@ -25,7 +25,8 @@ from dockscreen.util import ids
 # (ids.py) and allows them only with --allow-me. A literal value would only fit the user who ran harden.
 USER_TEMPLATE = "${UID}:${GID}"
 
-# Keys whose removal is a safe fix.
+# Keys whose removal is a safe fix, where the policy objects to their value. Some values of them pass, such
+# as `network_mode: none` or `ipc: private`, and removing those would widen what the service reaches.
 _REMOVABLE_SERVICE_KEYS = (*servicerules.FORBIDDEN_KEYS, "runtime", *servicerules.NAMESPACE_KEYS)
 
 
@@ -48,8 +49,10 @@ def fix_config(project: Project, project_policy: policy.Policy) -> dict[str, Any
             service["security_opt"] = [servicerules.SECURITY_OPT]
         if service_policy.check_cap_drop(service.get("cap_drop"), original_service):
             service["cap_drop"] = [servicerules.CAP_DROP]
+        check = servicerules.SERVICE_CHECKS
         for key in _REMOVABLE_SERVICE_KEYS:
-            service.pop(key, None)
+            if key in service and check[key](service_policy, service[key], original_service):
+                del service[key]
         if "volumes_from" in service:
             service["volumes_from"] = [
                 v for v in service["volumes_from"] if not str(v).startswith("container:")]

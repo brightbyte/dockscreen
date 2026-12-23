@@ -287,6 +287,16 @@ def test_fix_config_leaves_nothing_fixable(project_dir):
     assert check(project_dir, resolved) == []
 
 
+@pytest.mark.parametrize("key, value", [("network_mode", "none"), ("ipc", "private"), ("pid", "service:db")])
+def test_fix_config_keeps_namespace_values_that_the_policy_allows(project_dir, key, value):
+    # removing them would widen what the service reaches: network_mode none would put it on a network
+    config = {"services": {"web": service(**{key: value})}}
+
+    fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir))
+
+    assert fixed["services"]["web"][key] == value
+
+
 def test_fix_config_does_not_touch_input_and_keeps_unfixable_problems(project_dir):
     config = {"services": {"web": service(privileged=True, build={"context": "/"}, provider={"type": "x"})}}
     fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir))
