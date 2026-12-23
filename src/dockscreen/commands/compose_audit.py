@@ -49,7 +49,7 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     outcome, lines = _audit_images(loaded_project, screener, is_brief)
     if not is_brief:
         around = projectscreening.surroundings(loaded_project, screener)
-        unpublished = ports.unpublished_notices(loaded_project.hardened_project)
+        unpublished = ports.unpublished_notices(loaded_project.hardened_project_with_own_services)
         report_lines: list[str | messages.HasMark] = [*loaded_project.hardening.notices(), *unpublished,
                                                       *around, *lines]
         for line in report_lines:

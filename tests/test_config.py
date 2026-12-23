@@ -37,6 +37,7 @@ default_user = "4000:4001"
 default_home = "/var/empty"
 nobody_range = [70000, 70010]
 squid_config = "squid/default.conf"
+forward_ports = false
 allowed_users = ["1002:1000"]
 mount_dirs = ["/data"]
 security_opts = ["seccomp=/etc/docker/strict.json"]
@@ -64,6 +65,7 @@ network_modes = ["host"]
 external_networks = ["shop_egress"]
 image_repos = ["registry.shop.example/*"]
 squid_config = "/etc/squid/shop.conf"
+forward_ports = true
 ''')
     settings = load(path)
     assert settings.user == (4100, 4101)
@@ -72,6 +74,8 @@ squid_config = "/etc/squid/shop.conf"
     assert settings.nobody_range == (70000, 70010)
     assert settings.squid_config == str(tmp_path / "squid/default.conf")  # beside the config file
     assert settings.projects["/home/me/src/shop"].squid_config == "/etc/squid/shop.conf"
+    assert settings.forward_ports is False
+    assert settings.projects["/home/me/src/shop"].forward_ports is True
     assert settings.allowed_users == ((1002, 1000),)
     assert settings.mount_dirs == ("/data",)
     assert settings.security_opts == ("seccomp=/etc/docker/strict.json",)
@@ -91,7 +95,7 @@ squid_config = "/etc/squid/shop.conf"
                                            allowed_users=((1003, 1000),),
                                            network_modes=("host",), external_networks=("shop_egress",),
                                            image_repos=("registry.shop.example/*",),
-                                           squid_config="/etc/squid/shop.conf")}
+                                           squid_config="/etc/squid/shop.conf", forward_ports=True)}
 
 
 def test_the_proxy_is_read_as_a_whole(tmp_path):
@@ -175,6 +179,9 @@ user = "5000:5000"
     ('[images.mariadb]\nsquid_config = "s.conf"',
      "images 'mariadb' squid_config applies to projects, not images"),
     ('squid_config = ""', "squid_config must be a path"),
+    ('forward_ports = "no"', "forward_ports must be true or false"),
+    ('[images.mariadb]\nforward_ports = false',
+     "images 'mariadb' forward_ports applies to projects, not images"),
     ('[image_users]\nmariadb = "999:999"', "unknown key 'image_users'"),
     ("default_user = ", "c.toml"),  # not TOML
 ])

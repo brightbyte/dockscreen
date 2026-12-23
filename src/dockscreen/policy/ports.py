@@ -3,8 +3,9 @@ which of them docker will not publish.
 
 Docker publishes no port of a container that is only on internal networks. Hardening makes a project's
 networks internal (hardening), so a project that publishes a port loses it, unless the config or the command
-line allows bridge. dockscreen says so before it runs the project, and `compose forward` forwards such
-ports from this host instead (commands.compose_forward).
+line allows bridge. dockscreen publishes their TCP ports with a fixed host port through forwarders of its
+own (portforwarder), unless the config turns that off. It says so before it runs the project about the other
+ports, which `compose forward` forwards from this host instead (commands.compose_forward).
 """
 
 from collections.abc import Collection, Mapping
@@ -52,7 +53,7 @@ def published_ports(project: Project, services: Collection[str] = ()) -> list[Po
     - project: the project, as compose resolves it
     - services: the services whose ports to return; empty for all
     """
-    return [_mapping(service.name, port) for service in project.services
+    return [port_mapping(service.name, port) for service in project.services
             if not services or service.name in services
             for port in service.definition.get("ports") or []]
 
@@ -71,14 +72,14 @@ def unpublished_notices(project: Project) -> list[Notice]:
         ports = service.definition.get("ports") or []
         # dockscreen adds the proxy's network only once docker shows it internal (egressproxy)
         if ports and networks and all(n.is_internal or n.key == egressproxy.NETWORK_KEY for n in networks):
-            mappings = ", ".join(str(_mapping(name, port)) for port in ports)
+            mappings = ", ".join(str(port_mapping(name, port)) for port in ports)
             notices.append(Notice(f"ports {mappings} not published: its networks are internal; "
                                   "`docker compose forward` forwards them",
                                   NoticeSeverity.WARNING, f"service {name}", UNPUBLISHED_HELP))
     return notices
 
 
-def _mapping(service: str, port: Any) -> PortMapping:
+def port_mapping(service: str, port: Any) -> PortMapping:
     """Returns the PortMapping of port, an entry of the service's ports as compose resolves them.
 
     Raises ValueError if a port is not a number.

@@ -71,6 +71,13 @@
 # nothing outside the project. --proxy-config names another for one run. Not in image sections.
 #squid_config = "squid.conf"
 
+# Publish the ports of services on the networks that dockscreen makes internal, where docker would not
+# publish them: each such network gets a forwarder of its own (HAProxy), which docker publishes the ports
+# through, on 127.0.0.1 only, whatever address the project names. TCP ports with a fixed host port only.
+# The services see the forwarder as their client. false: those ports are not published. Not in image
+# sections.
+#forward_ports = true
+
 # An egress proxy on an internal network of its own, which runs outside the projects: services that a
 # project puts on its network, and `docker run --network` containers, get HTTP_PROXY, HTTPS_PROXY and
 # NO_PROXY, whatever they set. Only where the proxy is the only way out: the proxy's own container, on a

@@ -37,6 +37,16 @@ def test_effective_settings_apply_the_image_then_the_projects_outermost_first(tm
                                        str(tmp_path)).mount_dirs == ("/top",)
 
 
+
+def test_a_project_section_can_turn_a_flag_off_and_an_inner_one_on_again():
+    settings = Config(projects=MappingProxyType({"/p": ConfigSection(forward_ports=False),
+                                                 "/p/inner": ConfigSection(forward_ports=True)}))
+
+    assert sections.effective_settings(settings).forward_ports is True  # the default
+    assert sections.effective_settings(settings, None, "/p/sub").forward_ports is False
+    assert sections.effective_settings(settings, None, "/p/inner").forward_ports is True
+
+
 IMAGE_SECTION = Config(images={"docker.io/library/mariadb": ConfigSection(user=(999, 999))})
 
 

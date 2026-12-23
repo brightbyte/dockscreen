@@ -11,6 +11,7 @@ Contents:
   that result
 - projectfixes: the fixes `harden` writes out for a project, for the user to adopt
 - egressproxy: the configured proxy for the services whose networks hardening makes internal
+- portforwarder: the forwarders that publish the ports of services on the networks hardening makes internal
 - finding, notice, report: what the rules find, and the verdict of a whole screening
 
 Names of what the policy returns:

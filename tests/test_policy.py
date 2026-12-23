@@ -650,6 +650,18 @@ def test_a_service_name_that_compose_would_read_as_an_option_is_refused(project)
         reason]
 
 
+
+def test_the_names_that_dockscreen_keeps_for_its_own_services_and_networks_are_refused(project):
+    config = {"services": {"dockscreen-squid-default": service(), "dockscreen-forwarder-default": service()},
+              "networks": {"dockscreen-outside-default": {}, "dockscreen-inbound-default": {}}}
+
+    problems = check(project, config)
+
+    for name in ["dockscreen-squid-default", "dockscreen-forwarder-default", "dockscreen-outside-default",
+                 "dockscreen-inbound-default"]:
+        assert any(f"name {name!r} starts with" in problem for problem in problems), name
+
+
 # --- containers ---------------------------------------------------------------
 
 def check_container(user="", user_origin=Origin.IMAGE, trust=None, image=None, settings=None, networks=None,

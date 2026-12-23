@@ -2,16 +2,20 @@
 reaches the ports that a project's services publish, as docker has them now.
 
 A port docker published is reached on the address and port docker bound. Docker publishes no port of a
-container that is only on internal networks; such a port is reached on the container's own address, which
-the host reaches through the bridge, unless docker is rootless or another host's.
+container that is only on internal networks. dockscreen's forwarders publish such a port on the forwarder's
+container instead (policy.portforwarder), on the host port the service names; otherwise it is reached on the
+container's own address, which the host reaches through the bridge, unless docker is rootless or another
+host's.
 """
 
+from collections.abc import Mapping
 from typing import Any
 
 from dockscreen.commands import compose_forward, helptext
 from dockscreen.host.docker import Docker, DockerError
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.project import PROJECT_LABEL, SERVICE_LABEL
+from dockscreen.policy.portforwarder import FORWARDER_SERVICE_PREFIX
 from dockscreen.policy.ports import PortMapping
 from dockscreen.util import commandline, messages
 
@@ -27,8 +31,9 @@ def list_ports(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """Lists where this host reaches the ports that the services publish, as docker has them now.
 
     A port docker published is listed with the address and port docker bound; one bound on all addresses
-    is reachable from other hosts too. A port docker did not publish, because the service is only on
-    internal networks, is listed with the container's own address and port.
+    is reachable from other hosts too. So is a port that dockscreen's forwarder publishes for the service. A
+    port docker did not publish, because the service is only on internal networks, is listed with the
+    container's own address and port.
 
     Parameters:
     - parent_cli: the compose command line, with `list-ports` as its command; its arguments are the services
@@ -47,9 +52,11 @@ def list_ports(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     project, mappings = loaded
     docker = runtime.docker
     is_reachable = compose_forward.can_reach_containers(global_args, docker)
+    project_name = project.definition.get("name", "")
     try:
+        forwarded = _forwarded_bindings(project.definition, docker, project_name)
         lines = [line for mapping in mappings
-                 for line in _lines(mapping, docker, project.definition.get("name", ""), is_reachable)]
+                 for line in _lines(mapping, docker, project_name, is_reachable, forwarded)]
     except DockerError as e:
         messages.print_notice(e)
         return 1
@@ -58,16 +65,36 @@ def list_ports(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     return 0
 
 
-def _lines(mapping: PortMapping, docker: Docker, project_name: str, is_reachable: bool
-           ) -> list[messages.Message]:
+def _forwarded_bindings(definition: Mapping[str, Any], docker: Docker, project_name: str
+                        ) -> dict[str, list[dict[str, str]]]:
+    """Returns the bindings of the ports that the running forwarders of the project publish, by the port in
+    the forwarder, such as `8080/tcp`, which is the host port that the service names. Raises DockerError if
+    docker cannot say.
+
+    Parameters:
+    - definition: the project's definition, whose networks may each have a forwarder
+    - docker: the docker to ask
+    - project_name: the name of the project
+    """
+    forwarders = [FORWARDER_SERVICE_PREFIX + key for key in definition.get("networks") or {}]
+    containers = [docker.inspect_container(c) for name in forwarders
+                  for c in docker.running_containers({PROJECT_LABEL: project_name, SERVICE_LABEL: name})]
+    return {port: bindings for container in containers
+            for port, bindings in ((container.get("NetworkSettings") or {}).get("Ports") or {}).items()}
+
+
+def _lines(mapping: PortMapping, docker: Docker, project_name: str, is_reachable: bool,
+           forwarded: Mapping[str, list[dict[str, str]]]) -> list[messages.Message]:
     """Returns the lines that say where the port of mapping is reached, one per binding of each running
-    container of its service. Raises DockerError if docker cannot say.
+    container of its service, or of the forwarder that publishes it for them. Raises DockerError if docker
+    cannot say.
 
     Parameters:
     - mapping: the port the service publishes
     - docker: the docker to ask
     - project_name: the name of the project
     - is_reachable: whether this host reaches the containers' own addresses
+    - forwarded: the bindings of the forwarders' ports (_forwarded_bindings)
     """
     labels = {PROJECT_LABEL: project_name, SERVICE_LABEL: mapping.service}
     containers = [docker.inspect_container(c) for c in docker.running_containers(labels)]
@@ -77,7 +104,8 @@ def _lines(mapping: PortMapping, docker: Docker, project_name: str, is_reachable
     for container in containers:
         name = mapping.service if len(containers) == 1 else str(container.get("Name", "")).lstrip("/")
         target = f"{name}:{_port(mapping)}"
-        bindings = ((container.get("NetworkSettings") or {}).get("Ports") or {}).get(_port(mapping)) or []
+        bindings = (((container.get("NetworkSettings") or {}).get("Ports") or {}).get(_port(mapping))
+                    or forwarded.get(f"{mapping.published}/{mapping.protocol}") or [])
         for binding in bindings:
             host_ip = binding.get("HostIp") or ""
             if host_ip in ALL_ADDRESSES:

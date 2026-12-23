@@ -26,9 +26,11 @@ from steps import (
     given_config,
     given_image,
     given_service,
+    project_resources,
     then_handed_off,
     then_passed,
     then_started_container,
+    when_compose_starts_the_generated_project,
     when_dockscreen,
 )
 
@@ -41,7 +43,6 @@ acl allowed dstdomain example.com
 http_access allow allowed
 http_access deny all
 """
-SQUID_SERVICE, OUTSIDE_NETWORK = "dockscreen-squid-default", "dockscreen-outside-default"
 
 
 def given_squid_config(world: World, text: str = SQUID_CONFIG) -> Path:
@@ -74,33 +75,6 @@ def given_internet(world: World) -> None:
             pass  # an answer, even a refusal of urllib's user agent, is reaching the host
         except OSError as e:
             require(False, f"this host does not reach {url}: {e}")
-
-
-def when_compose_starts_the_generated_project(world: World) -> None:
-    """When plain docker compose starts the project as dockscreen handed it on, and waits until it is
-    healthy. Everything it makes is labelled, and its containers and networks are removed after the scenario.
-    """
-    project = then_handed_off(world).compose_file
-    given_image(world, project["services"][SQUID_SERVICE]["image"])
-    for service in project["services"].values():
-        service["labels"] = {**(service.get("labels") or {}), LABEL: "1"}
-    for key in project["networks"]:
-        project["networks"][key] = {**(project["networks"][key] or {}), "labels": {LABEL: "1"}}
-    generated = world.base / "generated.yaml"
-    generated.write_text(json.dumps(project))
-    try:
-        started = world.docker("compose", "--project-directory", str(world.project_dir), "-f", str(generated),
-                               "up", "--detach", "--wait")
-        assert started.status == 0, started.stderr
-    finally:
-        world.containers += project_resources(world, "ps", "--all")
-        world.networks += project_resources(world, "network", "ls")
-
-
-def project_resources(world: World, *listing: str) -> list[str]:
-    """Returns the ids that the docker listing (`ps --all`, `network ls`) gives for the scenario's project."""
-    found = world.docker(*listing, "--quiet", "--filter", f"label=com.docker.compose.project={world.name}")
-    return found.stdout.split()
 
 
 def fetch_from(world: World, service: str, url: str, through_proxy: bool = True) -> int:

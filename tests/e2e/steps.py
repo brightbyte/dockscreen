@@ -384,6 +384,35 @@ def then_generated_service(world: World, name: str = "app") -> dict[str, Any]:
     return services[name]
 
 
+def when_compose_starts_the_generated_project(world: World) -> None:
+    """When plain docker compose starts the project as dockscreen handed it on, and waits until it is
+    healthy. The images of the services that dockscreen adds, which no hand-off pulls, are pulled first.
+    Everything it makes is labelled, and its containers and networks are removed after the scenario.
+    """
+    project = then_handed_off(world).compose_file
+    for name, service in project["services"].items():
+        if name.startswith("dockscreen-"):
+            given_image(world, service["image"])
+        service["labels"] = {**(service.get("labels") or {}), LABEL: "1"}
+    for key in project["networks"]:
+        project["networks"][key] = {**(project["networks"][key] or {}), "labels": {LABEL: "1"}}
+    generated = world.base / "generated.yaml"
+    generated.write_text(json.dumps(project))
+    try:
+        started = world.docker("compose", "--project-directory", str(world.project_dir), "-f", str(generated),
+                               "up", "--detach", "--wait")
+        assert started.status == 0, started.stderr
+    finally:
+        world.containers += project_resources(world, "ps", "--all")
+        world.networks += project_resources(world, "network", "ls")
+
+
+def project_resources(world: World, *listing: str) -> list[str]:
+    """Returns the ids that the docker listing (`ps --all`, `network ls`) gives for the scenario's project."""
+    found = world.docker(*listing, "--quiet", "--filter", f"label=com.docker.compose.project={world.name}")
+    return found.stdout.split()
+
+
 def then_container(world: World, container: str) -> dict[str, Any]:
     """Then docker has the container, and it is returned as `docker container inspect` gives it."""
     inspected = world.docker("container", "inspect", container)

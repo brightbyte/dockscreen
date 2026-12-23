@@ -9,7 +9,7 @@ from typing import Any
 
 from dockscreen.model.mounts import BIND_FLAGS, mount_flags
 from dockscreen.model.project import DeclaredNetwork, ProjectLocation
-from dockscreen.policy import egressproxy, finding
+from dockscreen.policy import egressproxy, finding, portforwarder
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules.base import (
@@ -45,9 +45,12 @@ NETWORK_DRIVERS = frozenset({None, "", "bridge", "none"})
 # The bridge driver's other options can attach the network to an existing bridge (bridge.name), turn off
 # masquerading, or publish ports without NAT. The MTU changes nothing but packet sizes.
 NETWORK_DRIVER_OPTS = frozenset({"com.docker.network.driver.mtu"})
-# The prefixes of the names of the services and networks that dockscreen adds to a project, by section
-RESERVED_PREFIXES = {"services": egressproxy.SQUID_SERVICE_PREFIX,
-                     "networks": egressproxy.OUTSIDE_NETWORK_PREFIX}
+# The prefixes of the names of the services and networks that dockscreen adds to a project, with their
+# sections
+RESERVED_PREFIXES = (("services", egressproxy.SQUID_SERVICE_PREFIX),
+                     ("services", portforwarder.FORWARDER_SERVICE_PREFIX),
+                     ("networks", egressproxy.OUTSIDE_NETWORK_PREFIX),
+                     ("networks", portforwarder.INBOUND_NETWORK_PREFIX))
 REMOTE_MESSAGE = "the daemon is not the default local one; ids and paths cannot be checked"
 
 
@@ -73,7 +76,7 @@ class ProjectRules(RuleBase):
         keeps for the services and networks it adds (RESERVED_PREFIXES), which would replace them.
         """
         return [f"{section} name {name!r} starts with {prefix!r}, which dockscreen keeps for its own"
-                for section, prefix in RESERVED_PREFIXES.items() for name in config.get(section) or {}
+                for section, prefix in RESERVED_PREFIXES for name in config.get(section) or {}
                 if str(name).startswith(prefix)]
 
     def _check_volume(self, key: str, volume: dict[str, Any] | None, project: str | None,

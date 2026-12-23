@@ -14,14 +14,15 @@ class ConfigSection(NamedTuple):
     section sets; None, or () for a list, leaves a setting to the levels above.
 
     Attributes:
-    - user, default_user, default_home, nobody_range, squid_config, allowed_users, mount_dirs,
-      security_opts, network_modes, external_networks, image_repos: as in Config
+    - user, default_user, default_home, nobody_range, squid_config, forward_ports, allowed_users,
+      mount_dirs, security_opts, network_modes, external_networks, image_repos: as in Config
     """
     user: tuple[int, int] | None = None
     default_user: tuple[int, int] | None = None
     default_home: str | None = None
     nobody_range: tuple[int, int] | None = None
     squid_config: str | None = None
+    forward_ports: bool | None = None
     allowed_users: tuple = ()
     mount_dirs: tuple = ()
     security_opts: tuple = ()
@@ -62,6 +63,8 @@ class Config(NamedTuple):
     - nobody_range: the inclusive range of ids any image or project may use
     - squid_config: the absolute path of the squid config for the proxies that dockscreen adds to the
       networks it makes internal (policy.egressproxy), or None for no such proxies
+    - forward_ports: whether dockscreen adds port forwarders to the networks it makes internal, so that the
+      ports their services publish are published on 127.0.0.1 (policy.portforwarder)
     - allowed_users: further (uid, gid) pairs whose ids any image, project or strict command line may use;
       each id is allowed on its own
     - mount_dirs: the absolute directories bind mounts may come from
@@ -85,6 +88,7 @@ class Config(NamedTuple):
     default_home: str = "/tmp"
     nobody_range: tuple[int, int] = (65530, 65534)
     squid_config: str | None = None
+    forward_ports: bool = True
     allowed_users: tuple = ()
     mount_dirs: tuple = ()
     security_opts: tuple = ()

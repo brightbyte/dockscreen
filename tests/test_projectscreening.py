@@ -571,16 +571,17 @@ def test_no_proxy_is_looked_for_where_the_networks_stay_as_they_are(tmp_path):
     assert ("network inspect", "egress") not in images.calls
 
 
-def test_ports_behind_the_proxy_are_still_reported_as_not_published(tmp_path, capsys):
+def test_ports_behind_the_proxy_go_through_the_forwarder_of_the_network_made_internal(tmp_path, capsys):
     project = networked_project()
     project["services"]["web"]["ports"] = [{"mode": "ingress", "target": 80, "published": "8080",
                                             "protocol": "tcp"}]
     images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
-    runtime, _ = compose_project(tmp_path, project, images, settings=PROXY)
+    runtime, recorder = compose_project(tmp_path, project, images, settings=PROXY)
 
     assert up(["up"], 0, requesting_proxy(runtime)) == 0
 
-    assert "service web: ports 8080:80 not published" in capsys.readouterr().err
+    assert "dockscreen-forwarder-default" in last(recorder)[1]["services"]
+    assert "not published" not in capsys.readouterr().err
 
 
 def project_on_the_proxy_network(**web):
@@ -765,3 +766,87 @@ def test_a_squid_config_without_a_port_is_a_warning_and_the_services_use_3128(tm
     assert last(recorder)[1]["services"]["web"]["environment"]["HTTP_PROXY"] == "http://dockscreen-proxy:3128"
     warning = f"squid config {usable_squid_config}: found no http_port line with a port"
     assert warning in capsys.readouterr().err
+
+
+# --- the port forwarders that dockscreen adds -----------------------------------------------
+
+def publishing_project(**networks):
+    """two_network_project with web publishing 8080:80 and 53/udp, and db publishing 5432 with no host port.
+    networks adds to the declarations of the networks."""
+    project = two_network_project(**networks)
+    project["services"]["web"]["ports"] = [
+        {"mode": "ingress", "target": 80, "published": "8080", "protocol": "tcp", "host_ip": "0.0.0.0"},
+        {"mode": "ingress", "target": 53, "published": "5353", "protocol": "udp"}]
+    project["services"]["db"]["ports"] = [{"mode": "ingress", "target": 5432, "protocol": "tcp"}]
+    return project
+
+
+def test_a_network_made_internal_gets_a_forwarder_that_publishes_its_tcp_ports_on_loopback(tmp_path, capsys):
+    runtime, recorder = compose_project(tmp_path, publishing_project(), FakeImages(users={"x:1": "app"}))
+
+    assert up(["up"], 0, runtime) == 0
+
+    project = last(recorder)[1]
+    services = project["services"]
+    forwarder = services["dockscreen-forwarder-default"]  # web's first network
+    assert forwarder["ports"] == [{"target": 8080, "published": "8080", "host_ip": "127.0.0.1",
+                                   "protocol": "tcp"}]
+    # a bridged network of its own, which docker publishes the ports through
+    assert forwarder["networks"] == {"default": None, "dockscreen-inbound-default": None}
+    assert project["networks"]["dockscreen-inbound-default"] is None
+    assert forwarder["configs"][0]["source"] == "dockscreen-forwarder-default"
+    assert "server web web:80" in project["configs"]["dockscreen-forwarder-default"]["content"]
+    assert "dockscreen-forwarder-back" not in services
+    # docker would not publish them anyway; the UDP port and the one without a host port stay, unpublished
+    assert [p["target"] for p in services["web"]["ports"]] == [53]
+    assert len(services["db"]["ports"]) == 1
+    err = capsys.readouterr().err
+    assert ("ports web 8080:80 are published on 127.0.0.1 only, through a forwarder (networks default)"
+            in err)
+    assert "ports 5353:53/udp not published" in err
+
+
+def test_the_forwarders_are_not_judged_by_the_projects_policy(tmp_path):
+    settings = Config(image_repos=(repository_pattern("x"),))  # not haproxy
+    runtime, recorder = compose_project(tmp_path, publishing_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=settings)
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "dockscreen-forwarder-default" in last(recorder)[1]["services"]
+
+
+def test_a_network_that_the_project_declares_internal_gets_no_forwarder(tmp_path):
+    project = publishing_project(default={"internal": True}, back={"internal": True})
+    runtime, recorder = compose_project(tmp_path, project, FakeImages(users={"x:1": "app"}))
+
+    assert up(["up"], 0, runtime) == 0
+
+    services = last(recorder)[1]["services"]
+    assert not any(name.startswith("dockscreen-forwarder-") for name in services)
+    assert len(services["web"]["ports"]) == 2
+
+
+@pytest.mark.parametrize("settings", [
+    Config(forward_ports=False),
+    Config(projects={"/": ConfigSection(forward_ports=False)}),
+])
+def test_the_config_can_turn_the_forwarders_off(tmp_path, capsys, settings):
+    runtime, recorder = compose_project(tmp_path, publishing_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=settings)
+
+    assert up(["up"], 0, runtime) == 0
+
+    services = last(recorder)[1]["services"]
+    assert "dockscreen-forwarder-default" not in services
+    assert len(services["web"]["ports"]) == 2
+    assert "ports 8080:80, 5353:53/udp not published" in capsys.readouterr().err
+
+
+def test_with_bridge_allowed_docker_publishes_the_ports_itself(tmp_path):
+    runtime, recorder = compose_project(tmp_path, publishing_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=Config(network_modes=("bridge",)))
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "dockscreen-forwarder-default" not in last(recorder)[1]["services"]

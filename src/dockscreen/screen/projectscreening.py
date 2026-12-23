@@ -57,7 +57,7 @@ from dockscreen.host.runtime import Runtime
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import egressproxy, finding, hardening, hostgateway, policy, sections
+from dockscreen.policy import egressproxy, finding, hardening, hostgateway, policy, portforwarder, sections
 from dockscreen.policy.decisions import Decisions
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice
@@ -83,7 +83,8 @@ class LoadedProject(NamedTuple):
 
     The project that runs is the resolved project with every substitution made, in order: first the
     hardening, then the substitutions that follow from the images (finish), and then with the squid proxies
-    that dockscreen adds, which are its own services, not the project's. Nothing else changes the definition
+    and port forwarders that dockscreen adds, which are its own services, not the project's
+    (with_own_services). Nothing else changes the definition
     that compose gets. Instances come from load_project.
 
     Attributes:
@@ -94,6 +95,7 @@ class LoadedProject(NamedTuple):
     - notices: what loading found about the project's surroundings that no substitution reports, such as a
       configured proxy that is not there (surroundings)
     - squids: the squid proxies to add to the project that will run (egressproxy.Squids)
+    - forwarders: the port forwarders to add to the project that will run (portforwarder.Forwarders)
     """
     global_args: tuple[str, ...]
     resolved_project: Project
@@ -101,6 +103,7 @@ class LoadedProject(NamedTuple):
     hardening: ProjectPatch
     notices: tuple[Notice, ...] = ()
     squids: egressproxy.Squids = egressproxy.Squids()
+    forwarders: portforwarder.Forwarders = portforwarder.Forwarders()
 
     @property
     def hardened_project(self) -> Project:
@@ -111,6 +114,19 @@ class LoadedProject(NamedTuple):
     def directory(self) -> str:
         """Returns the project directory."""
         return self.resolved_project.directory
+
+    @property
+    def hardened_project_with_own_services(self) -> Project:
+        """Returns the hardened project with the services that dockscreen adds (with_own_services). Its
+        ports are those that docker will publish.
+        """
+        return self.with_own_services(self.hardened_project)
+
+    def with_own_services(self, project: Project) -> Project:
+        """Returns project, a stage of this project, with the services that dockscreen adds: the port
+        forwarders, then the squids.
+        """
+        return self.squids.apply_to(self.forwarders.apply_to(project))
 
     def project_before_images(self) -> Project:
         """Returns the hardened project as the checks before any image see it. Those checks leave the users
@@ -188,9 +204,12 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
                                         else ([], made_internal))
     proxy_patch, proxy_notices = _proxy_changes(hardened_project, joining_networks, runtime)
     squid_patch, squids, squid_notices = _squid_changes(hardened_project, squid_networks, runtime)
+    is_forwarding = sections.effective_settings(runtime.settings, directory=hardened_project.directory
+                                                ).forward_ports
+    forwarders = portforwarder.forwarders(hardened_project, made_internal if is_forwarding else [])
     return LoadedProject(tuple(args), inspected_project, is_remote_daemon,
-                         hardening_patch + proxy_patch + squid_patch, (*proxy_notices, *squid_notices),
-                         squids)
+                         hardening_patch + proxy_patch + squid_patch,
+                         (*proxy_notices, *squid_notices, *forwarders.notices()), squids, forwarders)
 
 
 def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runtime: Runtime
@@ -328,7 +347,7 @@ def finish(cleared_project: ClearedProject, decisions: Decisions, screener: Scre
     final_report = Report.of(decisions.policy.with_trust(trust).check_project(judged_project))
     if not final_report.has_passed:
         return final_report
-    return RunnableProject(loaded_project.squids.apply_to(final_project), decisions, final_report)
+    return RunnableProject(loaded_project.with_own_services(final_project), decisions, final_report)
 
 
 def surroundings(loaded_project: LoadedProject, screener: Screener) -> list[Notice]:

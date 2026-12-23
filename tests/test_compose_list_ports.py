@@ -62,6 +62,20 @@ def test_each_port_is_listed_where_docker_has_it(tmp_path, capsys):
         f"{messages.WARN} db:5432/tcp: no running container"]
 
 
+
+def test_a_port_that_a_forwarder_publishes_is_listed_for_its_service(tmp_path, capsys):
+    images = ContainerImages({
+        "web": [container("p-web-1", "172.31.9.2")],
+        "dockscreen-forwarder-default": [container(
+            "p-dockscreen-forwarder-default-1", "172.31.9.5",
+            {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8080"}]})]})
+    config = {**project(web=[{"target": 80, "published": "8080"}]), "networks": {"default": {}}}
+
+    assert list_ports(tmp_path, config, images) == 0
+
+    assert report(capsys.readouterr().out) == [f"{messages.GOOD} 127.0.0.1:8080 -> web:80/tcp"]
+
+
 def test_replicas_are_listed_by_container_name(tmp_path, capsys):
     replicas = [container("p-web-1", "172.31.9.2"), container("p-web-2", "172.31.9.4")]
     images = ContainerImages({"web": replicas})
