@@ -18,10 +18,11 @@ container.
 
 import json
 import socket
+import time
 import urllib.request
 
 import pytest
-from realdocker import NGINX_UNPRIVILEGED
+from realdocker import ALPINE
 from steps import (
     World,
     given_config,
@@ -40,7 +41,9 @@ from steps import (
 
 pytestmark = pytest.mark.e2e
 
-NGINX_PORT = 8080  # where nginx-unprivileged listens, as user 101
+# Where web listens. Alpine runs as root, so web runs as dockscreen's default user, which may write to /tmp
+WEB_PORT = 8080
+WEB_COMMAND = ["sh", "-c", f"echo ok > /tmp/index.html && exec httpd -f -p {WEB_PORT} -h /tmp"]
 FORWARDER_SERVICE = "dockscreen-forwarder-default"
 
 
@@ -51,10 +54,30 @@ def free_port() -> int:
 
 
 def given_published_web(world: World, port: int) -> None:
-    """Given the service web, which publishes nginx's port on port, naming no address (`PORT:TARGET`), which
-    docker alone would publish on every address."""
-    given_image(world, NGINX_UNPRIVILEGED)
-    given_service(world, "web", image=NGINX_UNPRIVILEGED, ports=[f"{port}:{NGINX_PORT}"])
+    """Given the service web, busybox's httpd, which publishes its port on port, naming no address
+    (`PORT:TARGET`), which docker alone would publish on every address."""
+    given_web(world, f"{port}:{WEB_PORT}")
+
+
+def given_web(world: World, port_spec: str) -> None:
+    """Given the service web, busybox's httpd, which publishes its port as port_spec gives it."""
+    given_image(world, ALPINE)
+    given_service(world, "web", command=WEB_COMMAND, ports=[port_spec])
+
+
+def fetch_status(port: int, timeout: float = 15) -> int:
+    """Returns the HTTP status of fetching / from 127.0.0.1 on port. Tries again until timeout runs out, as
+    the forwarder resolves web only once web is up.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as response:
+                return response.status
+        except OSError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.5)
 
 
 def forwarder_bindings(world: World, port: int) -> list[dict[str, str]]:
@@ -72,10 +95,9 @@ def test_a_published_port_is_reached_on_loopback_through_the_forwarder(world):
     given_published_web(world, port)
     when_dockscreen(world, "compose", "up", "--detach")
     then_passed(world)
-    then_said(world, f"ports web {port}:{NGINX_PORT} are published through a forwarder")
+    then_said(world, f"ports web {port}:{WEB_PORT} are published through a forwarder")
     when_compose_starts_the_generated_project(world)
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
-        assert response.status == 200
+    assert fetch_status(port) == 200
     assert {binding["HostIp"] for binding in forwarder_bindings(world, port)} == {"127.0.0.1"}
 
 
@@ -86,7 +108,7 @@ def test_list_ports_lists_a_forwarded_port_for_its_service(world):
     when_compose_starts_the_generated_project(world)
     when_dockscreen(world, "compose", "list-ports")
     then_status(world, 0)
-    then_said(world, f"127.0.0.1:{port} -> web:{NGINX_PORT}/tcp")
+    then_said(world, f"127.0.0.1:{port} -> web:{WEB_PORT}/tcp")
 
 
 def test_the_config_can_turn_the_forwarder_off(world):
@@ -95,7 +117,7 @@ def test_the_config_can_turn_the_forwarder_off(world):
     given_published_web(world, port)
     when_dockscreen(world, "compose", "up", "--detach")
     then_passed(world)
-    then_said(world, f"ports {port}:{NGINX_PORT} not published")
+    then_said(world, f"ports {port}:{WEB_PORT} not published")
     assert FORWARDER_SERVICE not in then_handed_off(world).compose_file["services"]
 
 
@@ -125,8 +147,7 @@ def test_with_bridge_allowed_docker_publishes_a_port_that_names_no_address_on_lo
 
 def test_a_port_on_another_address_is_refused_unless_the_config_allows_it(world):
     port = free_port()
-    given_image(world, NGINX_UNPRIVILEGED)
-    given_service(world, "web", image=NGINX_UNPRIVILEGED, ports=[f"0.0.0.0:{port}:{NGINX_PORT}"])
+    given_web(world, f"0.0.0.0:{port}:{WEB_PORT}")
     when_dockscreen(world, "compose", "up", "--detach")
     then_refused(world, "service web: ports publish on 0.0.0.0, which other hosts can reach")
     given_project_section(world, "publish_addresses = ['0.0.0.0']")
