@@ -8,8 +8,12 @@ Rules (compose_harden):
 - what has no safe fix (volumes, networks, secrets, build contexts, env files, unknown keys) is listed as
   comments, and the exit status is 1;
 - pull_policy is never written into the override;
+- with --standalone, the override is for plain docker compose: it holds the defaults and the services that
+  dockscreen adds itself, such as the port forwarders, with their networks and configs;
 - text from the project is escaped, so it cannot add lines to the override.
 """
+
+import json
 
 import pytest
 from realdocker import ALPINE, NGINX, REDIS
@@ -158,3 +162,23 @@ def test_harden_of_a_project_that_needs_nothing_writes_no_service(world):
     when_dockscreen(world, "compose", "harden")
     then_status(world, 0)
     assert world.result.stdout.endswith("services: {}\n"), world.report()
+
+
+def test_harden_standalone_writes_an_override_that_plain_compose_reads(world):
+    given_image(world, ALPINE)
+    given_service(world, "web", command=["sleep", "600"], ports=["8080:80"])
+    when_dockscreen(world, "compose", "harden", "--standalone")
+    then_status(world, 0)
+    given_file(world, "compose.standalone.yaml", world.result.stdout)
+    read = world.docker("compose", "--project-directory", str(world.project_dir),
+                        "-f", str(world.project_dir / "compose.yaml"),
+                        "-f", str(world.project_dir / "compose.standalone.yaml"),
+                        "config", "--format", "json", cwd=world.project_dir)
+    assert read.status == 0, read.stderr
+    project = json.loads(read.stdout)
+    assert project["services"]["web"]["cap_drop"] == ["ALL"]
+    assert not project["services"]["web"].get("ports")  # the forwarder publishes it
+    forwarder = project["services"]["dockscreen-forwarder-default"]
+    assert forwarder["ports"][0]["host_ip"] == "127.0.0.1"
+    assert project["networks"]["default"]["internal"] is True
+    assert "listen port-8080" in project["configs"]["dockscreen-forwarder-default"]["content"]
