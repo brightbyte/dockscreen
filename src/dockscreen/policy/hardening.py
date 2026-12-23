@@ -33,7 +33,7 @@ from dockscreen.policy import ports
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
-from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
+from dockscreen.policy.projectpatch import Persistence, ProjectPatch, Substitution, SubstitutionGroup
 from dockscreen.policy.rules import base, buildrules
 from dockscreen.policy.rules.servicerules import CAP_DROP, SECURITY_OPT, drops_all, has_no_new_privileges
 
@@ -93,7 +93,9 @@ def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Subs
         return []
     text = f"pull_policy: build followed only with --build, since {buildrules.UNCHECKED_BUILD_REASON}"
     notice = Notice(text, NoticeSeverity.INFO, help=buildrules.BUILD_REVIEW_HELP)
-    return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN)]
+    # harden leaves the project's pull behaviour alone
+    return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN,
+                         persistence=Persistence.RUN)]
 
 
 def _loopback_port_substitutions(name: str, service: dict[str, Any]) -> list[Substitution]:
@@ -106,7 +108,8 @@ def _loopback_port_substitutions(name: str, service: dict[str, Any]) -> list[Sub
                         for entry in entries]
     if loopback_entries == entries:
         return []
-    return [Substitution(name, "ports", loopback_entries, group=LOOPBACK_PORTS)]
+    return [Substitution(name, "ports", loopback_entries, group=LOOPBACK_PORTS,
+                         persistence=Persistence.PROJECT)]
 
 
 def _internal_network_substitutions(project: Project) -> list[Substitution]:
@@ -123,10 +126,11 @@ def _default_substitution(name: str, key: str, declared_values: list[Any] | None
     The key then still holds the project's choice, and the policy judges it as the project's.
     """
     if not declared_values:
-        return Substitution(name, key, [value], group=DEFAULTS, origin=Origin.DOCKSCREEN)
+        return Substitution(name, key, [value], group=DEFAULTS, origin=Origin.DOCKSCREEN,
+                            persistence=Persistence.PROJECT)
     text = f"{key} {lacks}; added {json.dumps([value])}"
     notice = Notice(text, NoticeSeverity.WARNING, help=NOT_REMOVABLE_REASON)
-    return Substitution(name, key, [*declared_values, value], notice)
+    return Substitution(name, key, [*declared_values, value], notice, persistence=Persistence.PROJECT)
 
 
 NOT_REMOVABLE_REASON = ("dockscreen always adds it, and cap_add is refused: a service that needs more cannot "
@@ -150,13 +154,3 @@ LOOPBACK_PORTS = SubstitutionGroup(
 DEFAULTS = SubstitutionGroup(
     f'added cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] where missing, '
     "in services {names}", DEFAULTS_HELP)
-
-
-def defaults_note() -> str:
-    """Returns one general sentence about the defaults for generated files, instead of a line per service."""
-    return (f'dockscreen also adds cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] to every '
-            "service that lacks them, resolves user and group names to ids on this host, runs a "
-            "service that sets no user as the configured default user when its image would run as root, "
-            f"publishes ports that name no address on {ports.LOOPBACK}, "
-            'and makes the project\'s networks internal unless network_modes allows "bridge", '
-            "so these are not repeated here")

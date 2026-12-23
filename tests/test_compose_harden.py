@@ -4,7 +4,7 @@ import json
 import os
 
 import pytest
-from fakes import ME, FakeImages, compose_line, compose_project, id_facts, project_of, texts
+from fakes import ME, FakeImages, compose_line, compose_project, fixed_config, id_facts, project_of, texts
 
 from dockscreen.commands import compose_harden
 from dockscreen.model.origin import Origin
@@ -98,8 +98,10 @@ def test_harden_without_standalone_leaves_out_what_dockscreen_adds(capsys, tmp_p
     assert compose_harden.harden(compose_line("harden"), runtime) == 0
 
     out = capsys.readouterr().out
-    assert "dockscreen-" not in out and "networks:" not in out
-    assert out.splitlines()[-1] == "services: {}"
+    # they follow from the config file and this host: they would freeze its choice into the project
+    assert "dockscreen-" not in out and "networks:" not in out and '"65534:65534"' not in out
+    loopback_port = '{"target": 80, "published": "8080", "protocol": "tcp", "host_ip": "127.0.0.1"}'
+    assert f"    ports: !override [{loopback_port}]" in out  # loopback holds wherever it runs
 
 
 def test_harden_looks_at_the_images_with_the_users_it_writes_resolved(capsys, tmp_path):
@@ -216,7 +218,7 @@ def bind(source):
 
 def test_patch_resets_removed_keys_and_overrides_changed_ones():
     original = config(user="0:0", privileged=True, group_add=["0", str(GID)], image="x")
-    fixed = projectfixes.fix_config(project_of(original, "/proj"), context("/proj"))
+    fixed = fixed_config(project_of(original, "/proj"), context("/proj"))
 
     lines = compose_harden._render(original, fixed).splitlines()
 
@@ -230,7 +232,7 @@ def test_patch_resets_removed_keys_and_overrides_changed_ones():
 
 def test_patch_for_compliant_config_is_empty():
     original = compliant()
-    fixed = projectfixes.fix_config(project_of(original, "/proj"), context("/proj"))
+    fixed = fixed_config(project_of(original, "/proj"), context("/proj"))
     assert compose_harden._render(original, fixed).splitlines()[-1] == "services: {}"
 
 
@@ -252,7 +254,7 @@ def test_fix_command_prints_patch_and_fails_when_problems_remain(capsys, tmp_pat
 
 def test_patch_replaces_mount_list_and_tells_user_to_edit_placeholders(tmp_path):
     original = compliant(volumes=[{"type": "bind", "source": "/etc", "target": "/e"}])
-    fixed = projectfixes.fix_config(project_of(original, tmp_path), context(tmp_path))
+    fixed = fixed_config(project_of(original, tmp_path), context(tmp_path))
 
     text = compose_harden._render(original, fixed)
 
@@ -260,10 +262,10 @@ def test_patch_replaces_mount_list_and_tells_user_to_edit_placeholders(tmp_path)
     assert "# edit: service web: mount source /etc was replaced by the placeholder ./ETC" in text
 
 
-def test_fix_config_leaves_a_vetted_unset_user_alone_and_fixes_the_rest():
-    config = project(web={}, db={})
-    fixed = projectfixes.fix_config(project_of(config, origins={"web": {"user": Origin.IMAGE}}),
-                                    policy.Policy(id_facts()))
+def test_fix_config_leaves_a_user_to_the_image_and_fixes_a_refused_one():
+    config = project(web={}, db={"user": "0:0"})
+    fixed = fixed_config(project_of(config, origins={"web": {"user": Origin.IMAGE}}),
+                         policy.Policy(id_facts()))
     assert "user" not in fixed["services"]["web"]
     assert fixed["services"]["db"]["user"] == projectfixes.USER_TEMPLATE
 
@@ -275,10 +277,11 @@ def test_patch_header_names_the_command():
 def test_fix_config_leaves_nothing_fixable(project_dir):
     config = {"services": {"web": {
         "user": "0:0", "group_add": ["0", "nogroup"], "privileged": True, "cap_add": ["ALL"],
-        "devices": ["/dev/sda"], "security_opt": ["seccomp=unconfined"], "network_mode": "host",
+        "devices": ["/dev/sda"], "security_opt": ["seccomp=unconfined"], "cap_drop": ["NET_RAW"],
+        "network_mode": "host",
         "volumes_from": ["container:x", "db"], "runtime": "nvidia",
     }}}
-    fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir))
+    fixed = fixed_config(project_of(config, project_dir), context(project_dir))
     assert fixed["services"]["web"] == {
         "user": projectfixes.USER_TEMPLATE, "security_opt": ["no-new-privileges:true"],
         "cap_drop": ["ALL"], "volumes_from": ["db"],
@@ -292,14 +295,14 @@ def test_fix_config_keeps_namespace_values_that_the_policy_allows(project_dir, k
     # removing them would widen what the service reaches: network_mode none would put it on a network
     config = {"services": {"web": service(**{key: value})}}
 
-    fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir))
+    fixed = fixed_config(project_of(config, project_dir), context(project_dir))
 
     assert fixed["services"]["web"][key] == value
 
 
 def test_fix_config_does_not_touch_input_and_keeps_unfixable_problems(project_dir):
     config = {"services": {"web": service(privileged=True, build={"context": "/"}, provider={"type": "x"})}}
-    fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir))
+    fixed = fixed_config(project_of(config, project_dir), context(project_dir))
     assert config["services"]["web"]["privileged"] is True
     assert texts(check(project_dir, fixed)) == [
         "service web: key 'provider' is not on the allow list",
@@ -317,7 +320,7 @@ def test_fix_config_replaces_bad_mount_sources_with_relative_upper_case_placehol
     ]
     config = {"services": {"web": service(volumes=mounts)}}
 
-    fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir))
+    fixed = fixed_config(project_of(config, project_dir), context(project_dir))
 
     web = fixed["services"]["web"]["volumes"]
     assert [m["source"] for m in web] == [
@@ -334,13 +337,13 @@ def test_fix_config_replaces_bad_mount_sources_with_relative_upper_case_placehol
 
 def test_fix_config_keeps_a_compliant_service(project_dir):
     config = {"services": {"web": service()}}
-    assert projectfixes.fix_config(project_of(config, project_dir), context(project_dir)) == config
+    assert fixed_config(project_of(config, project_dir), context(project_dir)) == config
 
 
 def test_fix_config_keeps_mounts_from_extra_dirs(project_dir):
     outside = project_dir.parent / "outside"
     config = {"services": {"web": service(volumes=[bind(outside), bind("/etc")])}}
 
-    fixed = projectfixes.fix_config(project_of(config, project_dir), context(project_dir, [outside]))
+    fixed = fixed_config(project_of(config, project_dir), context(project_dir, [outside]))
 
     assert [m["source"] for m in fixed["services"]["web"]["volumes"]] == [str(outside), "./ETC"]

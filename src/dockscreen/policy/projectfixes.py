@@ -1,9 +1,9 @@
-"""This module provides the fixes of `docker compose harden`. They make a copy of a project's definition in
-which every problem with a safe automatic fix is fixed, for the user to adopt as an override file.
+"""This module provides the fixes of `docker compose harden`. They are a patch that fixes every problem of a
+project with a safe automatic fix, for the user to adopt as an override file.
 
-Hardening is different: dockscreen applies it to every run and leaves the project unchanged. These fixes
-change what the project says, but only once the user writes them back. A problem without a safe fix stays
-as it is, and Policy.check_project reports it on the result.
+Hardening is different: dockscreen applies it to every run, and refuses what these fixes would fix. These
+fixes change what the project says, but only once the user writes them back. A problem without a safe fix
+stays as it is, and Policy.check_project reports it on the result.
 """
 
 import copy
@@ -11,10 +11,10 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from dockscreen.model.origin import Origin
-from dockscreen.model.project import Project
+from dockscreen.model.project import Project, Service
 from dockscreen.policy import policy
 from dockscreen.policy.finding import Finding
+from dockscreen.policy.projectpatch import REMOVED, Persistence, ProjectPatch, Substitution
 from dockscreen.policy.rules import servicerules
 from dockscreen.policy.rules.base import is_inside_any
 from dockscreen.policy.rules.userrules import image_finding
@@ -25,43 +25,75 @@ from dockscreen.util import ids
 # (ids.py) and allows them only with --allow-me. A literal value would only fit the user who ran harden.
 USER_TEMPLATE = "${UID}:${GID}"
 
-# Keys whose removal is a safe fix, where the policy objects to their value. Some values of them pass, such
-# as `network_mode: none` or `ipc: private`, and removing those would widen what the service reaches.
-_REMOVABLE_SERVICE_KEYS = (*servicerules.FORBIDDEN_KEYS, "runtime", *servicerules.NAMESPACE_KEYS)
+# The fixed value of each key that has a safe fix, where the policy objects to its value: a replacement, or
+# REMOVED. Some values of the removed keys pass, such as `network_mode: none` or `ipc: private`, and removing
+# those would widen what the service reaches.
+_REPLACEMENTS = {"user": USER_TEMPLATE, "security_opt": [servicerules.SECURITY_OPT],
+                 "cap_drop": [servicerules.CAP_DROP],
+                 **dict.fromkeys((*servicerules.FORBIDDEN_KEYS, "runtime", *servicerules.NAMESPACE_KEYS),
+                                 REMOVED)}
 
 
-def fix_config(project: Project, project_policy: policy.Policy) -> dict[str, Any]:
-    """Returns a copy of the project's definition with the problems that have a mechanical fix fixed.
+def fixes(project: Project, project_policy: policy.Policy) -> ProjectPatch:
+    """Returns the patch that fixes the problems of project that have a mechanical fix. harden writes it out
+    (Persistence.PROJECT).
 
     These problems have a fix: user and group, privileges, host namespaces, and bind mount sources outside the
     project. A source outside the project becomes a placeholder path for the user to edit. Unknown keys,
     volumes, networks, secrets, build contexts and env files have no safe automatic fix. They stay, and
     Policy.check_project reports them on the result.
+
+    Parameters:
+    - project: the project, hardened
+    - project_policy: the policy that judges it
     """
-    fixed_config = copy.deepcopy(project.definition)
-    for original_service in project.services:
-        service = fixed_config["services"][original_service.name]
-        service_policy = project_policy.for_service(original_service.name)
-        is_user_from_image = original_service.origin_of("user") is Origin.IMAGE and not service.get("user")
-        if not is_user_from_image and service_policy.check_user(service.get("user"), original_service):
-            service["user"] = USER_TEMPLATE
-        if service_policy.check_security_opt(service.get("security_opt"), original_service):
-            service["security_opt"] = [servicerules.SECURITY_OPT]
-        if service_policy.check_cap_drop(service.get("cap_drop"), original_service):
-            service["cap_drop"] = [servicerules.CAP_DROP]
-        check = servicerules.SERVICE_CHECKS
-        for key in _REMOVABLE_SERVICE_KEYS:
-            if key in service and check[key](service_policy, service[key], original_service):
-                del service[key]
-        if "volumes_from" in service:
-            service["volumes_from"] = [
-                v for v in service["volumes_from"] if not str(v).startswith("container:")]
-            if not service["volumes_from"]:
-                del service["volumes_from"]
-        if "volumes" in service:
-            service["volumes"] = [_fix_mount(m, service_policy,
-                                             project.directory) for m in service["volumes"]]
-    return fixed_config
+    return ProjectPatch.of(
+        Substitution(service.name, key, value, persistence=Persistence.PROJECT)
+        for service in project.services
+        for key, value in _service_fixes(service, project_policy.for_service(service.name),
+                                         project.directory).items()
+        if value is not None)
+
+
+def _service_fixes(service: Service, service_policy: policy.Policy, directory: str) -> dict[str, Any]:
+    """Returns the fixed value of each key of service that has a fix, REMOVED for a key to remove, and None
+    for a key that needs no fix.
+
+    Parameters:
+    - service: the service, hardened
+    - service_policy: the policy that judges it
+    - directory: the project directory
+    """
+    definition = service.definition
+    # A key that the hardened service lacks needs no fix: a service without a user runs as its image's, which
+    # the image's decision judges (image_user_fixes), and hardening adds the others
+    replaced = {key: value for key, value in _REPLACEMENTS.items()
+                if key in definition
+                and servicerules.SERVICE_CHECKS[key](service_policy, definition[key], service)}
+    return {
+        **replaced,
+        "volumes_from": _fixed_volumes_from(definition.get("volumes_from")),
+        "volumes": _fixed_volumes(definition.get("volumes"), service_policy, directory),
+    }
+
+
+def _fixed_volumes_from(volumes_from: list[str] | None) -> list[str] | object | None:
+    """Returns volumes_from without the containers it names, REMOVED if nothing is left, and None if it names
+    no container.
+    """
+    kept = [v for v in volumes_from or [] if not str(v).startswith("container:")]
+    if kept == (volumes_from or []):
+        return None
+    return kept or REMOVED
+
+
+def _fixed_volumes(volumes: list[dict[str, Any]] | None, service_policy: policy.Policy, directory: str
+                   ) -> list[dict[str, Any]] | None:
+    """Returns volumes with placeholders for the bind mount sources outside the mount roots (_fix_mount), or
+    None if there are none.
+    """
+    fixed = [_fix_mount(mount, service_policy, directory) for mount in volumes or []]
+    return fixed if fixed != (volumes or []) else None
 
 
 def resolve_config_values(config: dict[str, Any], project_policy: policy.Policy, directory: str
@@ -102,24 +134,21 @@ def _placeholder_source(source: str, project_dir: str) -> str:
     return "./" + relative_path.replace(os.sep, "_").upper()
 
 
-def set_image_users(fixed_config: dict[str, Any], decisions: Mapping[str, UserDecision]
-                    ) -> tuple[list[Finding], list[str]]:
-    """Sets a user on each service whose image chose a user that is not acceptable. Returns the problems
-    that remain, and notes on the users it set.
+def image_user_fixes(decisions: Mapping[str, UserDecision]) -> tuple[ProjectPatch, list[Finding], list[str]]:
+    """Returns the patch that sets a user on each service whose image chose a user that is not acceptable,
+    with the problems that remain and notes on the users it set.
 
     Parameters:
-    - fixed_config: a project's fixed definition, as fix_config gives it; this function changes fixed_config
-      in place
     - decisions: by service, the decisions on the images' users; dockscreen made them by looking at the
       images of the fixed definition
     """
-    remaining_problems: list[Finding] = []
-    notes: list[str] = []
-    for name, decision in decisions.items():
-        if decision.has_failed:  # setting a user does not fix an image that could not be read
-            remaining_problems.append(image_finding(name, decision))
-        elif decision.forbids_running:
-            fixed_config["services"][name]["user"] = USER_TEMPLATE
-            notes.append(f"service {name}: image {decision.image.reference} chose a user that is not "
-                         "acceptable, so user is set explicitly")
-    return remaining_problems, notes
+    # setting a user does not fix an image that could not be read
+    remaining_problems = [image_finding(name, decision) for name, decision in decisions.items()
+                          if decision.has_failed]
+    forbidding = {name: decision for name, decision in decisions.items()
+                  if not decision.has_failed and decision.forbids_running}
+    notes = [f"service {name}: image {decision.image.reference} chose a user that is not acceptable, so user "
+             "is set explicitly" for name, decision in forbidding.items()]
+    patch = ProjectPatch.of(Substitution(name, "user", USER_TEMPLATE, persistence=Persistence.PROJECT)
+                            for name in forbidding)
+    return patch, remaining_problems, notes

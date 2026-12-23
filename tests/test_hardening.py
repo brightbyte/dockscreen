@@ -160,18 +160,17 @@ def two_services(**web):
     }}
 
 
-def test_harden_leaves_out_what_dockscreen_adds_and_says_so_once(capsys, tmp_path):
+def test_harden_writes_the_defaults_and_says_once_what_it_leaves_to_dockscreen(capsys, tmp_path):
     runtime, _ = compose_project(tmp_path, two_services())
 
     assert compose_harden.harden(compose_line("harden"), runtime) == 0
 
     out = capsys.readouterr().out
-    assert "cap_drop:" not in out.replace("# note", "").split("services:")[-1]
-    assert "security_opt:" not in out.split("services:")[-1]
-    assert out.splitlines()[-1] == "services: {}"  # nothing else was needed to pass the audit
-    notes = [line for line in out.splitlines() if "also adds cap_drop" in line]
+    body = out.split("services:", 1)[1]
+    assert body.count('    cap_drop: !override ["ALL"]') == 2  # they hold wherever the project runs
+    assert body.count('    security_opt: !override ["no-new-privileges:true"]') == 2
+    notes = [line for line in out.splitlines() if "`harden --standalone` writes those too" in line]
     assert len(notes) == 1  # once, however many services there are
-    assert 'cap_drop: ["ALL"]' in notes[0] and 'security_opt: ["no-new-privileges:true"]' in notes[0]
 
 
 def test_harden_writes_only_what_is_needed_on_top_of_the_defaults(capsys, tmp_path):
@@ -184,9 +183,8 @@ def test_harden_writes_only_what_is_needed_on_top_of_the_defaults(capsys, tmp_pa
 
     body = capsys.readouterr().out.split("services:", 1)[1]
     assert '    user: "${UID}:${GID}"' in body
-    assert '    security_opt: !override ["no-new-privileges:true"]' in body
-    assert "cap_drop" not in body  # [NET_RAW, ALL] after the default: already fine
-    assert '"db"' not in body       # a service with nothing to fix is not mentioned
+    assert '    security_opt: !override ["no-new-privileges:true"]' in body  # the fix replaces the list
+    assert '    cap_drop: !override ["NET_RAW", "ALL"]' in body  # the default adds to it
 
 
 def test_the_audit_names_every_service_that_gets_the_defaults_in_one_line(capsys, tmp_path):
@@ -273,5 +271,5 @@ def test_the_audit_reports_the_resolution_and_harden_does_not_repeat_it(capsys, 
     harden_out = capsys.readouterr().out
 
     assert 'service web: user "nobody" resolved to "65534:65534" on this host' in audit_out
-    assert harden_out.splitlines()[-1] == "services: {}"  # automatic, like the other defaults
-    assert "resolves user and group names to ids on this host" in harden_out
+    assert "user:" not in harden_out.split("services:", 1)[1]  # the ids are this host's
+    assert "resolves user names to this host's ids" in harden_out

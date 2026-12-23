@@ -11,12 +11,38 @@ group belongs to another change that is reported, such as the HOME that comes wi
 A change that sets a value someone else chose names the origin of that value (origins), so that the policy
 judges the value as that origin's. A change that only adds to the project's choice, or respells it, names no
 origin.
+
+`harden` writes the changes out for the user to keep (Persistence): those that hold for the project
+wherever it runs, and with --standalone also those that follow from this host, the config file or the
+command line. The pins of the checked images stay in the file that runs.
 """
 
 import copy
-from collections.abc import Iterable, Iterator
+import enum
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import Any, NamedTuple, Self
+
+
+class Persistence(enum.Enum):
+    """Enumeration of where `harden` writes a change, besides the generated file that runs.
+
+    Members:
+    - PROJECT: into every override that harden writes: the change holds for the project wherever it runs,
+      such as a default or a fix
+    - STANDALONE: only into the override of `harden --standalone`, for running without dockscreen: the change
+      follows from the config file, the command line or this host, such as internal networks or user names
+      resolved to this host's ids, and would freeze that choice into the project
+    - RUN: nowhere: the change only makes the run what was checked, such as the pin of a checked image, which
+      would stop the project's images from being updated
+    """
+    PROJECT = "project"
+    STANDALONE = "standalone"
+    RUN = "run"
+
+
+# The value of a substitution that removes its key
+REMOVED = object()
 
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
@@ -46,8 +72,8 @@ class Substitution(NamedTuple):
     Attributes:
     - name: the name of the service, or of the network for the section networks
     - key: the service key that is set
-    - value: the new value of the key; it must not be changed in place, and ProjectPatch copies it into the
-      definition
+    - value: the new value of the key, or REMOVED to remove the key; it must not be changed in place, and
+      ProjectPatch copies it into the definition
     - notice: the notice that reports the change on a line of its own, or None if the change has no line of
       its own. The notice is a warning if the change alters the project's choice, and info otherwise. It has
       no subject, because its subject is the change's service or network
@@ -55,6 +81,8 @@ class Substitution(NamedTuple):
     - origin: the origin of the value; None to keep the origin of the key's previous value. Only services
       record origins
     - section: the top-level key of the definition that holds name: "services" or "networks"
+    - persistence: where harden writes the change (Persistence); a change that names none follows from
+      something besides the project
     """
     name: str
     key: str
@@ -63,6 +91,7 @@ class Substitution(NamedTuple):
     group: SubstitutionGroup | None = None
     origin: Origin | None = None
     section: str = "services"
+    persistence: Persistence = Persistence.STANDALONE
 
 
 @dataclass(frozen=True)
@@ -95,6 +124,12 @@ class ProjectPatch:
     def __len__(self) -> int:
         return len(self.substitutions)
 
+    def written(self, persistences: Collection[Persistence]) -> "ProjectPatch":
+        """Returns the patch of the substitutions that harden writes where persistences hold, in their
+        order.
+        """
+        return ProjectPatch(tuple(s for s in self.substitutions if s.persistence in persistences))
+
     def apply_to(self, project: Project) -> Project:
         """Returns project with the substitutions made in its definition (apply_to_definition), and with the
         origins that they name (origins).
@@ -112,6 +147,8 @@ class ProjectPatch:
             # compose writes a network or service that sets nothing as null
             item = section.get(s.name) or {}
             item[s.key] = copy.deepcopy(s.value)
+            if s.value is REMOVED:
+                del item[s.key]
             section[s.name] = item
         return changed_definition
 

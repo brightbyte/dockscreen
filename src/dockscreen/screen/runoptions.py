@@ -24,7 +24,7 @@ from typing import Any
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project, Service
-from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
+from dockscreen.policy.projectpatch import Persistence, ProjectPatch, Substitution, SubstitutionGroup
 from dockscreen.screen import userargs
 from dockscreen.util import commandline, ids
 
@@ -77,7 +77,7 @@ def _values(user_args: userargs.UserArgs[str], options: Sequence[str]) -> list[s
 
 def _set(service: Service, key: str, value: Any) -> Substitution:
     """Returns the substitution that sets key of service to value, from the command line."""
-    return Substitution(service.name, key, value, origin=Origin.COMMAND_LINE)
+    return Substitution(service.name, key, value, origin=Origin.COMMAND_LINE, persistence=Persistence.RUN)
 
 
 def _capabilities(definition: dict[str, Any], added_capabilities: list[str],

@@ -9,6 +9,7 @@ from dockscreen.host.docker import DockerError
 from dockscreen.host.idmapping import IdMapping
 from dockscreen.model.project import Project, ProjectLocation
 from dockscreen.model.settings import Config
+from dockscreen.policy import projectfixes
 from dockscreen.policy.rules import idrules
 from dockscreen.screen.screener import Screener
 from dockscreen.util import commandline, messages
@@ -374,3 +375,7 @@ def read_raw(cmd):
     with open(cmd[cmd.index("-f") + 1]) as f:
         return f.read()
 
+
+def fixed_config(project, project_policy):
+    """The definition of project with harden's fixes (projectfixes.fixes) made."""
+    return projectfixes.fixes(project, project_policy).apply_to_definition(project.definition)

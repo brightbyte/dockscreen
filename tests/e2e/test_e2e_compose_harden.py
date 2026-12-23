@@ -7,6 +7,8 @@ Rules (compose_harden):
   --allow-me to run;
 - what has no safe fix (volumes, networks, secrets, build contexts, env files, unknown keys) is listed as
   comments, and the exit status is 1;
+- the defaults that hold wherever the project runs are written into the override; those that follow from
+  the config file or this host are left to dockscreen;
 - pull_policy is never written into the override;
 - with --standalone, the override is for plain docker compose: it holds the defaults and the services that
   dockscreen adds itself, such as the port forwarders, with their networks and configs;
@@ -158,7 +160,7 @@ def test_harden_replaces_a_mount_that_a_symlink_takes_out_of_the_project(world):
 
 def test_harden_of_a_project_that_needs_nothing_writes_no_service(world):
     given_image(world, ALPINE)
-    given_service(world, "app", user="65534:65534")
+    given_service(world, "app", user="65534:65534", cap_drop=["ALL"], security_opt=["no-new-privileges:true"])
     when_dockscreen(world, "compose", "harden")
     then_status(world, 0)
     assert world.result.stdout.endswith("services: {}\n"), world.report()

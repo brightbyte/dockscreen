@@ -46,7 +46,7 @@ from dockscreen.policy import imageuser
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice, NoticeSeverity
-from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
+from dockscreen.policy.projectpatch import Persistence, ProjectPatch, Substitution, SubstitutionGroup
 from dockscreen.policy.rules.base import JudgedService
 from dockscreen.policy.rules.idrules import IdRules
 from dockscreen.policy.userdecision import UserDecision
@@ -288,11 +288,11 @@ def _pin(name: str, service: dict[str, Any], decision: UserDecision) -> list[Sub
     # decided the user of that image, which may be root. Never pulling, and naming the image by id, close
     # that gap.
     substitutions.append(Substitution(name, "pull_policy", "never", group=PINNED_GROUP,
-                                      origin=Origin.DOCKSCREEN))
+                                      origin=Origin.DOCKSCREEN, persistence=Persistence.RUN))
     if decision.image.id and "build" not in service:
         # ... even if someone moves the name to another image
         substitutions.append(Substitution(name, "image", decision.image.id, group=PINNED_GROUP,
-                                          origin=Origin.DOCKSCREEN))
+                                          origin=Origin.DOCKSCREEN, persistence=Persistence.RUN))
     return substitutions
 
 
