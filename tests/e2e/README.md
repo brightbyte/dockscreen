@@ -11,7 +11,8 @@ checks have passed. `handoff.py` records that call and answers it with success, 
 dockscreen would have run (the arguments, the compose file it generated), and can inspect the container
 it created for `docker run`. The tests pull a few small images, build the example app image, and create
 containers that nothing starts; the tests remove all of these after the run. Only the scenarios of
-`compose forward` and `compose list-ports` start a container, an unprivileged nginx on an internal network.
+`compose forward` and `compose list-ports` start a container, an unprivileged nginx on an internal network,
+and those of the squid proxies start the project that dockscreen generated, with plain docker compose.
 
 ## Running
 
@@ -71,6 +72,10 @@ Some tests need more:
   as a stranger to the host, and for the scenarios that need an id that means nothing here
 - `docker buildx` for the bake scenarios, and `bake --call` for the bake scenario that passes
 - compose 2.24 or newer for the harden scenarios, whose patch uses `!reset` and `!override`
+- Docker 25 or newer for the squid scenarios, whose healthcheck has a `start_interval`, and the squid
+  image that dockscreen pins (`ubuntu/squid`)
+- for the scenario that reaches outside through squid, a host that reaches http://example.com/ and
+  http://example.org/
 
 ## Layout
 
@@ -110,7 +115,9 @@ may change them.
   Add it to `HELD_DOCKER` or `HELD_COMPOSE` before a scenario makes dockscreen hand it on. The one
   exception is the commands that act on running containers (`compose forward`, `compose list-ports`):
   their scenarios start one container with plain docker (`given_running_service`), an unprivileged
-  nginx alone on an internal network, which is removed with its network after the scenario.
+  nginx alone on an internal network, which is removed with its network after the scenario. The other is
+  the squid scenarios (`test_e2e_compose_proxy.py`), which start the project that dockscreen generated
+  with plain docker compose, labelled, and remove its containers and networks after the scenario.
 - State the rule in the feature's docstring first, then write the scenario against it: dockscreen's output
   and the calls it hands on, not the steps it takes to get there.
 - Check an assumption about the host with `require(condition, reason)` before relying on it, rather
