@@ -2,7 +2,9 @@ import pytest
 from fakes import FakeImages, compose_line, compose_project, docker_dispatch, id_facts
 
 from dockscreen.commands import compose_up
+from dockscreen.host import config
 from dockscreen.host.docker import DockerError
+from dockscreen.model.settings import Config
 from dockscreen.policy import policy
 from dockscreen.policy.finding import Verdict
 from dockscreen.screen import inspect
@@ -105,16 +107,36 @@ def test_commands_that_remove_or_stop_are_refused_for_a_name_that_is_not_the_pro
 def test_down_goes_on_for_the_projects_own_name_with_p_and_for_a_project_that_cannot_be_read(tmp_path):
     images = FakeImages()
     images.project_dirs = ["/victim"]
-    runtime, _ = compose_project(tmp_path, PROJECT, images)
+    runtime, recorder = compose_project(tmp_path, PROJECT, images)
 
     docker_dispatch(["compose", "-p", "mine", "down"], runtime)
     images.project_dirs = [str(tmp_path)]
-    docker_dispatch(["compose", "down"], runtime)
+    docker_dispatch(["compose", "down", "-v"], runtime)
 
     (tmp_path / "compose.yaml").write_text("services: [")  # compose cannot read it
     images.project_dirs = ["/victim"]
     docker_dispatch(["compose", "down"], runtime)
 
-    # the squids that dockscreen added are not in the project's own files: to compose they are orphans
-    assert images.forwarded == [["-p", "mine", "down", "--remove-orphans"], ["down", "--remove-orphans"],
-                                ["down", "--remove-orphans"]]
+    # from the generated file, which has the services that dockscreen adds; compose itself says what is wrong
+    # with a project that cannot be read
+    assert [child[child.index("down"):] for child in recorder.children] == [["down"], ["down", "-v"]]
+    assert all("-f" in child for child in recorder.children)
+    assert images.forwarded == [["down"]]
+
+
+def test_down_goes_with_the_squids_that_dockscreen_added(tmp_path, monkeypatch):
+    squid_config = tmp_path / "squid.conf"
+    squid_config.write_text("http_port 3128\n")
+    monkeypatch.setattr(config, "squid_config_problem", lambda path, uid: None)
+    project = {"name": "proj", "networks": {"default": {"name": "proj_default"}},
+               "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"default": None}}}}
+    images = FakeImages()
+    images.project_dirs = [str(tmp_path)]
+    runtime, recorder = compose_project(tmp_path, project, images,
+                                        settings=Config(squid_config=str(squid_config)))
+
+    docker_dispatch(["compose", "down"], runtime)
+
+    down_project = recorder.configs[-1]
+    assert "dockscreen-squid-default" in down_project["services"]
+    assert "dockscreen-outside-default" in down_project["networks"]

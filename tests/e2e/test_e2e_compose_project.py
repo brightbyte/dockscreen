@@ -181,15 +181,15 @@ def test_commands_on_the_projects_containers_are_refused_under_a_name_that_is_no
     then_nothing_handed_off(world)
 
 
-# down removes the squids that dockscreen added too, which compose, reading the project's own files, takes
-# for orphans
-@pytest.mark.parametrize("sub, added_args", [("down", ["--remove-orphans"]), ("stop", [])])
-def test_commands_on_the_projects_containers_are_handed_on_under_its_own_name(world, sub, added_args):
+@pytest.mark.parametrize("sub", ["down", "stop"])
+def test_commands_on_the_projects_containers_are_handed_on_under_its_own_name(world, sub):
     given_service(world, "app", privileged=True)  # only the name is checked: up refused this already
     when_dockscreen(world, "compose", sub, "--timeout", "1")
     then_status(world, 0)
-    call = then_handed_off(world, sub, *added_args, "--timeout", "1")
-    assert call.argv[:2] == ["compose", sub], world.report()
+    call = then_handed_off(world, sub, "--timeout", "1")
+    # from the generated file, so that the services that dockscreen adds go with the project's own
+    assert call.compose_file["name"] == world.name, world.report()
+    assert call.argv[call.argv.index("--project-name") + 1] == world.name, world.report()
 
 
 def test_a_daemon_that_may_not_be_this_hosts_is_refused(world):
@@ -225,7 +225,7 @@ def test_a_name_the_caller_chooses_is_not_checked_however_it_is_spelled(world, n
     given_service(world, "app")
     when_dockscreen(world, "compose", *[a.format(name=world.name) for a in name_args], "down")
     then_status(world, 0)
-    then_handed_off(world, "down", "--remove-orphans")
+    then_handed_off(world, "down")
 
 
 @pytest.mark.parametrize("file_args", [
@@ -258,7 +258,7 @@ def test_commands_on_the_containers_leave_a_project_compose_cannot_read_to_compo
     given_file(world, ".env", "COMPOSE_FILE=elsewhere.yaml\n")
     when_dockscreen(world, "compose", "down")
     then_status(world, 0)
-    then_handed_off(world, "down", "--remove-orphans")
+    then_handed_off(world, "down")
 
 
 def test_a_project_compose_cannot_read_fails_a_command_that_starts_containers(world):

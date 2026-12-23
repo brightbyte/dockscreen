@@ -137,9 +137,11 @@ def test_compose_down_removes_the_squid_and_its_network(world):
     when_dockscreen(world, "compose", "up", "--detach")
     when_compose_starts_the_generated_project(world)
     when_dockscreen(world, "compose", "down")
-    down = then_handed_off(world)
-    # compose gets the project's own files, in which the squid is an orphan
-    removed = world.docker(*down.argv, cwd=world.project_dir)
+    down = then_handed_off(world, "down")
+    generated = world.base / "down.yaml"
+    generated.write_text(json.dumps(down.compose_file))
+    removed = world.docker("compose", "--project-directory", str(world.project_dir), "-f", str(generated),
+                           "--project-name", world.name, "down")
     assert removed.status == 0, removed.stderr
     assert project_resources(world, "ps", "--all") == []
     assert project_resources(world, "network", "ls") == []

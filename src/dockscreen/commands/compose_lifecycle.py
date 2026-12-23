@@ -5,24 +5,23 @@ name.
 These commands stop, change or remove the resources the name stands for, so the policy refuses a name that
 containers made from another directory already have (projectscreening.check_name). A name the user chooses on
 the command line or in the environment is their choice, and dockscreen does not check it.
+
+compose runs them from the generated file, with the services and networks that dockscreen adds to the
+project, such as the squids (policy.egressproxy), so that they stop, start and go with the project's own.
 """
 
-from types import MappingProxyType
-
+from dockscreen.host.docker import DockerError
 from dockscreen.host.runtime import Runtime
 from dockscreen.policy.report import Report
-from dockscreen.screen import projectscreening
+from dockscreen.screen import inspect, projectscreening
 from dockscreen.util import commandline
-
-# Arguments that dockscreen adds after a subcommand. compose gets the project's own files, which lack the
-# squids that dockscreen added (policy.egressproxy): to compose they are orphans, which down removes only
-# when asked to, and down could not remove the networks they are on.
-ADDED_ARGS = MappingProxyType({"down": ("--remove-orphans",)})
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """Runs `docker compose down`, `rm`, `stop` or another command that uses the project's name, if the name
-    is free. Returns 1 if it is not; otherwise docker replaces this process.
+    is free. Returns 1 if it is not, and otherwise the status of the subcommand. For a project that cannot be
+    loaded, docker replaces this process with compose, run from the project's own files: compose then says
+    what is wrong.
 
     Parameters:
     - parent_cli: the compose command line, with the subcommand as its command; its lead_args are the compose
@@ -35,5 +34,11 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if reasons:
         Report.of(reasons).show_screening()
         return 1
-    added_args = ADDED_ARGS.get(parent_cli.cmd, ())
-    runtime.docker.exec(["compose", *global_args, parent_cli.cmd, *added_args, *parent_cli.args])
+    subcommand = [parent_cli.cmd, *parent_cli.args]
+    try:
+        loaded_project = projectscreening.load_project(global_args, runtime)
+    except (DockerError, inspect.ProjectRefusal, ValueError):
+        return runtime.docker.exec(["compose", *global_args, *subcommand])
+    project = loaded_project.squids.apply_to(loaded_project.hardened_project)
+    with loaded_project.generated_files(runtime.docker.binary) as command:
+        return runtime.docker.run_child([*command(project.definition), *subcommand])
