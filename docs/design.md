@@ -15,6 +15,8 @@ Audience: people who change dockscreen or review its security. Users want the RE
 | Your command line | yes | anyone who controls it can call `docker` directly |
 | Your shell environment | yes | same reason; it does not configure dockscreen, though |
 | The config files, `/etc/dockscreen/config.toml` and `~/.config/dockscreen/config.toml` | yes, if only you or root can write them | they are the only place that widens the policy |
+| The squid config that `squid_config` or `--proxy-config` names | yes, if only you or root can write it | it decides what leaves the project's networks |
+| The squid and HAProxy images that dockscreen adds | yes, pinned by digest | they stand between the project and the outside; a pull cannot replace them |
 | The docker daemon and the real `docker` binary | yes | they are the protected system |
 
 Who a container runs as is the core of the policy; see [Users and groups](#users-and-groups).
@@ -510,6 +512,10 @@ The point is less to keep in mind: one way from a rule to the running thing. A c
 - Compose before 5.0 reads `env_file` and `label_file` into `environment` and `labels` and drops the keys, even with `--no-env-resolution` (`cmd/compose/config.go` always loads with `cli.WithDiscardEnvFile`; compose 5.0 passes `WithoutEnvironmentResolution` to the loader). On those versions the policy never sees the paths, so a project's `env_file: ~/.aws/credentials` is not refused, and the file's content ends up in the generated config. Use compose 5.0 or later; refusing older versions would close the gap.
 - Image sections cannot apply to a locally built image; pinning by digest is a [future idea](../FUTURE.md).
 - `harden` writes `user: "${UID}:${GID}"` where an image's user is refused, and a project with that user needs `--allow-me` to run.
+- With `--proxy`, the services of every project that names the proxy, and of every network of a project that dockscreen made internal, share the proxy's network, where they reach each other; a service named after the proxy's host name receives a share of the others' proxy requests ([scenarios E6](scenarios.md#e6-the-shared-network-of---proxy)). The key `dockscreen-proxy` is not reserved.
+- A project's published ports are published by default, on 127.0.0.1: a project can take the port of a service that you run on this host now and then, and receive your clients' connections while yours is not running ([scenarios E8](scenarios.md#e8-catching-connections-meant-for-a-local-service)).
+- What passes the squid is the squid config's to decide, data to allowed hosts included; dockscreen does not check the config's rules ([scenarios E2](scenarios.md#e2-exfiltration-through-the-squid)).
+- The forwarder's root file system is writable, since compose copies its config into it.
 
 ## Maintaining
 

@@ -61,14 +61,31 @@ Compose interpolates the files it reads, so dockscreen writes the generated file
 ## Network
 
 A compose project's networks are internal: dockscreen makes every network the project makes internal, so its
-containers reach each other and the host's address on the network, nothing else, and ports cannot be
-published: dockscreen warns about such ports before it runs the project, and `compose forward` forwards them
-from this host instead. `--allow-bridge` before the
+containers reach each other and the host's address on the network, nothing else. `--allow-bridge` before the
 subcommand lets its networks reach outside for one run, and `network_mode: bridge` too; `network_modes =
 ["bridge"]` in the project's section of the config file does the same for every run;
 `["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
 if `external_networks` in its section names that network. `docker run` is left alone: the command line is
 yours.
+
+A way out: with `squid_config` in the config file (or `--proxy-config`), each network that dockscreen makes
+internal gets a squid of its own, which is its only way out, and lets through what the squid config allows.
+The services get `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Only you or root may be able to change the squid
+config. `--proxy NETWORK[.HOST][:PORT]` instead puts the services on the network of a proxy that runs
+outside the project; every project that uses it shares that network (see
+[scenarios E6](docs/scenarios.md#e6-the-shared-network-of---proxy)). Without either, those networks reach
+nothing outside the project.
+
+A way in: docker publishes no port of a container that is only on internal networks. So each such network
+gets a forwarder of its own (HAProxy), through which docker publishes the TCP ports with a fixed host port
+that its services publish. `forward_ports = false` turns that off, at the top level or for a project.
+`docker compose list-ports` shows where each port is reached, and `compose forward` forwards the ports that
+no forwarder publishes, such as those without a host port.
+
+Published ports stay on this host: a port that names no address is published on 127.0.0.1, with `bridge`
+allowed too, not on every address as docker would. dockscreen refuses a port that names another address,
+`0.0.0.0` included, unless `publish_addresses` in the config file allows it. Other local users can still
+reach the ports on 127.0.0.1.
 
 A service that maps a name to `host-gateway` in `extra_hosts`, such as `host.docker.internal` for Xdebug,
 cannot reach that address from an internal network. dockscreen maps the name to the host's address on the
@@ -93,8 +110,8 @@ The restrictions imposed by docker-fw can be bypassed using `--network host`, or
 |---|---|
 | `dockscreen compose audit [--brief]` | run the checks and report, without starting anything (it pulls, but builds nothing) |
 | `dockscreen compose forward [--address ADDRESS] [SERVICE...]` | forward the TCP ports the services publish from 127.0.0.1 (or ADDRESS) to their containers, until interrupted; for ports that internal networks do not publish |
-| `dockscreen compose list-ports [SERVICE...]` | list where this host reaches the ports the services publish, as docker has them now: the address docker bound, or the container's own address for a port that internal networks do not publish |
-| `dockscreen compose harden` (also `fix`) | print a compose override that fixes the problems that have a safe fix; the rest is listed as comments |
+| `dockscreen compose list-ports [SERVICE...]` | list where this host reaches the ports the services publish, as docker has them now: the address docker bound for the service or for the forwarder that publishes it, or the container's own address for a port that nothing publishes |
+| `dockscreen compose harden [--standalone]` (also `fix`) | print a compose override with the defaults that hold wherever the project runs and the fixes for the problems that have a safe fix; the rest is listed as comments. With `--standalone`, the override is for plain docker compose: it also holds what follows from the config file and this host, and the squids and forwarders |
 | `dockscreen audit [--brief] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
 | `dockscreen dockscreen version [--json]` | print dockscreen's version, and with `--json` the features it supports (`strict-screen`, `allow-me`, `allow-bridge`, `image-repos`, ...). The real docker refuses this command, so a tool can run `docker dockscreen version` to find out whether dockscreen wraps its docker before it passes dockscreen's own options |
 
@@ -109,6 +126,9 @@ nobody_range = [65530, 65534]      # ids any project or image may use, mounts or
 mount_dirs = ["/srv/shared-data"]  # where bind mounts may come from, besides the project
 security_opts = []                 # security options allowed besides no-new-privileges
 image_repos = ["library/*"]        # where services may pull images from; empty: anywhere
+squid_config = "squid.conf"        # each network made internal gets a squid with this config as its way out
+forward_ports = true               # publish the ports of services on internal networks through forwarders
+publish_addresses = []             # addresses besides loopback that ports may be published on
 user = "1000:1000"                 # the user every image runs as, unless the service or you choose one
 docker = "/usr/bin/docker"         # the real docker, if not the next one on PATH
 
@@ -121,7 +141,7 @@ network_modes = ["bridge"]         # its networks may reach outside; "host" allo
 external_networks = ["shop_proxy"] # networks made elsewhere that it may join with external: true
 ```
 
-Every setting except `docker` can also go in a project section, and every one except `docker`, `network_modes`, `external_networks` and `image_repos` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`) is added to the one before.
+Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `squid_config`, `forward_ports` and `publish_addresses` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `squid_config`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `publish_addresses`) is added to the one before.
 
 `image_repos` lists the repositories that a project's services may pull their images from: a repository (`mariadb` is Docker Hub's `docker.io/library/mariadb`), every repository below a path (`library/*`, `ghcr.io/*`), or `*` for any. While it is empty, any repository is allowed. dockscreen refuses an image from an unlisted repository before it pulls anything. It does not check the images that a service's Dockerfile builds `FROM`. The image of a `docker run` command line is yours, so `audit` only points it out, and `--strict-screen` refuses it. Nothing stops a section from allowing too much: that is your call.
 
@@ -213,4 +233,4 @@ A config entry that skips screening for an image or a container name is delibera
 
 ## Tests
 
-`pytest` runs the unit tests. `pytest -m e2e` runs the end-to-end tests in `tests/e2e` (see [its README](tests/e2e/README.md)): audits of small example projects and images against the real docker of your host. They pull a few small images and build the example app image, but start no containers, except one unprivileged nginx for the scenarios of `compose forward` and `compose list-ports`. Each test first checks the host for the things it needs: a local daemon, a registry it can pull from, your ids, accounts or subordinate ranges. If something is missing, the test is skipped with a warning; `-rs` lists the reasons.
+`pytest` runs the unit tests. `pytest -m e2e` runs the end-to-end tests in `tests/e2e` (see [its README](tests/e2e/README.md)): audits of small example projects and images against the real docker of your host. They pull a few small images and build the example app image. They start containers only where only a running one shows that something works: an unprivileged nginx for `compose forward` and `compose list-ports`, and the generated project, with plain compose, for the squids and the forwarders. Each test first checks the host for the things it needs: a local daemon, a registry it can pull from, your ids, accounts or subordinate ranges. If something is missing, the test is skipped with a warning; `-rs` lists the reasons.

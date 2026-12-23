@@ -4,7 +4,7 @@ Audience: people who change dockscreen or review its security. Each scenario is 
 
 The test references take the form `file::test`; "unit" tests simulate docker, "e2e" tests run against the real docker of the host ([tests/e2e/README.md](../tests/e2e/README.md)). A scenario says so when its defense depends on a daemon's behaviour that no test runs. The code documents each defense where it is made; the pointers below lead there.
 
-The sections group the scenarios by the attacker's goal: host files, privileges, a user it should not have, a difference between the checked thing and the running one, a build that reaches the host, another project's resources, or dockscreen itself.
+The sections group the scenarios by the attacker's goal: host files, privileges, a user it should not have, a difference between the checked thing and the running one, a build that reaches the host, another project's resources, a way into or out of the project's networks, or dockscreen itself.
 
 ## Host files
 
@@ -273,8 +273,88 @@ A network that is not internal, or `network_mode: bridge`, lets a container reac
 - Defense: hardening makes every network the project makes internal (`hardening._internal_network_substitutions`), and the policy refuses one that is not, and `network_mode: bridge`, unless `network_modes` in the config file has `bridge`, or `--allow-bridge` adds it for one run (`ProjectRules._check_network`, `ServiceRules._check_network_mode`). An external network must be named in `external_networks` (`RuleBase._external_network_problems`). Under `--strict-screen`, a `docker run` container gets the same check of every network it joins (`Container.network_names`: `run` takes `--network` more than once): docker's default bridge as `network_mode: bridge`, and a network by name as an external network, unless the current directory's compose project made it (`containerscreening.own_networks`: compose's labels and name, and every container of the project made from the current directory). Such a network passes if it is internal or bridge is allowed, as it would for the project's services, so a network made by plain compose opens no way out.
 - Tests: unit `test_hardening.py::test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed`, `test_policy.py::test_a_network_that_is_not_internal_is_refused_unless_bridge_is_allowed`, `::test_network_mode_bridge_is_refused_unless_bridge_is_allowed`, `::test_external_networks_are_allowed_where_the_config_names_them`, `::test_a_containers_network_is_judged_as_a_services_network_mode`; e2e `test_e2e_docker_audit.py::test_the_default_bridge_fails_a_strict_audit_unless_allowed`, `::test_a_network_by_name_fails_a_strict_audit_unless_external_networks_lists_it`, `::test_a_network_of_this_directorys_project_passes_a_strict_audit_if_internal`, `::test_every_network_of_a_strict_audit_is_judged_not_only_the_first`; unit `test_docker_cli.py::test_a_strict_run_may_join_a_network_of_the_current_directorys_project`.
 - Host access: an internal network still reaches the host's address on its own bridge, as docker intends; what the host serves there is docker-fw's to decide. `host-gateway` in `extra_hosts` resolves to docker's default bridge, which an internal network cannot reach, so hardening maps it to the host's address on the service's internal network, and pins that network's subnet so that the address is known in advance (`hostgateway.changes`). Tests: unit `test_hostgateway.py`, `test_projectscreening.py::test_host_gateway_on_an_internal_network_resolves_to_the_hosts_address_there`; e2e `test_e2e_compose_mounts.py::test_host_gateway_resolves_to_the_hosts_address_on_the_internal_network`.
-- Published ports: docker does not publish the ports of a service that is only on internal networks; dockscreen warns about them (`ports.unpublished_notices`), and `compose forward` forwards them from 127.0.0.1 unless the command line names another address, so the project's choice of ports does not expose anything to the LAN (`compose_forward`). Tests: unit `test_ports.py`, `test_compose_forward.py`, `test_compose_list_ports.py`; e2e `test_e2e_compose_ports.py`.
+- Published ports: docker does not publish the ports of a service that is only on internal networks. A forwarder publishes them, on 127.0.0.1 (E7); dockscreen warns about the ports that nothing publishes (`ports.unpublished_notices`), and `compose forward` forwards those from 127.0.0.1 unless the command line names another address (`compose_forward`). Tests: unit `test_ports.py`, `test_compose_forward.py`, `test_compose_list_ports.py`; e2e `test_e2e_compose_ports.py`.
 - Known gaps: dockscreen does not check what an external network reaches; `docker run` puts its container on docker's default bridge, as the command line asks.
+
+## Ways in and out of the project's networks
+
+Goal: a container that sends what it can read to the attacker (exfiltration), reaches the LAN, the host or another project, or receives connections it should not. The networks that dockscreen makes internal reach nothing outside the project (N4). The squids and the `--proxy` network give them a way out, and the forwarders a way in; these scenarios are about those. A compromised container is one that runs the attacker's code, whether the project put it there or someone broke into a service.
+
+### E1. Leaving past the proxy
+
+The container ignores `HTTP_PROXY` and connects to the internet, the LAN or the host directly.
+
+- Defense: the services are on internal networks only; the squid, or the `--proxy` network, is their only way out. A service on a network that reaches outside some other way gets no proxy variables, and needs none (`egressproxy._has_no_other_way_out`). dockscreen asks docker whether the `--proxy` network is internal, and adds nothing if it is not (`projectscreening._proxy_changes`).
+- Tests: e2e `test_e2e_compose_proxy.py::test_a_service_on_a_network_made_internal_reaches_only_what_its_squid_allows` (past the proxy fails); unit `test_projectscreening.py::test_a_proxy_that_is_missing_or_not_internal_is_a_warning_and_changes_nothing`, `::test_the_proxy_itself_on_a_network_that_reaches_outside_gets_no_proxy_variables`.
+
+### E2. Exfiltration through the squid
+
+The container sends data through the squid: in requests to a host that the squid config allows, through `CONNECT` to a port other than 443, or to a LAN address or the host, which the squid reaches from its bridged network.
+
+- Defense: the squid config decides what passes; dockscreen only makes the squid the network's one way out. It uses the config only if nothing but you or root can change it and the squid, which runs as `nobody`, can read it (`config.squid_config_problem`).
+- Tests: unit `test_config.py::test_a_squid_config_that_others_can_change_or_squid_cannot_read_is_a_problem`, `test_projectscreening.py::test_a_squid_config_that_cannot_be_used_is_a_warning_and_adds_no_squid`; e2e `test_e2e_compose_proxy.py::test_a_service_on_a_network_made_internal_reaches_only_what_its_squid_allows` (a denied host).
+- Known gaps: an allowed host that accepts uploads (a code host, a paste site) carries data out, and dockscreen cannot tell. A squid config without the usual `Safe_ports` and `SSL_ports` rules lets `CONNECT` tunnel to any port of an allowed host, and one that allows addresses rather than domains lets the container reach the LAN or the host through the squid, unless docker-fw stops the squid there as it stops any container. A squid config with `dst` ACLs resolves the requested name before it decides, so a name under a domain that the attacker controls carries data to that domain's DNS server even if the request is denied.
+
+### E3. A relay between networks
+
+The project keeps two services apart on networks of their own. A compromised container on one uses the squid or the forwarder to reach the other.
+
+- Defense: one squid and one forwarder per network, each on a bridged network of its own (`dockscreen-outside-KEY`, `dockscreen-inbound-KEY`), so neither sits on two of the project's networks, and two of them do not share a network (`egressproxy.Squids`, `portforwarder.Forwarders`). A forwarder only connects to the services and ports that its config names.
+- Tests: unit `test_projectscreening.py::test_each_network_made_internal_gets_a_squid_of_its_own_as_the_services_way_out`, `test_portforwarder.py::test_tcp_ports_with_a_host_port_go_through_the_forwarder_of_the_services_first_network_made_internal`.
+- Known gap: with `--proxy`, the services of every network join the one proxy network instead, where they reach each other (E6).
+
+### E4. Taking the place of dockscreen's services
+
+The project names a service `dockscreen-squid-default` or `dockscreen-forwarder-default`, or a network `dockscreen-outside-default` or `dockscreen-inbound-default`, so that dockscreen's definition merges into its own: a squid with the project's image, or a forwarder network that the project configures.
+
+- Defense: the policy refuses a project's services and networks whose names start with the prefixes that dockscreen keeps (`projectrules.RESERVED_PREFIXES`). dockscreen adds its services only after the final check, so the project's policy does not judge them, and the project cannot shape them (`LoadedProject.with_own_services`).
+- Tests: unit `test_policy.py::test_the_names_that_dockscreen_keeps_for_its_own_services_and_networks_are_refused`, `test_projectscreening.py::test_a_project_may_not_use_the_names_of_the_squids`, `::test_the_squids_are_not_judged_by_the_projects_policy`, `::test_the_forwarders_are_not_judged_by_the_projects_policy`.
+- Known gap: the key of the `--proxy` network in the project, `dockscreen-proxy`, is not reserved: a project network of that name gets the proxy's name and `external: true` merged into its own keys.
+
+### E5. Breaking into the squid or the forwarder
+
+A compromised container exploits a flaw in squid or HAProxy. Both are on a bridged network, so a compromised squid or forwarder reaches the internet, the LAN and the host.
+
+- Defense: both images are pinned by digest; both run unprivileged (squid as `nobody`, HAProxy as its image's `haproxy` user), without capabilities and with no-new-privileges; the squid's root file system is read-only, and its config is mounted read-only (`egressproxy.squid_service`, `portforwarder.forwarder_service`). docker-fw keeps their bridged networks from the host and the LAN.
+- Tests: none that attack them.
+- Known gap: the forwarder's root file system is writable, since compose copies its config into the container, which docker refuses for a read-only one.
+
+### E6. The shared network of `--proxy`
+
+With `--proxy NETWORK`, the services on the networks that dockscreen made internal join that one network, from every project that names it. A compromised container then reaches the services of other projects on that network, and those of its own project's other networks. A project can also name a service after the proxy's host name (`proxy` in `http://proxy:3128`): on the shared network, that name resolves to the proxy and to the project's container, which then receives a share of the other projects' proxy requests, all of plain HTTP and the host names of HTTPS.
+
+- Defense: none. dockscreen only checks that the network is internal (E1).
+- Known gap. A network of the proxy's per project, or per internal network, as the squids have, would close it; so would refusing a service named after the proxy's host. Until then, use squids for projects that must stay apart.
+
+### E7. Ports on the LAN
+
+```yaml
+services: {web: {image: nginx, ports: ["8080:80", "0.0.0.0:8443:443"]}}
+```
+
+`8080:80` alone means every address: other hosts on the LAN, a hotel's or a conference's included, reach the service.
+
+- Defense: hardening publishes a port that names no address on 127.0.0.1 (`hardening._loopback_port_substitutions`), with `bridge` allowed too, and the forwarders publish on the address that the port names. The policy refuses a port that names an address other than loopback, `0.0.0.0` and `::` included, unless `publish_addresses` lists it (`ServiceRules._check_ports`).
+- Tests: unit `test_hardening.py::test_ports_that_name_no_address_are_published_on_loopback_even_with_bridge_allowed`, `test_policy.py::test_ports_may_name_only_loopback_or_an_address_that_publish_addresses_allows`; e2e `test_e2e_compose_forwarder.py::test_a_published_port_is_reached_on_loopback_through_the_forwarder`, `::test_with_bridge_allowed_docker_publishes_a_port_that_names_no_address_on_loopback`, `::test_a_port_on_another_address_is_refused_unless_the_config_allows_it`.
+- Known gaps: every local user, and every container with the host's network, reaches the ports on 127.0.0.1. `docker run -p` is the command line's, and dockscreen leaves it alone.
+
+### E8. Catching connections meant for a local service
+
+```yaml
+services: {db: {image: postgres, ports: ["5432:5432"]}}
+```
+
+The project publishes the port of a service that you run on this host, or start now and then: a database, a model server, a development tool's API. While yours is not running, the project's container takes the port on 127.0.0.1, and your clients connect to it with their passwords and tokens; a fake server can ask a client for its password in clear. When yours starts later, it cannot bind the port.
+
+- Defense: none beyond the notice that names each published port before the run (`Forwarders.notices`). Before the forwarders, the ports of a project on internal networks were not published at all; now they are by default.
+- Known gap. `forward_ports = false`, for all projects or one, returns to unpublished ports. A list of the host ports that a project may publish would close the gap without that.
+
+### E9. Names through the DNS
+
+A container on an internal network asks docker's DNS (127.0.0.11) for a name under a domain that the attacker controls, with data in the name. If docker forwards the query to the host's resolvers, the data leaves without any connection.
+
+- Defense: none of dockscreen's. Whether docker forwards queries from an internal network to the host's resolvers is docker's choice.
+- Tests: none; no test checks what docker does.
 
 ## dockscreen itself
 
@@ -303,7 +383,7 @@ dockscreen trusts the config file completely, and finds the real docker on `PATH
 
 - Requests on your own command line (`docker run -v /:/mnt --privileged`): you can call docker directly anyway. `audit` points such a request out, and `--strict-screen` refuses such a request.
 - Clients that use the docker socket directly: IDEs, scripts, other tools.
-- Network exposure: `ports`, `extra_hosts`, `dns`.
+- Network exposure: `extra_hosts`, `dns`, and `ports` beyond the address they are published on (E7).
 - `${VAR}` interpolation that copies values from your shell into the config.
 
 ## Missing tests
@@ -312,3 +392,5 @@ dockscreen trusts the config file completely, and finds the real docker on `PATH
 - P2: unit tests for `uts`, `userns_mode` and `cgroup` (e2e covers them).
 - N3: IPAM drivers and bridge options.
 - T1: an e2e test that actually moves a tag between check and run.
+- E2: an e2e test that `CONNECT` to a port other than 443 of an allowed host fails with the usual squid rules.
+- E9: whether docker's DNS answers external names on an internal network.

@@ -112,12 +112,13 @@ may change them.
 ## Writing a scenario
 
 - Nothing may start: a call that starts or changes containers must be one that `handoff.py` holds back.
-  Add it to `HELD_DOCKER` or `HELD_COMPOSE` before a scenario makes dockscreen hand it on. The one
-  exception is the commands that act on running containers (`compose forward`, `compose list-ports`):
-  their scenarios start one container with plain docker (`given_running_service`), an unprivileged
-  nginx alone on an internal network, which is removed with its network after the scenario. The other is
-  the squid scenarios (`test_e2e_compose_proxy.py`), which start the project that dockscreen generated
-  with plain docker compose, labelled, and remove its containers and networks after the scenario.
+  Add it to `HELD_DOCKER` or `HELD_COMPOSE` before a scenario makes dockscreen hand it on. There are two
+  exceptions. The scenarios of `compose forward` and `compose list-ports` start one container with plain
+  docker (`given_running_service`), an unprivileged nginx alone on an internal network, which is removed
+  with its network after the scenario. The scenarios of the squids and the forwarders
+  (`test_e2e_compose_proxy.py`, `test_e2e_compose_forwarder.py`) start the project that dockscreen
+  generated with plain docker compose (`when_compose_starts_the_generated_project`), labelled, and remove
+  its containers and networks after the scenario.
 - State the rule in the feature's docstring first, then write the scenario against it: dockscreen's output
   and the calls it hands on, not the steps it takes to get there.
 - Check an assumption about the host with `require(condition, reason)` before relying on it, rather
