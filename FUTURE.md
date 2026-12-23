@@ -45,3 +45,15 @@ Why it is not done yet: it rewrites what runs in every container with such a mou
 - which mount dirs contain sensitive paths (`inspect.sensitive_mount_dirs`, `Policy.check_mount_dirs`).
 
 Why it is not done yet: no one has needed it. Each of these facts already shows up, as a refusal or a warning, when it matters for a command.
+
+## A proxy network per project
+
+With `--proxy`, the services of every project that names the proxy join its one network, and reach each other there; a service named after the proxy's host name receives a share of the others' requests ([scenarios E6](docs/scenarios.md#e6-the-shared-network-of---proxy)). dockscreen could refuse a service named after the proxy's host, which closes the second part cheaply. The first needs a network per project, or per internal network as the squids have, between the services and the proxy: either the proxy joins each such network, which needs access to the proxy's container, or dockscreen adds a relay of its own per network, which is a squid in all but its config.
+
+Why it is not done yet: the squids already give each network a way out of its own; `--proxy` is for a proxy that the user runs and trusts, usually for one project at a time.
+
+## Host ports that a project may publish
+
+The forwarders publish a project's ports on 127.0.0.1 by default. A project that publishes the port of a service you run on this host now and then (a database, a model server, a tool's API) receives your clients' connections while yours is not running ([scenarios E8](docs/scenarios.md#e8-catching-connections-meant-for-a-local-service)). A setting such as `publish_ports = ["8000-8999"]` could list the host ports a project may publish, refusing others as `publish_addresses` refuses addresses; an empty list could mean any port, as today.
+
+Why it is not done yet: it adds a setting that most projects need, since most publish some port, and the user would maintain it for each project. `forward_ports = false` closes the gap for a project meanwhile.
