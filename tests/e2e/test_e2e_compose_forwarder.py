@@ -5,6 +5,7 @@ Rules (policy.portforwarder, projectscreening, compose_list_ports):
   forwarder of its own, through which docker publishes those ports on 127.0.0.1 only, whatever address the
   project names;
 - list-ports lists such a port for its service, where the forwarder publishes it;
+- compose down removes the forwarder and its network, though they are not in the project's own files;
 - forward_ports = false in the config leaves the ports unpublished.
 
 The scenarios that reach a port start the project that dockscreen generated with plain docker compose: whether
@@ -24,6 +25,7 @@ from steps import (
     given_config,
     given_image,
     given_service,
+    project_resources,
     then_handed_off,
     then_passed,
     then_said,
@@ -90,3 +92,18 @@ def test_the_config_can_turn_the_forwarder_off(world):
     then_passed(world)
     then_said(world, f"ports {port}:{NGINX_PORT} not published")
     assert FORWARDER_SERVICE not in then_handed_off(world).compose_file["services"]
+
+
+def test_compose_down_removes_the_forwarder_and_its_network(world):
+    given_web_published_on_every_address(world, free_port())
+    when_dockscreen(world, "compose", "up", "--detach")
+    when_compose_starts_the_generated_project(world)
+    when_dockscreen(world, "compose", "down")
+    down = then_handed_off(world, "down")
+    generated = world.base / "down.yaml"
+    generated.write_text(json.dumps(down.compose_file))
+    removed = world.docker("compose", "--project-directory", str(world.project_dir), "-f", str(generated),
+                           "--project-name", world.name, "down")
+    assert removed.status == 0, removed.stderr
+    assert project_resources(world, "ps", "--all") == []
+    assert project_resources(world, "network", "ls") == []

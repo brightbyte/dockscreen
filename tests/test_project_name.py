@@ -104,7 +104,8 @@ def test_commands_that_remove_or_stop_are_refused_for_a_name_that_is_not_the_pro
     assert "project name 'proj' is used by containers made from '/victim'" in capsys.readouterr().err
 
 
-def test_down_goes_on_for_the_projects_own_name_with_p_and_for_a_project_that_cannot_be_read(tmp_path):
+def test_down_goes_on_for_the_projects_own_name_with_p_and_for_a_project_that_cannot_be_read(tmp_path,
+                                                                                             capsys):
     images = FakeImages()
     images.project_dirs = ["/victim"]
     runtime, recorder = compose_project(tmp_path, PROJECT, images)
@@ -118,10 +119,11 @@ def test_down_goes_on_for_the_projects_own_name_with_p_and_for_a_project_that_ca
     docker_dispatch(["compose", "down"], runtime)
 
     # from the generated file, which has the services that dockscreen adds; compose itself says what is wrong
-    # with a project that cannot be read
+    # with a project that cannot be read, after a warning that those services are left alone
     assert [child[child.index("down"):] for child in recorder.children] == [["down"], ["down", "-v"]]
     assert all("-f" in child for child in recorder.children)
     assert images.forwarded == [["down"]]
+    assert "the project does not load: compose runs with its own files" in capsys.readouterr().err
 
 
 def test_down_goes_with_the_squids_that_dockscreen_added(tmp_path, monkeypatch):
@@ -140,3 +142,18 @@ def test_down_goes_with_the_squids_that_dockscreen_added(tmp_path, monkeypatch):
     down_project = recorder.configs[-1]
     assert "dockscreen-squid-default" in down_project["services"]
     assert "dockscreen-outside-default" in down_project["networks"]
+
+
+def test_down_goes_with_the_forwarders_that_dockscreen_added(tmp_path):
+    project = {"name": "proj", "networks": {"default": {"name": "proj_default"}},
+               "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"default": None},
+                                    "ports": [{"target": 80, "published": "8080", "protocol": "tcp"}]}}}
+    images = FakeImages()
+    images.project_dirs = [str(tmp_path)]
+    runtime, recorder = compose_project(tmp_path, project, images)
+
+    docker_dispatch(["compose", "down"], runtime)
+
+    down_project = recorder.configs[-1]
+    assert "dockscreen-forwarder-default" in down_project["services"]
+    assert "dockscreen-inbound-default" in down_project["networks"]
