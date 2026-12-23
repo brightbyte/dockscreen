@@ -1,4 +1,5 @@
 import os
+import pathlib
 import subprocess
 
 import pytest
@@ -629,9 +630,10 @@ def two_network_project(**networks):
 def usable_squid_config(monkeypatch, tmp_path):
     """The path of a squid config that passes config.squid_config_problem, which the tests' tmp_path would
     not: it lies below /tmp."""
-    path = str(tmp_path / "squid.conf")
+    path = tmp_path / "squid.conf"
+    path.write_text("http_port 3128\nhttp_access deny all\n")
     monkeypatch.setattr(config, "squid_config_problem", lambda path_, uid: None)
-    return path
+    return str(path)
 
 
 def test_each_network_made_internal_gets_a_squid_of_its_own_as_the_services_way_out(
@@ -738,3 +740,28 @@ def test_a_project_may_not_use_the_names_of_the_squids(tmp_path, capsys, section
     assert up(["up"], 0, runtime) == 1
 
     assert f"name {name!r} starts with" in capsys.readouterr().err
+
+
+def test_the_services_reach_squid_on_the_port_of_the_squid_config(tmp_path, capsys, usable_squid_config):
+    text = "# a comment\nhttp_port 0.0.0.0:3129 name=main\nhttp_port 3130\n"
+    pathlib.Path(usable_squid_config).write_text(text)
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=Config(squid_config=usable_squid_config))
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert last(recorder)[1]["services"]["web"]["environment"]["HTTP_PROXY"] == "http://dockscreen-proxy:3129"
+    assert "http_port" not in capsys.readouterr().err
+
+
+def test_a_squid_config_without_a_port_is_a_warning_and_the_services_use_3128(tmp_path, capsys,
+                                                                              usable_squid_config):
+    pathlib.Path(usable_squid_config).write_text("include /etc/squid/ports.conf\n")
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=Config(squid_config=usable_squid_config))
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert last(recorder)[1]["services"]["web"]["environment"]["HTTP_PROXY"] == "http://dockscreen-proxy:3128"
+    warning = f"squid config {usable_squid_config}: found no http_port line with a port"
+    assert warning in capsys.readouterr().err

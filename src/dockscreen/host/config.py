@@ -237,6 +237,21 @@ def squid_config_problem(path: str, uid: int, stat_path: Callable[[str], os.stat
     return None
 
 
+def squid_http_port(path: str) -> int | None:
+    """Returns the port of the first http_port line of the squid config in path, such as 3128 for
+    `http_port 3128` or `http_port [::]:3128 name=main`; None if there is no such line, or if the file cannot
+    be read. Lines of a file that the config includes are not read.
+    """
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    ports = [words[1].rpartition(":")[2] for words in (line.split() for line in lines)
+             if len(words) > 1 and words[0] == "http_port"]
+    return int(ports[0]) if ports and ports[0].isdigit() else None
+
+
 # Each reader of a setting takes the start of its error messages (the file and the section), the setting's
 # name and the value the file gives, and returns the value for ConfigSection; it raises ConfigError for a
 # value it does not accept.

@@ -304,3 +304,13 @@ def test_a_squid_config_that_others_can_change_or_squid_cannot_read_is_a_problem
 
 def test_a_missing_squid_config_is_a_problem(tmp_path):
     assert config.squid_config_problem(str(tmp_path / "none.conf"), os.getuid()) is not None
+
+
+@pytest.mark.parametrize("text, port", [
+    ("http_port 3129\n", 3129),
+    ("# http_port 1\nhttp_port [::]:3130 name=main\nhttp_port 3131\n", 3130),  # the first line counts
+    ("include /etc/squid/ports.conf\n", None),  # not followed
+    ("http_port\n", None),
+])
+def test_the_squid_port_is_the_first_http_port(tmp_path, text, port):
+    assert config.squid_http_port(write(tmp_path / "squid.conf", text)) == port

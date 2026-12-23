@@ -65,7 +65,8 @@
 
 # A squid config, relative to this file, for the networks that dockscreen makes internal: each gets a squid
 # of its own, which is its way out, filtered by this config, and the services on it get HTTP_PROXY,
-# HTTPS_PROXY and NO_PROXY. Squid runs as nobody and must listen on port 3128 (http_port 3128). Only you or
+# HTTPS_PROXY and NO_PROXY, for the port of the config's first http_port line (3128, with a warning, if it
+# has none). Squid runs as nobody. Only you or
 # root may be able to change the file, and nobody must be able to read it. Without it, those networks reach
 # nothing outside the project. --proxy-config names another for one run. Not in image sections.
 #squid_config = "squid.conf"

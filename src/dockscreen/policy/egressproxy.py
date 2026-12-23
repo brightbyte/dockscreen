@@ -52,17 +52,14 @@ SQUID = "/usr/sbin/squid-gnutls"
 SQUID_CONFIG_IN_CONTAINER = "/etc/squid/squid.conf"
 # The name under which the services reach the squid of each of their networks
 SQUID_ALIAS = "dockscreen-proxy"
-# squid's usual port: the port that the squid config must have squid listen on (http_port), and that --proxy
-# takes when it names none
+# squid's usual port: the port of the squids whose config names none that dockscreen can read, and the port
+# that --proxy takes when it names none
 PROXY_PORT = 3128
 SQUID_SERVICE_PREFIX = "dockscreen-squid-"
 OUTSIDE_NETWORK_PREFIX = "dockscreen-outside-"
 # Squid runs as nobody on a read-only image; a tmpfs takes the mode of the directory it covers, which in the
 # image is not nobody's
 SQUID_TMPFS_DIRS = ("/var/log/squid", "/var/spool/squid", "/var/cache/squid", "/run", "/tmp")
-SQUID_PROXY = ProxySettings("", f"http://{SQUID_ALIAS}:{PROXY_PORT}")
-
-
 class Squids(NamedTuple):
     """Record of the squid proxies that dockscreen adds to a project, one for each network that it made
     internal and that has services to proxy. They are dockscreen's own services, not the project's, so they
@@ -72,9 +69,11 @@ class Squids(NamedTuple):
     Attributes:
     - config: the absolute path of the squid config that every squid reads
     - dependents: the network keys whose squid each service needs, by service
+    - port: the port that squid listens on, as the squid config sets it (http_port)
     """
     config: str = ""
     dependents: Mapping[str, tuple[str, ...]] = MappingProxyType({})
+    port: int = PROXY_PORT
 
     @property
     def network_keys(self) -> list[str]:
@@ -154,7 +153,18 @@ def squid_patch(project: Project, squids: Squids) -> ProjectPatch:
     group = SubstitutionGroup(f"services {{names}} reach outside the project only through squid, with "
                               f"{squids.config} (networks {', '.join(squids.network_keys)})")
     services = [project.service(name) for name in squids.dependents]
-    return _variables_patch(project, services, SQUID_PROXY, group)
+    proxy = ProxySettings("", f"http://{SQUID_ALIAS}:{squids.port}")
+    return _variables_patch(project, services, proxy, group)
+
+
+def unknown_port_notice(config: str) -> Notice:
+    """Returns the warning that the squid config in config names no port that dockscreen can read, so that
+    the services use PROXY_PORT.
+    """
+    return Notice(f"squid config {config}: found no http_port line with a port: the services use port "
+                  f"{PROXY_PORT}", NoticeSeverity.WARNING,
+                  help=f"put http_port {PROXY_PORT} in the squid config itself, not in a file that it "
+                       "includes")
 
 
 def no_proxy_notice(network_keys: Iterable[str]) -> Notice:

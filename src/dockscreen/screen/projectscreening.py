@@ -197,7 +197,9 @@ def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runt
                    ) -> tuple[ProjectPatch, egressproxy.Squids, list[Notice]]:
     """Returns the squid proxies for the networks whose keys are made_internal, which hardening made internal,
     and the patch that gives their services the proxy variables (egressproxy.squid_patch), with the notice
-    that names the squid config. Without a squid config, or with one that cannot be used
+    that names the squid config. The services use the port that the squid config names, with a warning if it
+    names none that dockscreen can read (config.squid_http_port). Without a squid config, or with one that
+    cannot be used
     (config.squid_config_problem), returns no squids, and the notice that says so. Returns nothing at all if
     no service needs a squid.
 
@@ -215,8 +217,10 @@ def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runt
     if problem is not None:
         notice = egressproxy.unusable_squid_notice(problem, network_keys)
         return ProjectPatch(), egressproxy.Squids(), [notice]
-    squids = egressproxy.Squids(path, MappingProxyType(dependents))
-    return egressproxy.squid_patch(hardened_project, squids), squids, []
+    port = config.squid_http_port(path)
+    squids = egressproxy.Squids(path, MappingProxyType(dependents), port or egressproxy.PROXY_PORT)
+    notices = [] if port else [egressproxy.unknown_port_notice(path)]
+    return egressproxy.squid_patch(hardened_project, squids), squids, notices
 
 
 def _proxy_changes(hardened_project: Project, made_internal: Sequence[str], runtime: Runtime
