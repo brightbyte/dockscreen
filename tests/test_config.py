@@ -44,6 +44,7 @@ security_opts = ["seccomp=/etc/docker/strict.json"]
 network_modes = ["bridge"]
 external_networks = ["shared_egress"]
 image_repos = ["library/*", "ghcr.io/acme/app"]
+publish_addresses = ["192.168.1.5", "::"]
 docker = "/usr/local/bin/docker"
 subnet_pool = "10.77.0.0/16"
 
@@ -82,6 +83,7 @@ forward_ports = true
     assert settings.network_modes == ("bridge",)
     assert settings.external_networks == ("shared_egress",)
     assert settings.image_repos == ("docker.io/library/*", "ghcr.io/acme/app")
+    assert settings.publish_addresses == ("192.168.1.5", "::")
     assert settings.docker == "/usr/local/bin/docker"
     assert settings.subnet_pool == "10.77.0.0/16"
     # docker and subnet_pool are not settings the sections can have
@@ -180,6 +182,9 @@ user = "5000:5000"
      "images 'mariadb' squid_config applies to projects, not images"),
     ('squid_config = ""', "squid_config must be a path"),
     ('forward_ports = "no"', "forward_ports must be true or false"),
+    ('publish_addresses = ["lan"]', "publish_addresses must be a list of IP addresses"),
+    ('[images.mariadb]\npublish_addresses = ["::"]',
+     "images 'mariadb' publish_addresses applies to projects, not images"),
     ('[images.mariadb]\nforward_ports = false',
      "images 'mariadb' forward_ports applies to projects, not images"),
     ('[image_users]\nmariadb = "999:999"', "unknown key 'image_users'"),

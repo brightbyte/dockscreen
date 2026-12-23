@@ -125,7 +125,8 @@ SCREENED_COMPOSE = (
     "- users the project or its images choose must pass the id rules; dockscreen pulls images first",
     "- cap_drop: [ALL] and no-new-privileges added where they are missing",
     ("- networks made internal, unless --allow-bridge or the config allows bridge; a forwarder publishes "
-     "their services' TCP ports on 127.0.0.1"),
+     "their services' TCP ports"),
+    "- ports published on 127.0.0.1 only, unless the config allows another address",
     VERDICT,
 )
 BUILD_RULES = (("Builds may not read outside the project, use the host network, run privileged or forward "

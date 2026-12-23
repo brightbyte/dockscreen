@@ -42,15 +42,19 @@ def test_services_with_another_way_out_or_none_made_internal_get_no_forwarder(ne
     assert portforwarder.forwarders(project(web=web), made_internal).routes == ()
 
 
-def test_the_forwarder_listens_on_the_host_port_and_docker_publishes_it_on_loopback():
-    routes = [Route("front", PortMapping("web", 80, 8080, "0.0.0.0", "tcp")),
+def test_the_forwarder_listens_on_the_host_port_and_docker_publishes_it_on_its_address_or_loopback():
+    routes = [Route("front", PortMapping("web", 80, 8080, "127.0.0.1", "tcp")),
               Route("front", PortMapping("api", 80, 8081, None, "tcp"))]
 
     service = portforwarder.forwarder_service("front", routes)
     config = portforwarder.haproxy_config(routes)
 
     assert [p["published"] for p in service["ports"]] == ["8080", "8081"]
-    assert {p["host_ip"] for p in service["ports"]} == {"127.0.0.1"}
+    assert [p["host_ip"] for p in service["ports"]] == ["127.0.0.1", "127.0.0.1"]
+
+    allowed = portforwarder.forwarder_service("front", [Route("front", PortMapping("web", 80, 8080,
+                                                                                   "192.168.1.5", "tcp"))])
+    assert allowed["ports"][0]["host_ip"] == "192.168.1.5"  # where publish_addresses allows it
     assert service["cap_drop"] == ["ALL"] and "user" not in service  # the image's unprivileged user
     assert "bind :8080\n    server web web:80\n" in config
     assert "bind :8081\n    server api api:80\n" in config

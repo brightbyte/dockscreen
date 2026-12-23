@@ -15,6 +15,7 @@ In short, the rules protect against three kinds of service:
 Each constant and check below names its threat and the defense against it.
 """
 
+import ipaddress
 import os
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
@@ -93,8 +94,9 @@ FORBIDDEN_KEYS = (
 NAMESPACE_KEYS = ("pid", "ipc", "uts", "userns_mode", "cgroup", "network_mode")
 IMAGE_ID_PREFIX = "sha256:"
 
-# Service keys whose value cannot widen access beyond the container. Network exposure (ports, extra_hosts,
-# dns, logging) is deliberately not restricted. Some keys are only harmless because of other rules:
+# Service keys whose value cannot widen access beyond the container. Network exposure (extra_hosts, dns,
+# logging) is deliberately not restricted; ports are, but only in the host address they are published on
+# (SERVICE_CHECKS). Some keys are only harmless because of other rules:
 # - sysctls can only set namespaced kernel settings, because docker refuses the others; those change the
 #   host only in a host namespace, which the rules above refuse;
 # - secrets and configs name the project's top-level secrets and configs, which the rules in ProjectRules
@@ -106,7 +108,7 @@ HARMLESS_SERVICE_KEYS = frozenset({
     "cpuset", "depends_on", "dns", "dns_opt", "dns_search", "domainname", "entrypoint", "environment",
     "expose", "extra_hosts", "healthcheck", "hostname", "init", "isolation", "labels", "links",
     "logging", "mac_address", "mem_limit", "mem_reservation", "mem_swappiness", "memswap_limit",
-    "networks", "oom_kill_disable", "oom_score_adj", "pids_limit", "platform", "ports", "profiles",
+    "networks", "oom_kill_disable", "oom_score_adj", "pids_limit", "platform", "profiles",
     "pull_policy", "read_only", "restart", "scale", "secrets", "shm_size", "stdin_open",
     "stop_grace_period", "stop_signal", "storage_opt", "sysctls", "tmpfs", "tty", "ulimits",
     "working_dir",
@@ -178,6 +180,17 @@ class ServiceRules(RuleBase):
                        "it")
             return [self._with_bridge_hint(problem, directory)]
         return self._external_network_problems(mode, directory)
+
+    def _check_ports(self, value: Any, service: JudgedService) -> list[str]:
+        """Checks ports: a port that names a host address must name loopback, or an address that
+        publish_addresses allows. Other addresses reach the LAN, or beyond; `0.0.0.0` is every address.
+        Hardening gives the ports that name none 127.0.0.1.
+        """
+        addresses = {str(port.get("host_ip")) for port in value or [] if isinstance(port, dict)
+                     and port.get("host_ip")}
+        return [self._with_config_hint(f"ports publish on {address}, which other hosts can reach",
+                                       f"{address!r} to publish_addresses", service.directory)
+                for address in sorted(addresses) if not _is_allowed_address(address, self.publish_addresses)]
 
     def _check_image(self, value: Any, service: JudgedService) -> list[str]:
         """Checks image: when image_repos lists any repository, the image must come from one it lists. A
@@ -423,6 +436,7 @@ SERVICE_CHECKS: dict[str, Check] = {
     **{key: _check_namespace(key) for key in NAMESPACE_KEYS if key != "network_mode"},
     "network_mode": ServiceRules._check_network_mode,
     "image": ServiceRules._check_image,
+    "ports": ServiceRules._check_ports,
     "volumes": ServiceRules._check_volumes,
     "volumes_from": ServiceRules._check_volumes_from,
     "build": BuildRules._check_build,
@@ -433,6 +447,21 @@ SERVICE_CHECKS: dict[str, Check] = {
     "post_start": _check_hooks("post_start"),
     "pre_stop": _check_hooks("pre_stop"),
 }
+
+
+def _is_allowed_address(address: str, listed: Iterable[str]) -> bool:
+    """Tells whether a port may be published on address: a loopback address, such as 127.0.0.1 or ::1, or one
+    of the addresses listed, however either is spelled (`::0` is `::`).
+
+    Parameters:
+    - address: the host address that a port names
+    - listed: the addresses that the config allows besides loopback, valid ones (publish_addresses)
+    """
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip in {ipaddress.ip_address(a) for a in listed}
 
 
 def _is_selinux_label(option: str) -> bool:

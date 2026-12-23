@@ -7,8 +7,9 @@ service of its own, on that network and on a bridged network of its own, through
 ports. It passes each connection on to the service by name. It is the counterpart of the squids
 (egressproxy.Squids): an inbound filtered bridge.
 
-docker publishes the forwarder's ports on 127.0.0.1 only, whatever the project's ports say: the project is
-untrusted, and `8080:80` alone would mean every address, the LAN included. The forwarder listens on the
+docker publishes the forwarder's ports on the address that the port names, which is 127.0.0.1 where the
+project names none (hardening): `8080:80` alone would mean every address, the LAN included. The policy
+refuses other addresses unless the config allows them (publish_addresses). The forwarder listens on the
 published host port, which is unique on the host, so services that share a container port do not clash in it.
 UDP ports, ports without a fixed host port, and ports on networks that the project itself declares internal
 are not forwarded: they keep the warning that they are not published (ports.unpublished_notices).
@@ -33,7 +34,6 @@ HAPROXY_IMAGE = ("haproxy:3.2.29"
 HAPROXY_CONFIG_IN_CONTAINER = "/usr/local/etc/haproxy/haproxy.cfg"
 FORWARDER_SERVICE_PREFIX = "dockscreen-forwarder-"
 INBOUND_NETWORK_PREFIX = "dockscreen-inbound-"
-LOOPBACK = "127.0.0.1"
 # Resolving the services through docker's DNS at run time, not once at the start, lets the forwarder start
 # before them and follow a container that compose recreates with another address. Connections stay open as
 # long as the client keeps them, as with a direct connection.
@@ -106,7 +106,7 @@ class Forwarders(NamedTuple):
         if not self.routes:
             return []
         names = ", ".join(f"{route.mapping.service} {route.mapping}" for route in self.routes)
-        return [Notice(f"ports {names} are published on {LOOPBACK} only, through a forwarder (networks "
+        return [Notice(f"ports {names} are published through a forwarder (networks "
                        f"{', '.join(self.network_keys)})", NoticeSeverity.INFO)]
 
 
@@ -138,8 +138,8 @@ def _is_forwardable(mapping: PortMapping) -> bool:
 
 def forwarder_service(network_key: str, routes: Iterable[Route]) -> dict[str, Any]:
     """Returns the definition of the forwarder service for the network whose key is network_key, which
-    publishes the ports of routes on 127.0.0.1: HAProxy runs as the image's unprivileged user, with no
-    capabilities, on that network and on a bridged network of its own.
+    publishes the ports of routes on their host addresses, 127.0.0.1 where they name none: HAProxy runs as
+    the image's unprivileged user, with no capabilities, on that network and on a bridged network of its own.
 
     Its root file system is not read-only: compose copies a config with content into the container, which
     docker refuses for a read-only one.
@@ -155,7 +155,8 @@ def forwarder_service(network_key: str, routes: Iterable[Route]) -> dict[str, An
                      "target": HAPROXY_CONFIG_IN_CONTAINER}],
         "networks": {network_key: None, INBOUND_NETWORK_PREFIX + network_key: None},
         "ports": [{"target": route.mapping.published, "published": str(route.mapping.published),
-                   "host_ip": LOOPBACK, "protocol": "tcp"} for route in routes],
+                   "host_ip": route.mapping.host_ip or ports.LOOPBACK, "protocol": "tcp"}
+                  for route in routes],
     }
 
 

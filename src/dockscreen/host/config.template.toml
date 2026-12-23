@@ -54,6 +54,12 @@
 #image_repos = []
 #image_repos = ["library/*", "docker-registry.wikimedia.org/*"]
 
+# Host addresses, besides loopback, that a project's services may publish ports on, as in
+# "192.168.1.5:8080:80". A port that names no address is published on 127.0.0.1 only, never on every
+# address as docker would: "0.0.0.0" here allows a project to ask for that. Not in image sections.
+#publish_addresses = []
+#publish_addresses = ["192.168.1.5"]
+
 # The real docker, as an absolute path. By default, the next docker on PATH that is not the wrapper.
 #docker = "/usr/bin/docker"
 
@@ -73,7 +79,8 @@
 
 # Publish the ports of services on the networks that dockscreen makes internal, where docker would not
 # publish them: each such network gets a forwarder of its own (HAProxy), which docker publishes the ports
-# through, on 127.0.0.1 only, whatever address the project names. TCP ports with a fixed host port only.
+# through, on 127.0.0.1 unless publish_addresses allows the address a port names. TCP ports with a fixed
+# host port only.
 # The services see the forwarder as their client. false: those ports are not published. Not in image
 # sections.
 #forward_ports = true

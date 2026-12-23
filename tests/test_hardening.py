@@ -43,12 +43,28 @@ def test_the_networks_the_project_makes_become_internal_unless_bridge_is_allowed
     assert any(line.startswith(f"{messages.ROUTINE} made networks default, back internal")
                for line in marked(changes.notices()))
     assert hardening.INTERNAL_NETWORKS.help == (
-        "ports cannot be published and nothing outside the project can be reached: to allow that, pass "
+        "nothing outside the project can be reached, and ports are published only through dockscreen's "
+        "forwarders: to allow that, pass "
         '--allow-bridge for this run, or add "bridge" to network_modes in the project\'s section of the '
         "config file")
     bridged = hardening.changes(project_of(original),
                                 Policy(id_facts(local=Accounts()), network_modes=("bridge",)))
     assert bridged.apply_to_definition(original)["networks"] == networks
+
+
+def test_ports_that_name_no_address_are_published_on_loopback_even_with_bridge_allowed():
+    ports = [{"target": 80, "published": "8080"}, {"target": 443, "published": "8443", "host_ip": "::1"}]
+    original = config(ports=ports)
+    bridged = Policy(id_facts(local=Accounts()), network_modes=("bridge",))
+
+    changes = hardening.changes(project_of(original), bridged)
+
+    assert changes.apply_to_definition(original)["services"]["web"]["ports"] == [
+        {"target": 80, "published": "8080", "host_ip": "127.0.0.1"}, ports[1]]
+    assert (f"{messages.ROUTINE} services web publish their ports on 127.0.0.1 only, where they name no "
+            "address") in marked(changes.notices())
+    named, _ = harden(config(ports=[ports[1]]), Accounts())
+    assert named["services"]["web"]["ports"] == [ports[1]]  # nothing to change
 
 
 def test_a_built_image_loses_pull_policy_build_so_that_compose_does_not_rebuild_it():

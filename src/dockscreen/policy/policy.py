@@ -72,6 +72,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     - own_networks: by name, the networks of the current directory's compose project that a container may
       join as that project's services do, with whether each is internal (screen.containerscreening)
     - image_repos: the repositories services may pull images from; empty for any (config file)
+    - publish_addresses: the host addresses besides loopback that services may publish ports on (config
+      file)
     - allowed_users: the (uid, gid) pairs whose ids are allowed ids besides the nobody range, the default
       user and the configured user (allowed_users in the config file)
     - configured_user: the user the config file sets for this service (its image's or project's, or the top
@@ -96,6 +98,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     # default_factory: Python 3.11 refuses a mappingproxy as a dataclass default, since it is unhashable.
     own_networks: Mapping[str, bool] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
     image_repos: tuple = ()
+    publish_addresses: tuple = ()
     configured_user: tuple | None = None
     allowed_users: tuple = ()
     nobody_range: tuple[int, int] = Config().nobody_range
@@ -120,7 +123,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         return cls(ids, settings.mount_dirs, config_file=config_file, nobody_range=settings.nobody_range,
                    security_opts=settings.security_opts, network_modes=settings.network_modes,
                    external_networks=(*settings.external_networks, *_proxy_networks(settings)),
-                   image_repos=settings.image_repos,
+                   image_repos=settings.image_repos, publish_addresses=settings.publish_addresses,
                    configured_user=settings.user, allowed_users=settings.allowed_users,
                    default_user=settings.default_user, default_home=settings.default_home,
                    default_origin=_origin_of(settings, "default_user"))

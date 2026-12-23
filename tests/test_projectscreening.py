@@ -775,7 +775,7 @@ def publishing_project(**networks):
     networks adds to the declarations of the networks."""
     project = two_network_project(**networks)
     project["services"]["web"]["ports"] = [
-        {"mode": "ingress", "target": 80, "published": "8080", "protocol": "tcp", "host_ip": "0.0.0.0"},
+        {"mode": "ingress", "target": 80, "published": "8080", "protocol": "tcp"},
         {"mode": "ingress", "target": 53, "published": "5353", "protocol": "udp"}]
     project["services"]["db"]["ports"] = [{"mode": "ingress", "target": 5432, "protocol": "tcp"}]
     return project
@@ -801,8 +801,8 @@ def test_a_network_made_internal_gets_a_forwarder_that_publishes_its_tcp_ports_o
     assert [p["target"] for p in services["web"]["ports"]] == [53]
     assert len(services["db"]["ports"]) == 1
     err = capsys.readouterr().err
-    assert ("ports web 8080:80 are published on 127.0.0.1 only, through a forwarder (networks default)"
-            in err)
+    assert "ports web 8080:80 are published through a forwarder (networks default)" in err
+    assert "services web, db publish their ports on 127.0.0.1 only, where they name no address" in err
     assert "ports 5353:53/udp not published" in err
 
 

@@ -1,3 +1,4 @@
+import dataclasses
 import os
 
 import pytest
@@ -649,6 +650,29 @@ def test_a_service_name_that_compose_would_read_as_an_option_is_refused(project)
     assert texts(context(project).check_project_build(project_of({"name": "proj", **config}, project))) == [
         reason]
 
+
+
+@pytest.mark.parametrize("host_ip, allowed, is_refused", [
+    ("127.0.0.1", (), False),
+    ("127.0.0.2", (), False),       # all of 127.0.0.0/8 is loopback
+    ("::1", (), False),
+    ("0.0.0.0", (), True),          # every address, the LAN included
+    ("192.168.1.5", (), True),
+    ("192.168.1.5", ("192.168.1.5",), False),
+    ("::0", ("::",), False),        # however it is spelled
+    ("lan", ("::",), True),         # not an address; compose would refuse it too
+])
+def test_ports_may_name_only_loopback_or_an_address_that_publish_addresses_allows(
+        project, host_ip, allowed, is_refused):
+    config = {"services": {"web": service(ports=[{"target": 80, "published": "8080", "host_ip": host_ip}])}}
+    definition = project_of({"name": "proj", **config}, project)
+
+    allowing_policy = dataclasses.replace(context(project), publish_addresses=allowed)
+
+    problems = texts(allowing_policy.check_project(definition))
+
+    refusal = f"ports publish on {host_ip}, which other hosts can reach"
+    assert any(refusal in problem for problem in problems) == is_refused
 
 
 def test_the_names_that_dockscreen_keeps_for_its_own_services_and_networks_are_refused(project):

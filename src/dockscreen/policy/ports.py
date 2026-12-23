@@ -16,6 +16,9 @@ from dockscreen.policy import egressproxy
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules import base
 
+# The address that docker publishes a port on where the project names none (hardening), and that the
+# forwarders publish on (portforwarder)
+LOOPBACK = "127.0.0.1"
 UNPUBLISHED_HELP = ("`docker compose list-ports` says where they are reached; to publish them, "
                     + base.bridge_hint(base.ANY_PROJECT_SECTION))
 

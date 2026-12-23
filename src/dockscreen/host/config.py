@@ -34,7 +34,7 @@ SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
 PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos",
-                              "squid_config", "forward_ports"})
+                              "squid_config", "forward_ports", "publish_addresses"})
 NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "subnet_pool", "proxy", "images", "projects"}
 PROXY_KEYS = frozenset({"network", "url", "no_proxy"})
@@ -325,6 +325,15 @@ def _path(prefix: str, key: str, value: object) -> str:
     return value
 
 
+def _is_ip_address(text: str) -> bool:
+    """Tells whether text is an IPv4 or IPv6 address."""
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return True
+
+
 def _flag(prefix: str, key: str, value: object) -> bool:
     """Returns value, a flag; raises ConfigError, starting with prefix, unless it is true or false."""
     if not isinstance(value, bool):
@@ -345,6 +354,7 @@ SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "network_modes": _list_of(", ".join(sorted(NETWORK_MODES)), NETWORK_MODES.__contains__),
     "external_networks": _list_of("network names", bool),
     "image_repos": _image_repos,
+    "publish_addresses": _list_of("IP addresses", _is_ip_address),
 })
 
 

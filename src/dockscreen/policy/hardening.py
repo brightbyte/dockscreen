@@ -12,6 +12,9 @@ A service that builds its image loses `pull_policy: build`, with which compose w
 every `up`: dockscreen builds only when the command line asks for it (imageusers), and compose must not
 build behind its back. `--build` still rebuilds.
 
+A port that names no host address is published on 127.0.0.1 only, instead of docker's every address, the
+LAN included. The policy refuses other addresses unless the config allows them (publish_addresses).
+
 Every network the project makes becomes internal, unless the config file allows "bridge" in network_modes: a
 container then reaches only the containers of its project, and the host's address on the network
 (hostgateway). External networks stay as they are.
@@ -26,6 +29,7 @@ from typing import Any
 
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
+from dockscreen.policy import ports
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
@@ -46,7 +50,8 @@ def changes(project: Project, policy: Policy) -> ProjectPatch:
     for service in project.services:
         name, definition = service.name, service.definition
         default_patch = ProjectPatch.of([*_default_substitutions(name, definition),
-                                         *_build_policy_substitutions(name, definition)])
+                                         *_build_policy_substitutions(name, definition),
+                                         *_loopback_port_substitutions(name, definition)])
         patch += policy.resolve_user_names(name, definition) + default_patch
     if "bridge" not in policy.network_modes:
         patch += ProjectPatch.of(_internal_network_substitutions(project))
@@ -91,6 +96,19 @@ def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Subs
     return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN)]
 
 
+def _loopback_port_substitutions(name: str, service: dict[str, Any]) -> list[Substitution]:
+    """Returns the substitution that publishes the ports of the service that name no host address on
+    127.0.0.1, if it has any.
+    """
+    entries = service.get("ports") or []
+    loopback_entries = [{**entry, "host_ip": ports.LOOPBACK}
+                        if isinstance(entry, dict) and not entry.get("host_ip") else entry
+                        for entry in entries]
+    if loopback_entries == entries:
+        return []
+    return [Substitution(name, "ports", loopback_entries, group=LOOPBACK_PORTS)]
+
+
 def _internal_network_substitutions(project: Project) -> list[Substitution]:
     """Returns the substitutions that make internal each network that project makes and that is not internal
     yet.
@@ -121,8 +139,13 @@ CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: a
 
 INTERNAL_NETWORKS = SubstitutionGroup(
     "made networks {names} internal: they reach only the project's containers",
-    "ports cannot be published and nothing outside the project can be reached: to allow that, "
-    + base.bridge_hint(base.ANY_PROJECT_SECTION))
+    "nothing outside the project can be reached, and ports are published only through dockscreen's "
+    "forwarders: to allow that, " + base.bridge_hint(base.ANY_PROJECT_SECTION))
+
+LOOPBACK_PORTS = SubstitutionGroup(
+    f"services {{names}} publish their ports on {ports.LOOPBACK} only, where they name no address",
+    "to publish on another address, name it in ports, and allow it with publish_addresses in the config "
+    "file")
 
 DEFAULTS = SubstitutionGroup(
     f'added cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] where missing, '
@@ -134,5 +157,6 @@ def defaults_note() -> str:
     return (f'dockscreen also adds cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] to every '
             "service that lacks them, resolves user and group names to ids on this host, runs a "
             "service that sets no user as the configured default user when its image would run as root, "
+            f"publishes ports that name no address on {ports.LOOPBACK}, "
             'and makes the project\'s networks internal unless network_modes allows "bridge", '
             "so these are not repeated here")
