@@ -50,16 +50,17 @@ SQUID_IMAGE = ("ubuntu/squid:7.2-26.04"
                "@sha256:78cf5ffa2ebbafd96f070d9041070d16e6c078b3936931c57bc86961e24e6326")
 SQUID = "/usr/sbin/squid-gnutls"
 SQUID_CONFIG_IN_CONTAINER = "/etc/squid/squid.conf"
-# The name under which the services reach the squid of each of their networks, and the port that the squid
-# config must have squid listen on (http_port)
+# The name under which the services reach the squid of each of their networks
 SQUID_ALIAS = "dockscreen-proxy"
-SQUID_PORT = 3128
+# squid's usual port: the port that the squid config must have squid listen on (http_port), and that --proxy
+# takes when it names none
+PROXY_PORT = 3128
 SQUID_SERVICE_PREFIX = "dockscreen-squid-"
 OUTSIDE_NETWORK_PREFIX = "dockscreen-outside-"
 # Squid runs as nobody on a read-only image; a tmpfs takes the mode of the directory it covers, which in the
 # image is not nobody's
 SQUID_TMPFS_DIRS = ("/var/log/squid", "/var/spool/squid", "/var/cache/squid", "/run", "/tmp")
-SQUID_PROXY = ProxySettings("", f"http://{SQUID_ALIAS}:{SQUID_PORT}")
+SQUID_PROXY = ProxySettings("", f"http://{SQUID_ALIAS}:{PROXY_PORT}")
 
 
 class Squids(NamedTuple):
@@ -121,13 +122,14 @@ def squid_service(network_key: str, config: str) -> dict[str, Any]:
 
 
 def parse_address(spec: str) -> ProxySettings | None:
-    """Returns the proxy that spec names, as --proxy gives it: NETWORK.HOST:PORT, or NETWORK:PORT for a proxy
-    whose host name is the network's name. The network's name ends at the first dot. Returns None for a spec
-    of another form.
+    """Returns the proxy that spec names, as --proxy gives it: NETWORK.HOST:PORT. Without .HOST, the proxy's
+    host name is the network's name; without :PORT, its port is PROXY_PORT. The network's name ends at the
+    first dot. Returns None for a spec of another form.
     """
-    target, colon, port = spec.rpartition(":")
+    target, _, port = spec.partition(":")
     network, _, host = target.partition(".")
-    if not colon or not network or not port.isdigit() or not 0 < int(port) < 65536:
+    port = port or str(PROXY_PORT)
+    if not network or not port.isdigit() or not 0 < int(port) < 65536:
         return None
     return ProxySettings(network, f"http://{host or network}:{port}")
 

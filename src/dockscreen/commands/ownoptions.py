@@ -39,7 +39,7 @@ def _absolute_path(value: str) -> str | None:
 
 VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
     commandline.FORCE_USER_OPTION: ValueOption("a numeric uid:gid", ids.parse_user, Runtime.with_forced_user),
-    commandline.PROXY_OPTION: ValueOption("NETWORK.HOST:PORT or NETWORK:PORT", egressproxy.parse_address,
+    commandline.PROXY_OPTION: ValueOption("NETWORK[.HOST][:PORT]", egressproxy.parse_address,
                                           Runtime.with_requested_proxy),
     commandline.PROXY_CONFIG_OPTION: ValueOption("the path of a squid config", _absolute_path,
                                                  Runtime.with_squid_config),

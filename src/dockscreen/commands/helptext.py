@@ -90,7 +90,8 @@ def docker_options(strict_commands: Sequence[str], allow_option_commands: Sequen
                    "Also show advice on each message (also --verbose, which is not passed on)"),
         HelpOption(commandline.PROXY_OPTION,
                    "For run, create, audit and compose: put the container on the network of a running proxy, "
-                   "NETWORK.HOST:PORT (NETWORK:PORT if HOST is NETWORK), and set the proxy variables",
+                   "NETWORK[.HOST][:PORT] (HOST defaults to NETWORK, PORT to 3128), and set the proxy "
+                   "variables",
                    value="string"),
         HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
         HelpOption(commandline.STRICT_SCREEN_OPTION,
@@ -108,7 +109,8 @@ COMPOSE_OPTIONS = (
                "Also show advice on each message (also --verbose, which is not passed on)"),
     HelpOption(commandline.PROXY_OPTION,
                "Give the services on the networks dockscreen makes internal a running proxy instead of "
-               "squids, NETWORK.HOST:PORT (NETWORK:PORT if HOST is NETWORK) (up, create, run, audit)",
+               "squids, NETWORK[.HOST][:PORT] (HOST defaults to NETWORK, PORT to 3128) (up, create, run, "
+               "audit)",
                value="string"),
     HelpOption(commandline.PROXY_CONFIG_OPTION,
                "Give each network dockscreen makes internal a squid with this config, instead of "

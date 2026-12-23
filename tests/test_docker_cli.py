@@ -447,8 +447,10 @@ def test_a_container_with_another_way_out_gets_no_proxy_variables(networks, argv
     assert not any("PROXY" in arg for arg in created_args(docker))
 
 
-@pytest.mark.parametrize("spec, url", [("egress.squid:3128", "http://squid:3128"),
-                                       ("egress:3128", "http://egress:3128")])  # the network's name as host
+@pytest.mark.parametrize("spec, url", [("egress.squid:3129", "http://squid:3129"),
+                                       ("egress:3129", "http://egress:3129"),  # the network's name as host
+                                       ("egress.squid", "http://squid:3128"),  # squid's usual port
+                                       ("egress", "http://egress:3128")])
 def test_proxy_puts_the_container_on_the_proxy_network_with_the_proxy_variables(spec, url):
     docker = FakeDocker(image_user="nobody", networks={"egress": EGRESS})
     assert dispatch(["--proxy", spec, "run", "img"], docker)[0] == 42
@@ -458,8 +460,9 @@ def test_proxy_puts_the_container_on_the_proxy_network_with_the_proxy_variables(
 
 
 @pytest.mark.parametrize("argv", [
-    ["--proxy", "egress", "run", "img"],  # no port
+    ["--proxy", ".squid:3128", "run", "img"],  # no network
     ["--proxy", "egress:http", "run", "img"],
+    ["--proxy", "egress:70000", "run", "img"],
     ["--proxy", "egress:3128", "ps"],  # runs no container
     # an untrusted command line chooses no way out
     ["--strict-screen", "--proxy", "egress:3128", "run", "img"],
@@ -467,7 +470,7 @@ def test_proxy_puts_the_container_on_the_proxy_network_with_the_proxy_variables(
 def test_proxy_is_refused_with_another_value_before_another_command_or_under_strict_screen(capsys, argv):
     docker = FakeDocker(image_user="nobody", networks={"egress": EGRESS})
     assert dispatch(argv, docker)[0] == 1
-    assert "--proxy takes NETWORK.HOST:PORT or NETWORK:PORT, only before run, create, audit and compose" in \
+    assert "--proxy takes NETWORK[.HOST][:PORT], only before run, create, audit and compose" in \
         capsys.readouterr().err
 
 
