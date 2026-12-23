@@ -7,10 +7,17 @@ containers made from another directory already have (projectscreening.check_name
 the command line or in the environment is their choice, and dockscreen does not check it.
 """
 
+from types import MappingProxyType
+
 from dockscreen.host.runtime import Runtime
 from dockscreen.policy.report import Report
 from dockscreen.screen import projectscreening
 from dockscreen.util import commandline
+
+# Arguments that dockscreen adds after a subcommand. compose gets the project's own files, which lack the
+# squids that dockscreen added (policy.egressproxy): to compose they are orphans, which down removes only
+# when asked to, and down could not remove the networks they are on.
+ADDED_ARGS = MappingProxyType({"down": ("--remove-orphans",)})
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
@@ -28,4 +35,5 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     if reasons:
         Report.of(reasons).show_screening()
         return 1
-    runtime.docker.exec(["compose", *global_args, parent_cli.cmd, *parent_cli.args])
+    added_args = ADDED_ARGS.get(parent_cli.cmd, ())
+    runtime.docker.exec(["compose", *global_args, parent_cli.cmd, *added_args, *parent_cli.args])

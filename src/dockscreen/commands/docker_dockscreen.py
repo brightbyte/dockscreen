@@ -20,7 +20,7 @@ from dockscreen.util import commandline, messages
 # - image-repos, network-modes, external-networks, allowed-users: these settings of the config file
 # - force-user: --force-user before compose up, create and audit
 FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks",
-            "allowed-users", "force-user")
+            "allowed-users", "force-user", "proxy", "squid-config")
 JSON_OPTION = "--json"
 USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
 

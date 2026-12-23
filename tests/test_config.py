@@ -36,6 +36,7 @@ user = "4100:4101"
 default_user = "4000:4001"
 default_home = "/var/empty"
 nobody_range = [70000, 70010]
+squid_config = "squid/default.conf"
 allowed_users = ["1002:1000"]
 mount_dirs = ["/data"]
 security_opts = ["seccomp=/etc/docker/strict.json"]
@@ -62,12 +63,15 @@ allowed_users = ["1003:1000"]
 network_modes = ["host"]
 external_networks = ["shop_egress"]
 image_repos = ["registry.shop.example/*"]
+squid_config = "/etc/squid/shop.conf"
 ''')
     settings = load(path)
     assert settings.user == (4100, 4101)
     assert settings.default_user == (4000, 4001)
     assert settings.default_home == "/var/empty"
     assert settings.nobody_range == (70000, 70010)
+    assert settings.squid_config == str(tmp_path / "squid/default.conf")  # beside the config file
+    assert settings.projects["/home/me/src/shop"].squid_config == "/etc/squid/shop.conf"
     assert settings.allowed_users == ((1002, 1000),)
     assert settings.mount_dirs == ("/data",)
     assert settings.security_opts == ("seccomp=/etc/docker/strict.json",)
@@ -86,7 +90,8 @@ image_repos = ["registry.shop.example/*"]
         "/home/me/src/shop": ConfigSection(default_user=(5000, 5000), nobody_range=(80000, 80010),
                                            allowed_users=((1003, 1000),),
                                            network_modes=("host",), external_networks=("shop_egress",),
-                                           image_repos=("registry.shop.example/*",))}
+                                           image_repos=("registry.shop.example/*",),
+                                           squid_config="/etc/squid/shop.conf")}
 
 
 def test_the_proxy_is_read_as_a_whole(tmp_path):
@@ -167,6 +172,9 @@ user = "5000:5000"
     ('image_repos = ["ghcr.io/*/app"]', "image_repos: 'ghcr.io/*/app' is not an image reference"),
     ('[projects."/srv/shop"]\nimage_repos = ["Shop"]', "projects '/srv/shop' image_repos: 'Shop' is not"),
     ('[images.mariadb]\nimage_repos = ["*"]', "images 'mariadb' image_repos applies to projects, not images"),
+    ('[images.mariadb]\nsquid_config = "s.conf"',
+     "images 'mariadb' squid_config applies to projects, not images"),
+    ('squid_config = ""', "squid_config must be a path"),
     ('[image_users]\nmariadb = "999:999"', "unknown key 'image_users'"),
     ("default_user = ", "c.toml"),  # not TOML
 ])
@@ -191,7 +199,7 @@ MINE = {"/home/me": (1000, 0o755), "/home/me/.config": (1000, 0o700),
 
 
 def test_strict_modes_accept_a_file_that_only_its_owner_or_root_can_write():
-    config._check_strict_modes(PATH, 1000, fake_stat(MINE))
+    config.check_strict_modes(PATH, 1000, fake_stat(MINE))
 
 
 @pytest.mark.parametrize("change, message", [
@@ -204,7 +212,7 @@ def test_strict_modes_accept_a_file_that_only_its_owner_or_root_can_write():
 ])
 def test_strict_modes_refuse_what_someone_else_could_have_written(change, message):
     with pytest.raises(config.ConfigError, match=message):
-        config._check_strict_modes(PATH, 1000, fake_stat({**MINE, **change}))
+        config.check_strict_modes(PATH, 1000, fake_stat({**MINE, **change}))
 
 
 def test_a_file_that_fails_strict_modes_is_an_error(tmp_path):
@@ -264,3 +272,35 @@ def test_an_existing_user_file_is_left_alone(tmp_path):
 
 def test_every_setting_of_a_section_has_a_reader():
     assert set(config.SETTING_READERS) == set(ConfigSection._fields) == config.SETTINGS
+
+
+SQUID = "/home/me/.config/dockscreen/squid.conf"
+
+
+def squid_stat(owners):
+    """os.stat for the squid config SQUID, a file, and for the directories above it, as fake_stat gives
+    them."""
+    directories = fake_stat(owners)
+
+    def stat(path):
+        result = directories(path)
+        return SimpleNamespace(st_uid=result.st_uid, st_mode=(stat_module.S_IFREG | (result.st_mode & 0o7777))
+                               if path == SQUID else result.st_mode)
+    return stat
+
+
+def test_a_squid_config_that_only_you_can_change_and_squid_can_read_is_usable():
+    assert config.squid_config_problem(SQUID, 1000, squid_stat({**MINE, SQUID: (1000, 0o644)})) is None
+
+
+@pytest.mark.parametrize("mode, problem", [
+    # whoever can change it chooses what squid lets through
+    (0o664, f"{SQUID} is writable by group or others"),
+    (0o640, "squid, which runs as nobody, cannot read it"),
+])
+def test_a_squid_config_that_others_can_change_or_squid_cannot_read_is_a_problem(mode, problem):
+    assert problem in config.squid_config_problem(SQUID, 1000, squid_stat({**MINE, SQUID: (1000, mode)}))
+
+
+def test_a_missing_squid_config_is_a_problem(tmp_path):
+    assert config.squid_config_problem(str(tmp_path / "none.conf"), os.getuid()) is not None

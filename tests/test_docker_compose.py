@@ -188,7 +188,7 @@ def test_force_user_runs_every_service_as_that_user_whatever_the_project_or_imag
 def test_force_user_is_refused_unless_numeric_and_before_a_command_that_runs_services(
         runtime, forwarded, capsys, argv):
     assert docker_dispatch(argv, runtime) == 1
-    assert "--force-user takes a numeric uid:gid, and only before compose up," in capsys.readouterr().err
+    assert "--force-user takes a numeric uid:gid, only before compose up," in capsys.readouterr().err
     assert forwarded == []
 
 

@@ -447,6 +447,30 @@ def test_a_container_with_another_way_out_gets_no_proxy_variables(networks, argv
     assert not any("PROXY" in arg for arg in created_args(docker))
 
 
+@pytest.mark.parametrize("spec, url", [("egress.squid:3128", "http://squid:3128"),
+                                       ("egress:3128", "http://egress:3128")])  # the network's name as host
+def test_proxy_puts_the_container_on_the_proxy_network_with_the_proxy_variables(spec, url):
+    docker = FakeDocker(image_user="nobody", networks={"egress": EGRESS})
+    assert dispatch(["--proxy", spec, "run", "img"], docker)[0] == 42
+
+    args = created_args(docker)
+    assert "--network=egress" in args and f"--env=HTTPS_PROXY={url}" in args
+
+
+@pytest.mark.parametrize("argv", [
+    ["--proxy", "egress", "run", "img"],  # no port
+    ["--proxy", "egress:http", "run", "img"],
+    ["--proxy", "egress:3128", "ps"],  # runs no container
+    # an untrusted command line chooses no way out
+    ["--strict-screen", "--proxy", "egress:3128", "run", "img"],
+])
+def test_proxy_is_refused_with_another_value_before_another_command_or_under_strict_screen(capsys, argv):
+    docker = FakeDocker(image_user="nobody", networks={"egress": EGRESS})
+    assert dispatch(argv, docker)[0] == 1
+    assert "--proxy takes NETWORK.HOST:PORT or NETWORK:PORT, only before run, create, audit and compose" in \
+        capsys.readouterr().err
+
+
 def test_a_proxy_network_that_is_not_there_is_a_warning_for_docker_run(capsys):
     docker = FakeDocker(image_user="nobody")
     assert dispatch(["run", "--network", "egress", "img"], docker, settings=PROXY)[0] == 42

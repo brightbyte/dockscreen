@@ -5,7 +5,9 @@ import pytest
 from fakes import ME, FakeImages, compose_line, compose_project, make_runtime, make_screener, read_raw
 
 from dockscreen.commands import compose_run, compose_up, ownoptions
+from dockscreen.host import config
 from dockscreen.host.docker import Docker
+from dockscreen.model.image import repository_pattern
 from dockscreen.model.settings import Config, ConfigSection, ProxySettings
 from dockscreen.policy.finding import Verdict
 from dockscreen.policy.report import Report
@@ -510,6 +512,11 @@ def test_the_daemons_networks_are_not_asked_for_without_host_gateway(tmp_path):
 # --- the egress proxy ------------------------------------------------------------------
 
 PROXY = Config(proxy=ProxySettings("egress", "http://proxy:3128", ("intranet.example",)))
+
+
+def requesting_proxy(runtime):
+    """runtime, with the proxy of PROXY asked for, as --proxy asks for it."""
+    return runtime.with_requested_proxy(PROXY.proxy)
 INTERNAL_EGRESS = {"Name": "egress", "Internal": True}
 
 
@@ -519,11 +526,12 @@ def networked_project():
             "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"default": None}}}}
 
 
-def test_services_on_a_network_made_internal_reach_outside_only_through_the_proxy(tmp_path, capsys):
+def test_with_proxy_services_on_a_network_made_internal_reach_outside_only_through_that_proxy(
+        tmp_path, capsys):
     images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
     runtime, recorder = compose_project(tmp_path, networked_project(), images, settings=PROXY)
 
-    assert up(["up"], 0, runtime) == 0
+    assert up(["up"], 0, requesting_proxy(runtime)) == 0
 
     config = last(recorder)[1]
     web = config["services"]["web"]
@@ -544,7 +552,7 @@ def test_a_proxy_that_is_missing_or_not_internal_is_a_warning_and_changes_nothin
     images = FakeImages(users={"x:1": "app"}, networks=networks)
     runtime, recorder = compose_project(tmp_path, networked_project(), images, settings=PROXY)
 
-    assert up(["up"], 0, runtime) == 0
+    assert up(["up"], 0, requesting_proxy(runtime)) == 0
 
     assert list(last(recorder)[1]["services"]["web"]["networks"]) == ["default"]
     assert (f"proxy network 'egress' {reason}: services web reach nothing outside the project"
@@ -556,7 +564,7 @@ def test_no_proxy_is_looked_for_where_the_networks_stay_as_they_are(tmp_path):
     runtime, recorder = compose_project(tmp_path, networked_project(), images,
                                         settings=PROXY._replace(network_modes=("bridge",)))
 
-    assert up(["up"], 0, runtime) == 0
+    assert up(["up"], 0, requesting_proxy(runtime)) == 0
 
     assert list(last(recorder)[1]["services"]["web"]["networks"]) == ["default"]
     assert ("network inspect", "egress") not in images.calls
@@ -569,7 +577,7 @@ def test_ports_behind_the_proxy_are_still_reported_as_not_published(tmp_path, ca
     images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
     runtime, _ = compose_project(tmp_path, project, images, settings=PROXY)
 
-    assert up(["up"], 0, runtime) == 0
+    assert up(["up"], 0, requesting_proxy(runtime)) == 0
 
     assert "service web: ports 8080:80 not published" in capsys.readouterr().err
 
@@ -602,3 +610,131 @@ def test_the_proxy_itself_on_a_network_that_reaches_outside_gets_no_proxy_variab
 
     assert "environment" not in last(recorder)[1]["services"]["web"]
 
+
+
+# --- the squids that dockscreen adds ----------------------------------------------------
+
+def two_network_project(**networks):
+    """A project with web on the networks default and back, and db on back only, as compose config writes it.
+    networks adds to the declarations of the networks."""
+    declared = {"default": {"name": "proj_default"}, "back": {"name": "proj_back"}}
+    return {"name": "proj",
+            "networks": {key: {**value, **networks.get(key, {})} for key, value in declared.items()},
+            "services": {"web": {"image": "x:1", "user": "65534:65534",
+                                 "networks": {"default": None, "back": None}},
+                         "db": {"image": "x:1", "user": "65534:65534", "networks": {"back": None}}}}
+
+
+@pytest.fixture
+def usable_squid_config(monkeypatch, tmp_path):
+    """The path of a squid config that passes config.squid_config_problem, which the tests' tmp_path would
+    not: it lies below /tmp."""
+    path = str(tmp_path / "squid.conf")
+    monkeypatch.setattr(config, "squid_config_problem", lambda path_, uid: None)
+    return path
+
+
+def test_each_network_made_internal_gets_a_squid_of_its_own_as_the_services_way_out(
+        tmp_path, capsys, usable_squid_config):
+    images = FakeImages(users={"x:1": "app"})
+    runtime, recorder = compose_project(tmp_path, two_network_project(), images,
+                                        settings=Config(squid_config=usable_squid_config))
+
+    assert up(["up"], 0, runtime) == 0
+
+    project = last(recorder)[1]
+    services, networks = project["services"], project["networks"]
+    squid = services["dockscreen-squid-back"]
+    assert squid["networks"] == {"back": {"aliases": ["dockscreen-proxy"]}, "dockscreen-outside-back": None}
+    assert squid["volumes"][0]["source"] == usable_squid_config and squid["user"] == "65534:65534"
+    assert "dockscreen-squid-default" in services
+    # a bridged network of its own: squids that shared one could relay between the networks
+    assert networks["dockscreen-outside-back"] is None and networks["dockscreen-outside-default"] is None
+    assert services["web"]["environment"]["HTTP_PROXY"] == "http://dockscreen-proxy:3128"
+    assert set(services["web"]["depends_on"]) == {"dockscreen-squid-default", "dockscreen-squid-back"}
+    assert services["db"]["depends_on"] == {"dockscreen-squid-back": {"condition": "service_healthy",
+                                                                      "required": True}}
+    assert (f"services web, db reach outside the project only through squid, with {usable_squid_config} "
+            "(networks back, default)") in capsys.readouterr().err
+
+
+def test_the_squids_are_not_judged_by_the_projects_policy(tmp_path, usable_squid_config):
+    images = FakeImages(users={"x:1": "app"})
+    # not ubuntu/squid
+    settings = Config(squid_config=usable_squid_config, image_repos=(repository_pattern("x"),))
+    runtime, recorder = compose_project(tmp_path, two_network_project(), images, settings=settings)
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "dockscreen-squid-back" in last(recorder)[1]["services"]
+
+
+def test_a_network_that_the_project_declares_internal_gets_no_squid(tmp_path, usable_squid_config):
+    images = FakeImages(users={"x:1": "app"})
+    project = two_network_project(back={"internal": True})  # it asked for no way out
+    runtime, recorder = compose_project(tmp_path, project, images,
+                                        settings=Config(squid_config=usable_squid_config))
+
+    assert up(["up"], 0, runtime) == 0
+
+    services = last(recorder)[1]["services"]
+    assert "dockscreen-squid-back" not in services
+    assert "environment" not in services["db"]  # only on back
+    assert set(services["web"]["depends_on"]) == {"dockscreen-squid-default"}
+
+
+def test_proxy_config_replaces_the_squid_config_of_the_settings(tmp_path, usable_squid_config):
+    images = FakeImages(users={"x:1": "app"})
+    runtime, recorder = compose_project(tmp_path, two_network_project(), images,
+                                        settings=Config(squid_config="/etc/other.conf"))
+
+    assert up(["up"], 0, runtime.with_squid_config(usable_squid_config)) == 0
+
+    squid = last(recorder)[1]["services"]["dockscreen-squid-back"]
+    assert squid["volumes"][0]["source"] == usable_squid_config
+
+
+def test_proxy_takes_the_place_of_the_squids(tmp_path, usable_squid_config):
+    images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
+    runtime, recorder = compose_project(tmp_path, networked_project(), images,
+                                        settings=PROXY._replace(squid_config=usable_squid_config))
+
+    assert up(["up"], 0, requesting_proxy(runtime)) == 0
+
+    services = last(recorder)[1]["services"]
+    assert "dockscreen-squid-default" not in services
+    assert services["web"]["environment"]["HTTP_PROXY"] == "http://proxy:3128"
+
+
+def test_without_a_squid_config_the_networks_made_internal_are_said_to_have_no_proxy(tmp_path, capsys):
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}))
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "dockscreen-squid-default" not in last(recorder)[1]["services"]
+    assert "networks default have no proxy: their services reach nothing outside the project" in \
+        capsys.readouterr().err
+
+
+def test_a_squid_config_that_cannot_be_used_is_a_warning_and_adds_no_squid(tmp_path, capsys):
+    settings = Config(squid_config=str(tmp_path / "missing.conf"))
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=settings)
+
+    assert up(["up"], 0, runtime) == 0
+
+    assert "dockscreen-squid-default" not in last(recorder)[1]["services"]
+    assert "networks default get no proxy, and their services reach nothing outside the project" in \
+        capsys.readouterr().err
+
+
+@pytest.mark.parametrize("section, name", [("services", "dockscreen-squid-default"),
+                                           ("networks", "dockscreen-outside-default")])
+def test_a_project_may_not_use_the_names_of_the_squids(tmp_path, capsys, section, name):
+    project = networked_project()
+    project[section][name] = {"image": "x:1"} if section == "services" else None
+    runtime, _ = compose_project(tmp_path, project, FakeImages(users={"x:1": "app"}))
+
+    assert up(["up"], 0, runtime) == 1
+
+    assert f"name {name!r} starts with" in capsys.readouterr().err

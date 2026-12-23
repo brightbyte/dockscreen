@@ -33,7 +33,8 @@ SYSTEM_FILE = "/etc/dockscreen/config.toml"
 SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
-PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos"})
+PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos",
+                              "squid_config"})
 NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "subnet_pool", "proxy", "images", "projects"}
 PROXY_KEYS = frozenset({"network", "url", "no_proxy"})
@@ -94,10 +95,10 @@ def _load(paths: Iterable[str], uid: int, check: Callable[[str, int], None] | No
     """Reads the files in paths and merges them over the defaults; later files win, and missing files are
     skipped.
 
-    check(path, uid) raises ConfigError for a file that cannot be trusted (_check_strict_modes by default).
+    check(path, uid) raises ConfigError for a file that cannot be trusted (check_strict_modes by default).
     Raises ConfigError too for a file that cannot be read or parsed, or that sets something invalid.
     """
-    check = check or _check_strict_modes
+    check = check or check_strict_modes
     config = Config()
     for path in paths:
         data = _read(path, uid, check)
@@ -163,7 +164,12 @@ def _section(path: str, section_name: str, data: object) -> ConfigSection:
     unknown_keys = sorted(set(data) - SETTINGS)
     if unknown_keys:
         raise ConfigError(f"{prefix}unknown key {unknown_keys[0]!r}")
-    return ConfigSection(**{key: SETTING_READERS[key](prefix, key, value) for key, value in data.items()})
+    settings = {key: SETTING_READERS[key](prefix, key, value) for key, value in data.items()}
+    if "squid_config" in settings:
+        # the squid config lies beside the config file that names it
+        directory = os.path.dirname(os.path.abspath(path))
+        settings["squid_config"] = os.path.join(directory, settings["squid_config"])
+    return ConfigSection(**settings)
 
 
 def _read(path: str, uid: int, check: Callable[[str, int], None]) -> dict[str, Any] | None:
@@ -188,7 +194,7 @@ def _read(path: str, uid: int, check: Callable[[str, int], None]) -> dict[str, A
         raise ConfigError(f"{path}: {e.strerror}") from None
 
 
-def _check_strict_modes(path: str, uid: int, stat_path: Callable[[str], os.stat_result] = os.stat) -> None:
+def check_strict_modes(path: str, uid: int, stat_path: Callable[[str], os.stat_result] = os.stat) -> None:
     """Checks that uid or root owns path and every directory above it, and that no one else can write to
     them, as ssh's StrictModes does; raises ConfigError if not.
 
@@ -206,6 +212,29 @@ def _check_strict_modes(path: str, uid: int, stat_path: Callable[[str], os.stat_
         if parent == current_path:
             return
         current_path = parent
+
+
+def squid_config_problem(path: str, uid: int, stat_path: Callable[[str], os.stat_result] = os.stat
+                         ) -> str | None:
+    """Returns why squid cannot use the squid config in path, or None if it can: anyone who could change the
+    file would choose what squid lets through (check_strict_modes), and squid, which runs as nobody, must be
+    able to read it.
+
+    Parameters:
+    - path: the squid config's absolute path
+    - uid: the invoking user's uid
+    - stat_path: os.stat, or what stands in for it
+    """
+    try:
+        check_strict_modes(path, uid, stat_path)
+        mode = stat_path(os.path.realpath(path)).st_mode
+    except ConfigError as e:
+        return str(e)
+    except OSError as e:
+        return f"{path}: {e.strerror}"
+    if not stat.S_ISREG(mode) or not mode & stat.S_IROTH:
+        return f"{path}: squid, which runs as nobody, cannot read it"
+    return None
 
 
 # Each reader of a setting takes the start of its error messages (the file and the section), the setting's
@@ -274,11 +303,19 @@ def _image_repos(prefix: str, key: str, value: object) -> tuple[str, ...]:
 
 # The reader of each setting that the top level and the sections may give, by name: one for each field of
 # ConfigSection.
+def _path(prefix: str, key: str, value: object) -> str:
+    """Returns value, a path; raises ConfigError, starting with prefix, unless it is a non-empty string."""
+    if not isinstance(value, str) or not value:
+        raise ConfigError(f"{prefix}{key} must be a path")
+    return value
+
+
 SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "user": _user_value,
     "default_user": _user_value,
     "default_home": _home,
     "nobody_range": _id_range,
+    "squid_config": _path,
     "allowed_users": _users,
     "mount_dirs": _list_of("absolute paths", os.path.isabs),
     "security_opts": _list_of("security options", bool),

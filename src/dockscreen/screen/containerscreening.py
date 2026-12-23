@@ -167,18 +167,21 @@ def _project_network_internal(docker: Docker, name: str, directory: str) -> bool
 def proxy_patch(screener: Screener, run_args: runargs.RunArgs[str]) -> CommandLinePatch:
     """Returns the patch that gives the container of a `docker run` or `create` command line the proxy
     variables (egressproxy.run_patch), if the command line puts it on the proxy's network and on no network
-    that reaches outside: the proxy's own container, on a bridged network too, gets none. Returns a patch
-    that only warns if the proxy's network is not there or not internal, and an empty patch if the config
-    file names no proxy or the command line does not ask for its network.
+    that reaches outside: the proxy's own container, on a bridged network too, gets none. With --proxy, the
+    patch puts the container on the proxy's network as well. Returns a patch that only warns if the proxy's
+    network is not there or not internal, and an empty patch if neither the config file nor --proxy names a
+    proxy, or if the command line does not ask for its network.
 
     Parameters:
     - screener: the Screener of the command
     - run_args: the command line, read (runargs.parse)
     """
-    proxy = screener.runtime.settings.proxy
+    runtime = screener.runtime
+    proxy = runtime.settings.proxy
     options = run_args.create_args[:len(run_args.create_args) - len(run_args.command) - 1]
+    requested_networks = [proxy.network] if proxy and runtime.is_proxy_requested else []
     names = [*commandline.option_values(options, "--network", None),
-             *commandline.option_values(options, "--net", None)]
+             *commandline.option_values(options, "--net", None), *requested_networks]
     if proxy is None or proxy.network not in names:
         return CommandLinePatch()
     is_internal = {name: _is_internal_network(screener.docker, name) for name in names}
@@ -186,7 +189,7 @@ def proxy_patch(screener: Screener, run_args: runargs.RunArgs[str]) -> CommandLi
         return egressproxy.unavailable_run_patch(proxy, "is not there")
     if not is_internal[proxy.network]:
         return egressproxy.unavailable_run_patch(proxy, "is not internal")
-    return egressproxy.run_patch(proxy) if all(is_internal.values()) else CommandLinePatch()
+    return egressproxy.run_patch(proxy, requested_networks, has_variables=all(is_internal.values()))
 
 
 def _is_internal_network(docker: Docker, name: str) -> bool | None:

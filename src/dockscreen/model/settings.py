@@ -14,13 +14,14 @@ class ConfigSection(NamedTuple):
     section sets; None, or () for a list, leaves a setting to the levels above.
 
     Attributes:
-    - user, default_user, default_home, nobody_range, allowed_users, mount_dirs, security_opts,
-      network_modes, external_networks, image_repos: as in Config
+    - user, default_user, default_home, nobody_range, squid_config, allowed_users, mount_dirs,
+      security_opts, network_modes, external_networks, image_repos: as in Config
     """
     user: tuple[int, int] | None = None
     default_user: tuple[int, int] | None = None
     default_home: str | None = None
     nobody_range: tuple[int, int] | None = None
+    squid_config: str | None = None
     allowed_users: tuple = ()
     mount_dirs: tuple = ()
     security_opts: tuple = ()
@@ -30,8 +31,8 @@ class ConfigSection(NamedTuple):
 
 
 class ProxySettings(NamedTuple):
-    """Record of the egress proxy that the config file names, for the services of a project whose networks
-    dockscreen made internal. It holds the proxy's network, its URL, and further hosts to reach without it.
+    """Record of an egress proxy that runs on a docker network of its own, which the config file names or
+    --proxy gives. It holds the proxy's network, its URL, and further hosts to reach without it.
 
     Attributes:
     - network: the name of the docker network that the proxy is on; it must be internal, so that the proxy
@@ -59,6 +60,8 @@ class Config(NamedTuple):
     - default_user: the (uid, gid) that replaces an image's root user
     - default_home: the HOME of the default user; "" leaves HOME alone
     - nobody_range: the inclusive range of ids any image or project may use
+    - squid_config: the absolute path of the squid config for the proxies that dockscreen adds to the
+      networks it makes internal (policy.egressproxy), or None for no such proxies
     - allowed_users: further (uid, gid) pairs whose ids any image, project or strict command line may use;
       each id is allowed on its own
     - mount_dirs: the absolute directories bind mounts may come from
@@ -71,8 +74,8 @@ class Config(NamedTuple):
     - docker: the absolute path of the real docker, or None
     - subnet_pool: the IPv4 range that dockscreen takes a network's subnet from, when a service reaches the
       host from an internal network (policy.hostgateway)
-    - proxy: the egress proxy for services whose networks dockscreen makes internal (ProxySettings); None for
-      none
+    - proxy: the egress proxy on a network of its own (ProxySettings), for the containers and services that
+      a command line or project puts on that network; None for none
     - images: the image sections, by normalised repository (ConfigSection)
     - projects: the project sections, by absolute directory (ConfigSection)
     - configured_keys: the names of the settings a config file sets; the others are defaults
@@ -81,6 +84,7 @@ class Config(NamedTuple):
     default_user: tuple[int, int] = (65534, 65534)
     default_home: str = "/tmp"
     nobody_range: tuple[int, int] = (65530, 65534)
+    squid_config: str | None = None
     allowed_users: tuple = ()
     mount_dirs: tuple = ()
     security_opts: tuple = ()

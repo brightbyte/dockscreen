@@ -48,15 +48,16 @@ import json
 import os
 import tempfile
 from collections.abc import Callable, Iterator, Sequence
+from types import MappingProxyType
 from typing import Any, NamedTuple, Self
 
-from dockscreen.host import routes, shellenv
+from dockscreen.host import config, routes, shellenv
 from dockscreen.host.docker import Docker, DockerError, is_remote
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import egressproxy, finding, hardening, hostgateway, policy
+from dockscreen.policy import egressproxy, finding, hardening, hostgateway, policy, sections
 from dockscreen.policy.decisions import Decisions
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice
@@ -81,8 +82,9 @@ class LoadedProject(NamedTuple):
     host's, and the substitutions that add the defaults to it.
 
     The project that runs is the resolved project with every substitution made, in order: first the
-    hardening, then the substitutions that follow from the images (finish). Nothing else changes the
-    definition that compose gets. Instances come from load_project.
+    hardening, then the substitutions that follow from the images (finish), and then with the squid proxies
+    that dockscreen adds, which are its own services, not the project's. Nothing else changes the definition
+    that compose gets. Instances come from load_project.
 
     Attributes:
     - global_args: the compose options that select the project
@@ -91,12 +93,14 @@ class LoadedProject(NamedTuple):
     - hardening: the patch that adds the defaults
     - notices: what loading found about the project's surroundings that no substitution reports, such as a
       configured proxy that is not there (surroundings)
+    - squids: the squid proxies to add to the project that will run (egressproxy.Squids)
     """
     global_args: tuple[str, ...]
     resolved_project: Project
     is_remote: bool
     hardening: ProjectPatch
     notices: tuple[Notice, ...] = ()
+    squids: egressproxy.Squids = egressproxy.Squids()
 
     @property
     def hardened_project(self) -> Project:
@@ -178,22 +182,53 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     if hostgateway.needs_addresses(hardened_project):
         space = _address_space(runtime, is_remote_daemon)
         hardening_patch += hostgateway.changes(hardened_project, space)
-    proxy_patch, proxy_notices = _proxy_changes(hardened_project, hardening_patch, runtime)
-    return LoadedProject(tuple(args), inspected_project, is_remote_daemon, hardening_patch + proxy_patch,
-                         tuple(proxy_notices))
+    made_internal = [s.name for s in hardening_patch if s.group is hardening.INTERNAL_NETWORKS]
+    # --proxy gives the networks that hardening made internal that proxy, instead of squids of their own
+    joining_networks, squid_networks = ((made_internal, []) if runtime.is_proxy_requested
+                                        else ([], made_internal))
+    proxy_patch, proxy_notices = _proxy_changes(hardened_project, joining_networks, runtime)
+    squid_patch, squids, squid_notices = _squid_changes(hardened_project, squid_networks, runtime)
+    return LoadedProject(tuple(args), inspected_project, is_remote_daemon,
+                         hardening_patch + proxy_patch + squid_patch, (*proxy_notices, *squid_notices),
+                         squids)
 
 
-def _proxy_changes(hardened_project: Project, hardening_patch: ProjectPatch, runtime: Runtime
+def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runtime: Runtime
+                   ) -> tuple[ProjectPatch, egressproxy.Squids, list[Notice]]:
+    """Returns the squid proxies for the networks whose keys are made_internal, which hardening made internal,
+    and the patch that gives their services the proxy variables (egressproxy.squid_patch), with the notice
+    that names the squid config. Without a squid config, or with one that cannot be used
+    (config.squid_config_problem), returns no squids, and the notice that says so. Returns nothing at all if
+    no service needs a squid.
+
+    The squid config is the one --proxy-config names, else the project's squid_config.
+    """
+    dependents = egressproxy.squid_dependents(hardened_project, made_internal)
+    network_keys = sorted({key for keys in dependents.values() for key in keys})
+    if not network_keys:
+        return ProjectPatch(), egressproxy.Squids(), []
+    path = runtime.squid_config or sections.effective_settings(runtime.settings,
+                                                                directory=hardened_project.directory).squid_config
+    if path is None:
+        return ProjectPatch(), egressproxy.Squids(), [egressproxy.no_proxy_notice(network_keys)]
+    problem = config.squid_config_problem(path, runtime.me[0])
+    if problem is not None:
+        notice = egressproxy.unusable_squid_notice(problem, network_keys)
+        return ProjectPatch(), egressproxy.Squids(), [notice]
+    squids = egressproxy.Squids(path, MappingProxyType(dependents))
+    return egressproxy.squid_patch(hardened_project, squids), squids, []
+
+
+def _proxy_changes(hardened_project: Project, made_internal: Sequence[str], runtime: Runtime
                    ) -> tuple[ProjectPatch, list[Notice]]:
-    """Returns the patch that gives the configured proxy to the services on a network that hardening made
-    internal, and to those that the project puts on the proxy's network itself (egressproxy), or the warning
-    that the proxy's network is missing or not internal. Both are empty without a proxy, or without such
-    services.
+    """Returns the patch that gives the proxy of the settings to the services on the networks whose keys are
+    made_internal, which hardening made internal, and to those that the project puts on the proxy's network
+    itself (egressproxy), or the warning that the proxy's network is missing or not internal. Both are empty
+    without a proxy, or without such services.
     """
     proxy = runtime.settings.proxy
     if proxy is None:
         return ProjectPatch(), []
-    made_internal = [s.name for s in hardening_patch if s.group is hardening.INTERNAL_NETWORKS]
     joining = egressproxy.joining_services(hardened_project, made_internal, proxy)
     joined = egressproxy.joined_services(hardened_project, proxy)
     services = [*joining, *joined]
@@ -289,7 +324,7 @@ def finish(cleared_project: ClearedProject, decisions: Decisions, screener: Scre
     final_report = Report.of(decisions.policy.with_trust(trust).check_project(judged_project))
     if not final_report.has_passed:
         return final_report
-    return RunnableProject(final_project, decisions, final_report)
+    return RunnableProject(loaded_project.squids.apply_to(final_project), decisions, final_report)
 
 
 def surroundings(loaded_project: LoadedProject, screener: Screener) -> list[Notice]:

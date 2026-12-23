@@ -63,12 +63,19 @@
 # and VPNs' ranges. Not in sections.
 #subnet_pool = "172.31.0.0/16"
 
-# An egress proxy for the services whose networks dockscreen makes internal: they join the proxy's network
-# and get HTTP_PROXY, HTTPS_PROXY and NO_PROXY, whatever the project sets. Services that a project puts on
-# the network, and `docker run --network` containers, get the variables too. Only where the proxy is the
-# only way out: the proxy's own container, on a network that reaches outside too, gets none. The network
-# must be internal; dockscreen warns if it is missing or not internal, and adds nothing then. NO_PROXY holds
-# the project's services, localhost, and the hosts of no_proxy. Not in sections.
+# A squid config, relative to this file, for the networks that dockscreen makes internal: each gets a squid
+# of its own, which is its way out, filtered by this config, and the services on it get HTTP_PROXY,
+# HTTPS_PROXY and NO_PROXY. Squid runs as nobody and must listen on port 3128 (http_port 3128). Only you or
+# root may be able to change the file, and nobody must be able to read it. Without it, those networks reach
+# nothing outside the project. --proxy-config names another for one run. Not in image sections.
+#squid_config = "squid.conf"
+
+# An egress proxy on an internal network of its own, which runs outside the projects: services that a
+# project puts on its network, and `docker run --network` containers, get HTTP_PROXY, HTTPS_PROXY and
+# NO_PROXY, whatever they set. Only where the proxy is the only way out: the proxy's own container, on a
+# network that reaches outside too, gets none. dockscreen warns if the network is missing or not internal,
+# and adds nothing then. NO_PROXY holds the project's services, localhost, and the hosts of no_proxy.
+# --proxy names such a proxy for one run. Not in sections.
 #[proxy]
 #network = "egress"
 #url = "http://proxy:3128"

@@ -20,7 +20,8 @@ GROUP = "app:x:100001:\npg:x:998:\n"
 
 def docker_line(*argv):
     """Returns the command line of `docker argv`, as docker_cli reads it."""
-    return commandline.main_commandline(argv, DOCKER_OPTS_WITH_VALUE, commandline.OWN_OPTIONS)
+    return commandline.main_commandline(argv, DOCKER_OPTS_WITH_VALUE, commandline.OWN_OPTIONS,
+                                        commandline.OWN_VALUE_OPTIONS)
 
 
 def docker_dispatch(argv, runtime):

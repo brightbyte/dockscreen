@@ -42,29 +42,35 @@ def _buildx_gate(cli: commandline.CommandLine, runtime: Runtime) -> int:
     return _gate(BUILDX_COMMANDS, cli.subcommand(BUILDX_OPTS_WITH_VALUE), runtime)
 
 
+# dockscreen's own options that take a value that `docker run`, `create` and `audit` accept, and that pass
+# on to compose
+PROXY_OPTIONS = frozenset({commandline.PROXY_OPTION})
 COMMANDS = MappingProxyType({
     "run": commandentry.CommandEntry(docker_run.gate, docker_run.help, ("run",), takes_allow_options=True,
-                                     requires_args=True, is_container_command=True),
+                                     requires_args=True, is_container_command=True,
+                                     own_value_options=PROXY_OPTIONS),
     "create": commandentry.CommandEntry(docker_create.gate, docker_create.help, ("create",),
                                         takes_allow_options=True, requires_args=True,
-                                        is_container_command=True),
+                                        is_container_command=True, own_value_options=PROXY_OPTIONS),
     "start": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("start",),
                                        takes_allow_options=True, is_container_command=True),
     "restart": commandentry.CommandEntry(docker_start.gate, docker_start.help, ("restart",),
                                          takes_allow_options=True, is_container_command=True),
     "audit": commandentry.CommandEntry(docker_run.audit, docker_run.help, ("audit",),
-                                       takes_allow_options=True),
+                                       takes_allow_options=True, own_value_options=PROXY_OPTIONS),
     # exec refuses --strict-screen: it starts a process in a running container at once, so there is
     # nothing to judge before it does
     "exec": commandentry.CommandEntry(docker_exec.gate, docker_exec.help, is_container_command=True),
     "compose": commandentry.CommandEntry(
         docker_compose.gate, docker_compose.help,
-        commandentry.strict_subcommand_names("compose", docker_compose.COMMANDS), takes_allow_options=True),
+        commandentry.strict_subcommand_names("compose", docker_compose.COMMANDS), takes_allow_options=True,
+        own_value_options=PROXY_OPTIONS),
     "buildx": commandentry.CommandEntry(
         _buildx_gate, strict_names=commandentry.strict_subcommand_names("buildx", BUILDX_COMMANDS)),
     "dockscreen": commandentry.CommandEntry(docker_dockscreen.gate, docker_dockscreen.help),
 })
 STRICT_REFUSAL = commandline.strict_refusal(commandentry.strict_names(COMMANDS))
+NAMES_BY_VALUE_OPTION = commandentry.names_by_value_option(COMMANDS)
 
 
 class DockerCommand:
@@ -101,6 +107,9 @@ class DockerCommand:
             return Report.refusal(commandline.allow_me_refusal(names_taking_allow_options)).show()
         if cli.is_bridge_allowed and not entry.takes_allow_options:
             return Report.refusal(commandline.allow_bridge_refusal(names_taking_allow_options)).show()
+        refusal = ownoptions.value_refusal(cli, entry.own_value_options, NAMES_BY_VALUE_OPTION)
+        if refusal is not None:
+            return Report.refusal(refusal).show()
         runtime = ownoptions.apply(cli, self.runtime)
         if entry.requires_args and not cli.args:
             return PASSTHROUGH.gate(cli, runtime)

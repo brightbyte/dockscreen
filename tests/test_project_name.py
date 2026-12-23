@@ -115,4 +115,6 @@ def test_down_goes_on_for_the_projects_own_name_with_p_and_for_a_project_that_ca
     images.project_dirs = ["/victim"]
     docker_dispatch(["compose", "down"], runtime)
 
-    assert images.forwarded == [["-p", "mine", "down"], ["down"], ["down"]]
+    # the squids that dockscreen added are not in the project's own files: to compose they are orphans
+    assert images.forwarded == [["-p", "mine", "down", "--remove-orphans"], ["down", "--remove-orphans"],
+                                ["down", "--remove-orphans"]]

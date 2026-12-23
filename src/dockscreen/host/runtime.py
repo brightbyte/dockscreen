@@ -12,7 +12,7 @@ from typing import NamedTuple, Self
 
 from dockscreen.host import config, hostusers, idmapping
 from dockscreen.host.docker import Docker, DockerNotFoundError
-from dockscreen.model.settings import Config
+from dockscreen.model.settings import Config, ProxySettings
 from dockscreen.util import messages
 
 
@@ -41,6 +41,10 @@ class Runtime(NamedTuple):
       of the containers and services it judges; every policy the command builds reads it (screen.Screener)
     - forced_user: the (uid, gid) that every service of a compose project runs as (--force-user), whatever
       the project or its images choose; None to leave the user to them
+    - is_proxy_requested: whether the command line names the proxy in settings.proxy (--proxy), for the
+      container of `docker run` and for the services on the networks that dockscreen makes internal
+    - squid_config: the squid config that the command line names (--proxy-config), which replaces the
+      squid_config of the settings; None for none
     """
     settings: Config
     docker: Docker
@@ -54,6 +58,8 @@ class Runtime(NamedTuple):
     cwd: str
     is_me_allowed: bool = False
     forced_user: tuple[int, int] | None = None
+    is_proxy_requested: bool = False
+    squid_config: str | None = None
 
     @property
     def container_me(self) -> tuple[int, int]:
@@ -79,6 +85,18 @@ class Runtime(NamedTuple):
         forces it.
         """
         return self._replace(forced_user=user)
+
+    def with_requested_proxy(self, proxy: ProxySettings) -> Self:
+        """Returns this runtime with proxy as the proxy of its settings, which the command line asks for, as
+        --proxy names it.
+        """
+        return self._replace(settings=self.settings._replace(proxy=proxy), is_proxy_requested=True)
+
+    def with_squid_config(self, path: str) -> Self:
+        """Returns this runtime with path as the squid config for every project, as --proxy-config names
+        it.
+        """
+        return self._replace(squid_config=path)
 
     def with_me_allowed(self) -> Self:
         """Returns this runtime with the invoking user's own ids allowed, as --allow-me allows them."""

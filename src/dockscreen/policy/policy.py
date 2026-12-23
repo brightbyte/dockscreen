@@ -160,7 +160,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         """
         config, name = project.definition, project.name
         top_level_problems = [*unknown_key_problems(config, TOP_LEVEL_KEYS, "top-level key"),
-                              *self._check_service_names(config)]
+                              *self._check_service_names(config), *self._check_reserved_names(config)]
         problems: list[ReportEntry] = [*finding.refusals(top_level_problems)]
         if not name:  # volumes and networks are scoped to the project by its name
             problems += finding.refusals(["config has no project name"])

@@ -22,7 +22,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     - argv: the arguments after `dockscreen`; None for sys.argv[1:]
     """
     argv = sys.argv[1:] if argv is None else argv
-    cli = commandline.main_commandline(argv, DOCKER_OPTS_WITH_VALUE, commandline.OWN_OPTIONS)
+    cli = commandline.main_commandline(argv, DOCKER_OPTS_WITH_VALUE, commandline.OWN_OPTIONS,
+                                       commandline.OWN_VALUE_OPTIONS)
     try:
         # a config file that cannot be trusted stops everything, before any docker runs
         return DockerCommand(cli, load_runtime()).dispatch()

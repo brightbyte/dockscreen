@@ -31,8 +31,8 @@ class CommandEntry(NamedTuple):
     - requires_args: whether the command needs arguments; without them it goes to the real docker, which
       says what is missing
     - is_container_command: whether `docker container NAME` is the same command
-    - takes_forced_user: whether the command runs services of a compose project, so that --force-user
-      sets their user
+    - own_value_options: dockscreen's own options that take a value that the command accepts, such as
+      --force-user for the compose commands that run a project's services
     """
     gate: Gate
     help: Callable[[str], HelpTopic] | None = None
@@ -41,7 +41,7 @@ class CommandEntry(NamedTuple):
     alias_of: str | None = None
     requires_args: bool = False
     is_container_command: bool = False
-    takes_forced_user: bool = False
+    own_value_options: frozenset[str] = frozenset()
 
 
 def _hand_on(cli: CommandLine, runtime: Runtime) -> NoReturn:
@@ -72,6 +72,17 @@ def strict_subcommand_names(command: str, subcommands: Mapping[str, CommandEntry
     - subcommands: the table of its subcommands
     """
     return tuple(f"{command} {name}" for name in strict_names(subcommands))
+
+
+def names_by_value_option(commands: Mapping[str, CommandEntry], prefix: str = "") -> dict[str, list[str]]:
+    """Returns the commands of commands that accept each of dockscreen's own options that take a value
+    (CommandEntry.own_value_options), by option, each name after prefix, such as "compose ".
+    """
+    names: dict[str, list[str]] = {}
+    for name, entry in commands.items():
+        for option in entry.own_value_options:
+            names.setdefault(option, []).append(f"{prefix}{name}")
+    return names
 
 
 def names_taking_allow_options(commands: Mapping[str, CommandEntry]) -> list[str]:

@@ -45,6 +45,8 @@ AS_OPTION = "--as"
 AS_ME_OPTION = "--as-me"
 STRICT_SCREEN_OPTION = "--strict-screen"
 FORCE_USER_OPTION = "--force-user"
+PROXY_OPTION = "--proxy"
+PROXY_CONFIG_OPTION = "--proxy-config"
 # The warnings that --skip-screening has turned screening off for a command.
 SKIP_SCREENING_WARNINGS = (f"{SKIP_SCREENING_OPTION} given: screening is disabled.",
                            "nothing in this command is checked, and no defaults are added.")
@@ -54,6 +56,8 @@ BRIEF_OPTION = "--brief"
 # dockscreen's own options before the docker command
 OWN_OPTIONS = frozenset({SKIP_SCREENING_OPTION, ALLOW_ME_OPTION, ALLOW_BRIDGE_OPTION, STRICT_SCREEN_OPTION,
                          HELPFUL_OPTION, VERBOSE_OPTION})
+# dockscreen's own options before the docker command that take a value
+OWN_VALUE_OPTIONS = frozenset({PROXY_OPTION})
 
 AS_ME_MESSAGE = messages.Message(
     messages.BAD, "--as-me goes after run or exec, before the service",
@@ -88,11 +92,13 @@ def listing(names: Sequence[str]) -> str:
     return " and ".join(filter(None, [", ".join(names[:-1]), *names[-1:]]))
 
 
-def force_user_refusal(supported_commands: Sequence[str]) -> str:
-    """Returns the refusal of --force-user with a value that is not a numeric uid:gid, or before a command
-    that does not support it, naming supported_commands.
+def value_option_refusal(option: str, value_form: str, supported_commands: Sequence[str]) -> str:
+    """Returns the refusal of option, one of dockscreen's own options that take a value, with a value that is
+    not of value_form, before a command that does not support it, or with --strict-screen. It names
+    supported_commands.
     """
-    return f"{FORCE_USER_OPTION} takes a numeric uid:gid, and only before {listing(supported_commands)}"
+    return (f"{option} takes {value_form}, only before {listing(supported_commands)}, and not with "
+            f"{STRICT_SCREEN_OPTION}")
 
 
 def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts: Collection[str] = (),
@@ -242,11 +248,6 @@ class CommandLine:
         return self.has_own(STRICT_SCREEN_OPTION)
 
     @property
-    def forced_user(self) -> str | None:
-        """Returns the user that --force-user gives, as given; None if it was not given."""
-        return self.own_values.get(FORCE_USER_OPTION)
-
-    @property
     def is_helpful(self) -> bool:
         """Tells whether --helpful or --verbose was given."""
         return self.has_own(HELPFUL_OPTION) or self.has_own(VERBOSE_OPTION)
@@ -278,17 +279,19 @@ class CommandLine:
         return CommandLine(cmd, args, lead_args, self.own_args | taken_options, prefix, own_values)
 
 
-def main_commandline(argv: Sequence[str], value_opts: Collection[str] = (),
-                     own_opts: Collection[str] = ()) -> CommandLine:
+def main_commandline(argv: Sequence[str], value_opts: Collection[str] = (), own_opts: Collection[str] = (),
+                     own_value_opts: Collection[str] = ()) -> CommandLine:
     """Returns the CommandLine of a docker command line.
 
     Parameters:
     - argv: the arguments, without the program
     - value_opts: docker's options that take the next token as their value, which is then not the command
     - own_opts: dockscreen's own options, to take out of those before the command
+    - own_value_opts: dockscreen's own options that take a value, to take out of those before the command
     """
-    cmd, args, lead_args, taken_options, _ = _split_argv(argv, value_opts, own_opts)
-    return CommandLine(cmd, args, lead_args, taken_options)
+    cmd, args, lead_args, taken_options, taken_values = _split_argv(argv, value_opts, own_opts,
+                                                                    own_value_opts)
+    return CommandLine(cmd, args, lead_args, taken_options, own_values=taken_values)
 
 
 def _find_subcommand(argv: Sequence[str], value_opts: Collection[str]) -> int | None:

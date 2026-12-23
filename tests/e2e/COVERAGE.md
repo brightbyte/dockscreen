@@ -82,7 +82,7 @@ Something has to change between two of dockscreen's calls to docker.
 - `inspect._find_compose_dir` refusing a compose file in the home directory or a directory that is not
   yours, and reaching `/` without one: the tests would have to put a compose file in your home or in a
   directory of another user.
-- `config._check_strict_modes` for a file or directory owned by another user: the tests run as one user.
+- `config.check_strict_modes` for a file or directory owned by another user: the tests run as one user.
 - `config.user_file_path` without an absolute `XDG_CONFIG_HOME`: dockscreen would read your own config file.
 - `hostusers.read_ranges` for a missing `/etc/subuid` or a malformed line in it.
 - The scenarios that need a user 101, or none, an account with uid 1, or a subordinate range are skipped
