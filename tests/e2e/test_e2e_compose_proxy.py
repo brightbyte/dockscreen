@@ -6,7 +6,9 @@ Rules (policy.egressproxy, projectscreening):
   what the squid config allows;
 - compose down removes the squids and their networks, though they are not in the project's own files;
 - `--proxy NETWORK[.HOST][:PORT]` puts a `docker run` container on the proxy's network, with the proxy
-  variables.
+  variables;
+- `--egress-filter PATH` names the squid config, and makes the squids the only way out: the networks are
+  made internal even where the config file allows bridge, and the option is refused with --allow-bridge.
 
 The compose scenarios start the project that dockscreen generated with plain docker compose: whether the
 squids work shows only once they run, which no hand-off would make. They label what they start (LABEL), and
@@ -25,10 +27,12 @@ from steps import (
     World,
     given_config,
     given_image,
+    given_project_section,
     given_service,
     project_resources,
     then_handed_off,
     then_passed,
+    then_refused,
     then_started_container,
     when_compose_starts_the_generated_project,
     when_dockscreen,
@@ -136,3 +140,24 @@ def test_proxy_puts_a_container_on_the_proxys_network_with_the_proxy_variables(w
     container = then_started_container(world)
     assert list(container["NetworkSettings"]["Networks"]) == [network]
     assert f"HTTP_PROXY={url.format(network=network)}" in container["Config"]["Env"]
+
+
+def test_the_egress_filter_makes_the_squid_the_way_out_where_the_config_allows_bridge(world):
+    given_image(world, ALPINE)
+    squid_config = given_squid_config(world)
+    given_project_section(world, "network_modes = ['bridge']")
+    given_service(world, "app", command=["sleep", "600"])
+    when_dockscreen(world, "compose", "--egress-filter", str(squid_config), "up", "--detach")
+    then_passed(world)
+    project = then_handed_off(world).compose_file
+    assert project["networks"]["default"]["internal"] is True
+    assert project["services"]["dockscreen-squid-default"]["volumes"][0]["source"] == str(squid_config)
+
+
+def test_the_egress_filter_is_refused_with_allow_bridge(world):
+    given_image(world, ALPINE)
+    squid_config = given_squid_config(world)
+    given_service(world, "app", command=["sleep", "600"])
+    when_dockscreen(world, "compose", "--egress-filter", str(squid_config), "--allow-bridge", "up")
+    then_refused(world, "--egress-filter makes the filter the only way out: leave out --allow-bridge and "
+                        "--proxy")

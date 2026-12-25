@@ -222,13 +222,13 @@ def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runt
     (config.squid_config_problem), returns no squids, and the notice that says so. Returns nothing at all if
     no service needs a squid.
 
-    The squid config is the one --proxy-config names, else the project's squid_config.
+    The squid config is the one --egress-filter names, else the project's squid_config.
     """
     dependents = egressproxy.squid_dependents(hardened_project, made_internal)
     network_keys = sorted({key for keys in dependents.values() for key in keys})
     if not network_keys:
         return ProjectPatch(), egressproxy.Squids(), []
-    path = runtime.squid_config or sections.effective_settings(runtime.settings,
+    path = runtime.egress_filter or sections.effective_settings(runtime.settings,
                                                                 directory=hardened_project.directory).squid_config
     if path is None:
         return ProjectPatch(), egressproxy.Squids(), [egressproxy.no_proxy_notice(network_keys)]
@@ -280,15 +280,16 @@ def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.Addr
 def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject | Report:
     """Checks the project as it is before dockscreen looks at any image (LoadedProject.project_before_images).
     It checks the definition and the daemon and, once those pass, the containers that already have the
-    project's name.
+    project's name, and under --egress-filter the external networks (_outside_networks).
 
     Returns the project cleared for acquiring its images, or the report that stops it.
     """
     static_policy = screener.project_policy(loaded_project.resolved_project)
     static_report = Report.of([*static_policy.check_project(loaded_project.project_before_images()),
                                *static_policy.check_daemon(loaded_project.is_remote)])
-    if static_report.has_passed:  # asking docker about the name is left until nothing else stands in the way
-        conflicts = _name_conflicts(loaded_project, static_policy, screener)
+    if static_report.has_passed:  # asking docker is left until nothing else stands in the way
+        conflicts = [*_name_conflicts(loaded_project, static_policy, screener),
+                     *_outside_networks(loaded_project.hardened_project, screener.runtime)]
         static_report = static_report.with_more_findings(conflicts)
     return ClearedProject(loaded_project) if static_report.has_passed else static_report
 
@@ -419,6 +420,26 @@ def _name_conflicts(loaded_project: LoadedProject, static_policy: policy.Policy,
     if not name or loaded_project.is_remote or is_name_chosen:
         return []
     return inspect.name_conflicts(static_policy, name, loaded_project.directory, screener.docker)
+
+
+def _outside_networks(hardened_project: Project, runtime: Runtime) -> list[Finding]:
+    """Returns a refusal for each external network of the project that docker does not show internal, under
+    --egress-filter: such a network could reach outside past the filter. Returns nothing without the option.
+    """
+    if runtime.egress_filter is None:
+        return []
+    return [Finding(f"network {network.name!r} is external and not internal, so it could reach outside past "
+                    f"{commandline.EGRESS_FILTER_OPTION}", Verdict.REFUSED)
+            for network in hardened_project.networks
+            if network.is_external and not _is_internal_on_daemon(network.name, runtime.docker)]
+
+
+def _is_internal_on_daemon(name: str, docker: Docker) -> bool:
+    """Tells whether docker has the network called name, and shows it internal."""
+    try:
+        return DaemonNetwork.from_inspect(docker.inspect_network(name)).is_internal
+    except DockerError:
+        return False
 
 
 def _as_run(final_project: Project, user_args: userargs.UserArgs[str], runtime: Runtime) -> Project:

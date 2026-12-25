@@ -12,6 +12,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
+from dockscreen.host import config
 from dockscreen.host.runtime import Runtime
 from dockscreen.policy import egressproxy
 from dockscreen.util import commandline, ids
@@ -32,17 +33,22 @@ class ValueOption(NamedTuple):
     apply: Callable[[Runtime, Any], Runtime]
 
 
-def _absolute_path(value: str) -> str | None:
-    """Returns value as an absolute path, from the current directory; None if it is empty."""
-    return os.path.abspath(value) if value else None
+def _usable_squid_config(value: str) -> str | None:
+    """Returns value as an absolute path, from the current directory, if squid can use the file there
+    (config.squid_config_problem); else None. A filter that the caller named must not fail into a run
+    without it.
+    """
+    path = os.path.abspath(value) if value else ""
+    return path if path and config.squid_config_problem(path, os.getuid()) is None else None
 
 
 VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
     commandline.FORCE_USER_OPTION: ValueOption("a numeric uid:gid", ids.parse_user, Runtime.with_forced_user),
     commandline.PROXY_OPTION: ValueOption("NETWORK[.HOST][:PORT]", egressproxy.parse_address,
                                           Runtime.with_requested_proxy),
-    commandline.PROXY_CONFIG_OPTION: ValueOption("the path of a squid config", _absolute_path,
-                                                 Runtime.with_squid_config),
+    commandline.EGRESS_FILTER_OPTION: ValueOption(
+        "the path of a squid config that only you or root can change and that anyone can read",
+        _usable_squid_config, Runtime.with_egress_filter),
 })
 
 
@@ -71,8 +77,9 @@ def value_refusal(cli: CommandLine, accepted: Collection[str], commands_by_optio
                   ) -> str | None:
     """Returns the refusal of the first own option of cli that takes a value, if its command does not accept
     it, if its value is not of the option's form, or if --strict-screen was given: on a command line that is
-    not trusted, these options would choose the user, or the way out, of what runs. Returns None if there is
-    none to refuse.
+    not trusted, these options would choose the user, or the way out, of what runs. Also refuses
+    --egress-filter with an option that opens another way out (EGRESS_FILTER_CONFLICT). Returns None if there
+    is none to refuse.
 
     Parameters:
     - cli: the command line, with dockscreen's own options read
@@ -83,4 +90,11 @@ def value_refusal(cli: CommandLine, accepted: Collection[str], commands_by_optio
         option = VALUE_OPTIONS[name]
         if name not in accepted or cli.is_strict or option.read(value) is None:
             return commandline.value_option_refusal(name, option.value_form, commands_by_option[name])
+    is_filter_bypassed = cli.is_bridge_allowed or commandline.PROXY_OPTION in cli.own_values
+    if commandline.EGRESS_FILTER_OPTION in cli.own_values and is_filter_bypassed:
+        return EGRESS_FILTER_CONFLICT
     return None
+
+
+EGRESS_FILTER_CONFLICT = (f"{commandline.EGRESS_FILTER_OPTION} makes the filter the only way out: leave out "
+                          f"{commandline.ALLOW_BRIDGE_OPTION} and {commandline.PROXY_OPTION}")

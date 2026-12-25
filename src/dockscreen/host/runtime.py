@@ -43,8 +43,9 @@ class Runtime(NamedTuple):
       the project or its images choose; None to leave the user to them
     - is_proxy_requested: whether the command line names the proxy in settings.proxy (--proxy), for the
       container of `docker run` and for the services on the networks that dockscreen makes internal
-    - squid_config: the squid config that the command line names (--proxy-config), which replaces the
-      squid_config of the settings; None for none
+    - egress_filter: the squid config that the command line names as the projects' only way out
+      (--egress-filter), which replaces the squid_config of the settings; the projects may then have no
+      network that reaches outside some other way (Screener.policy, projectscreening.check); None for none
     """
     settings: Config
     docker: Docker
@@ -59,7 +60,7 @@ class Runtime(NamedTuple):
     is_me_allowed: bool = False
     forced_user: tuple[int, int] | None = None
     is_proxy_requested: bool = False
-    squid_config: str | None = None
+    egress_filter: str | None = None
 
     @property
     def container_me(self) -> tuple[int, int]:
@@ -92,11 +93,11 @@ class Runtime(NamedTuple):
         """
         return self._replace(settings=self.settings._replace(proxy=proxy), is_proxy_requested=True)
 
-    def with_squid_config(self, path: str) -> Self:
-        """Returns this runtime with path as the squid config for every project, as --proxy-config names
-        it.
+    def with_egress_filter(self, path: str) -> Self:
+        """Returns this runtime with path as the squid config for every project, and as their only way out,
+        as --egress-filter names it.
         """
-        return self._replace(squid_config=path)
+        return self._replace(egress_filter=path)
 
     def with_me_allowed(self) -> Self:
         """Returns this runtime with the invoking user's own ids allowed, as --allow-me allows them."""

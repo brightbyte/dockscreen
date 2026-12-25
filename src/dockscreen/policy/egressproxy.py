@@ -2,7 +2,7 @@
 out. There are two kinds of proxy.
 
 Squid proxies that dockscreen adds (Squids). Hardening makes a project's networks internal, so that its
-services reach nothing outside the project. If the config file or --proxy-config names a squid config,
+services reach nothing outside the project. If the config file or --egress-filter names a squid config,
 dockscreen adds a squid to each such network: a service of its own, on that network and on a bridged network
 of its own, which is the network's way out, filtered by the squid config. One squid per network keeps squid
 from relaying between networks that the project keeps apart.
@@ -173,7 +173,7 @@ def no_proxy_notice(network_keys: Iterable[str]) -> Notice:
     """
     return Notice(f"networks {', '.join(network_keys)} have no proxy: their services reach nothing outside "
                   "the project", NoticeSeverity.INFO,
-                  help="name a squid config with squid_config in the config file or with --proxy-config, or "
+                  help="name a squid config with squid_config in the config file or with --egress-filter, or "
                        "a running proxy with --proxy")
 
 

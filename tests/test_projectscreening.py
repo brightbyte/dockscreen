@@ -3,7 +3,16 @@ import pathlib
 import subprocess
 
 import pytest
-from fakes import ME, FakeImages, compose_line, compose_project, make_runtime, make_screener, read_raw
+from fakes import (
+    ME,
+    FakeImages,
+    compose_line,
+    compose_project,
+    docker_dispatch,
+    make_runtime,
+    make_screener,
+    read_raw,
+)
 
 from dockscreen.commands import compose_run, compose_up, ownoptions
 from dockscreen.host import config
@@ -686,12 +695,12 @@ def test_a_network_that_the_project_declares_internal_gets_no_squid(tmp_path, us
     assert set(services["web"]["depends_on"]) == {"dockscreen-squid-default"}
 
 
-def test_proxy_config_replaces_the_squid_config_of_the_settings(tmp_path, usable_squid_config):
+def test_the_egress_filter_replaces_the_squid_config_of_the_settings(tmp_path, usable_squid_config):
     images = FakeImages(users={"x:1": "app"})
     runtime, recorder = compose_project(tmp_path, two_network_project(), images,
                                         settings=Config(squid_config="/etc/other.conf"))
 
-    assert up(["up"], 0, runtime.with_squid_config(usable_squid_config)) == 0
+    assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == 0
 
     squid = last(recorder)[1]["services"]["dockscreen-squid-back"]
     assert squid["volumes"][0]["source"] == usable_squid_config
@@ -850,3 +859,68 @@ def test_with_bridge_allowed_docker_publishes_the_ports_itself(tmp_path):
     assert up(["up"], 0, runtime) == 0
 
     assert "dockscreen-forwarder-default" not in last(recorder)[1]["services"]
+
+
+# --- --egress-filter -----------------------------------------------------------------------
+
+def test_the_egress_filter_allows_no_bridge_whatever_the_config_allows(tmp_path, usable_squid_config):
+    runtime, recorder = compose_project(tmp_path, two_network_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=Config(network_modes=("bridge", "host")))
+
+    assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == 0
+
+    project = last(recorder)[1]
+    assert project["networks"]["default"]["internal"] is True  # made internal, as without bridge
+    assert "dockscreen-squid-default" in project["services"]
+
+
+def test_the_egress_filter_refuses_network_mode_host_that_the_config_allows(tmp_path, capsys,
+                                                                           usable_squid_config):
+    project = {"name": "proj", "services": {"web": {"image": "x:1", "user": "65534:65534",
+                                                    "network_mode": "host"}}}
+    runtime, recorder = compose_project(tmp_path, project, FakeImages(users={"x:1": "app"}),
+                                        settings=Config(network_modes=("host",)))
+
+    assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == 1
+
+    assert "network_mode: host shares a namespace outside the project" in capsys.readouterr().err
+    assert not recorder.children
+
+
+@pytest.mark.parametrize("is_internal, status", [(False, 1), (True, 0)])
+def test_the_egress_filter_refuses_an_external_network_that_is_not_internal(tmp_path, capsys,
+                                                                            usable_squid_config,
+                                                                            is_internal, status):
+    project = {"name": "proj", "networks": {"shared": {"name": "shared", "external": True}},
+               "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"shared": None}}}}
+    shared = {"Name": "shared", "Internal": is_internal}
+    images = FakeImages(users={"x:1": "app"}, networks={"shared": shared})
+    runtime, _ = compose_project(tmp_path, project, images, settings=Config(external_networks=("shared",)))
+
+    assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == status
+
+    refused = "network 'shared' is external and not internal, so it could reach outside past --egress-filter"
+    assert (refused in capsys.readouterr().err) == (not is_internal)
+
+
+@pytest.mark.parametrize("argv", [
+    ["--egress-filter", "{path}", "--allow-bridge", "up"],
+    ["--proxy", "egress", "--egress-filter", "{path}", "up"],
+])
+def test_the_egress_filter_is_refused_with_another_way_out(tmp_path, capsys, usable_squid_config, argv):
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}))
+
+    code = docker_dispatch(["compose", *(arg.format(path=usable_squid_config) for arg in argv)], runtime)
+
+    assert code == 1 and "leave out --allow-bridge and --proxy" in capsys.readouterr().err
+    assert not recorder.children
+
+
+def test_the_egress_filter_is_refused_with_a_squid_config_that_cannot_be_used(tmp_path, capsys):
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}))
+
+    # below /tmp, which others can write to: whoever can change it would choose what passes
+    code = docker_dispatch(["compose", "--egress-filter", str(tmp_path / "squid.conf"), "up"], runtime)
+
+    assert code == 1 and "--egress-filter takes the path of a squid config" in capsys.readouterr().err
+    assert not recorder.children

@@ -68,8 +68,11 @@ subcommand lets its networks reach outside for one run, and `network_mode: bridg
 if `external_networks` in its section names that network. `docker run` is left alone: the command line is
 yours.
 
-A way out: with `squid_config` in the config file (or `--proxy-config`), each network that dockscreen makes
-internal gets a squid of its own, which is its only way out, and lets through what the squid config allows.
+A way out: with `squid_config` in the config file, each network that dockscreen makes internal gets a squid of
+its own, which is its only way out, and lets through what the squid config allows. `--egress-filter PATH`
+before the compose subcommand names the squid config for one run, and makes it the only way out whatever the
+config file allows: no `bridge`, no `host`, no external network that docker does not show internal, and a
+squid config that cannot be used stops the command.
 The services get `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Only you or root may be able to change the squid
 config. `--proxy NETWORK[.HOST][:PORT]` instead puts the services on the network of a proxy that runs
 outside the project; every project that uses it shares that network (see

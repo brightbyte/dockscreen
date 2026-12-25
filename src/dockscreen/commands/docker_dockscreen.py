@@ -19,12 +19,13 @@ from dockscreen.util import commandline, messages
 # - allow-me, allow-bridge: these options, for compose and for the docker commands that judge a container
 # - image-repos, network-modes, external-networks, allowed-users: these settings of the config file
 # - force-user: --force-user before compose up, create and audit
-# - proxy, squid-config: --proxy, and squid_config with --proxy-config
+# - proxy, squid-config: --proxy, and squid_config in the config file
+# - egress-filter: --egress-filter, a squid config as the only way out of a compose project
 # - forward-ports: the port forwarders, and forward_ports in the config file
 # - publish-addresses: ports published on loopback by default, and publish_addresses in the config file
 FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks",
             "allowed-users", "force-user", "proxy", "squid-config", "forward-ports",
-            "publish-addresses")
+            "publish-addresses", "egress-filter")
 JSON_OPTION = "--json"
 USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
 

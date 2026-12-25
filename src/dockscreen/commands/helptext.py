@@ -112,9 +112,10 @@ COMPOSE_OPTIONS = (
                "squids, NETWORK[.HOST][:PORT] (HOST defaults to NETWORK, PORT to 3128) (up, create, run, "
                "audit)",
                value="string"),
-    HelpOption(commandline.PROXY_CONFIG_OPTION,
-               "Give each network dockscreen makes internal a squid with this config, instead of "
-               "squid_config (up, create, run, audit)", value="string"),
+    HelpOption(commandline.EGRESS_FILTER_OPTION,
+               "Give each network dockscreen makes internal a squid with this config as its only way out, "
+               "instead of squid_config, and allow no bridge, host or outside network (up, create, run, "
+               "audit)", value="string"),
     HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
 )
 

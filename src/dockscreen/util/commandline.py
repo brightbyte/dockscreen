@@ -46,7 +46,7 @@ AS_ME_OPTION = "--as-me"
 STRICT_SCREEN_OPTION = "--strict-screen"
 FORCE_USER_OPTION = "--force-user"
 PROXY_OPTION = "--proxy"
-PROXY_CONFIG_OPTION = "--proxy-config"
+EGRESS_FILTER_OPTION = "--egress-filter"
 # The warnings that --skip-screening has turned screening off for a command.
 SKIP_SCREENING_WARNINGS = (f"{SKIP_SCREENING_OPTION} given: screening is disabled.",
                            "nothing in this command is checked, and no defaults are added.")
