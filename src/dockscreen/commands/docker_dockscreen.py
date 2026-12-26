@@ -13,7 +13,9 @@ from dockscreen.commands import helptext
 from dockscreen.host.runtime import Runtime
 from dockscreen.util import commandline, messages
 
-# What a caller can rely on, by name. A name stays once it is listed: a caller tests for the ones it needs.
+# What a caller can rely on, by name: a caller tests for the ones it needs. While dockscreen is experimental,
+# a name goes when its behaviour changes in a way that would break its callers, and a new name stands for the
+# new behaviour.
 # - strict-screen: --strict-screen judges a run command line as a compose project's, network and image
 #   included (Policy.check_container)
 # - allow-me, allow-bridge: these options, for compose and for the docker commands that judge a container
