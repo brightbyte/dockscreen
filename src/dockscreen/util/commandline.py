@@ -22,6 +22,8 @@ Before the subcommand (main_commandline and CommandLine.subcommand take these op
   project or an image may not make (see Policy.check_container). `audit`, `run`, `create`, `start`,
   `restart` and `buildx bake` support it so far; everything else refuses to run with it, rather than
   ignore it.
+- --as NAME and --as-me, before compose up, create and audit, give the services that choose no user that
+  user, instead of their images' (runoptions.project_user_patch). The other commands refuse them there.
 
 After `audit`, for compose and docker alike: --brief prints only the verdict, in one line.
 
@@ -36,15 +38,12 @@ given. The callers handle the result so that a misreading leads to a refusal, or
 from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
 
-from dockscreen.util import messages
-
 SKIP_SCREENING_OPTION = "--skip-screening"
 ALLOW_ME_OPTION = "--allow-me"
 ALLOW_BRIDGE_OPTION = "--allow-bridge"
 AS_OPTION = "--as"
 AS_ME_OPTION = "--as-me"
 STRICT_SCREEN_OPTION = "--strict-screen"
-FORCE_USER_OPTION = "--force-user"
 PROXY_OPTION = "--proxy"
 EGRESS_FILTER_OPTION = "--egress-filter"
 # The warnings that --skip-screening has turned screening off for a command.
@@ -58,12 +57,6 @@ OWN_OPTIONS = frozenset({SKIP_SCREENING_OPTION, ALLOW_ME_OPTION, ALLOW_BRIDGE_OP
                          HELPFUL_OPTION, VERBOSE_OPTION})
 # dockscreen's own options before the docker command that take a value
 OWN_VALUE_OPTIONS = frozenset({PROXY_OPTION})
-
-AS_ME_MESSAGE = messages.Message(
-    messages.BAD, "--as-me goes after run or exec, before the service",
-    "for up, give --allow-me before the subcommand, and user: \"${UID}:${GID}\" to the services that should "
-    "run as you")
-
 
 def strict_refusal(supported_commands: Sequence[str]) -> str:
     """Returns the refusal of --strict-screen before a command that does not support it, naming
@@ -99,6 +92,14 @@ def value_option_refusal(option: str, value_form: str, supported_commands: Seque
     """
     return (f"{option} takes {value_form}, only before {listing(supported_commands)}, and not with "
             f"{STRICT_SCREEN_OPTION}")
+
+
+def as_me_refusal(supported_commands: Sequence[str]) -> str:
+    """Returns the refusal of --as-me before a command that does not support it, or with --strict-screen. It
+    names supported_commands.
+    """
+    return (f"{AS_ME_OPTION} goes only before {listing(supported_commands)}, and not with "
+            f"{STRICT_SCREEN_OPTION}; for run and exec, give it after the subcommand")
 
 
 def _split_argv(argv: Sequence[str], value_opts: Collection[str] = (), own_opts: Collection[str] = (),
@@ -239,7 +240,7 @@ class CommandLine:
 
     @property
     def has_as_me(self) -> bool:
-        """Tells whether --as-me was given before the command, where it does not belong."""
+        """Tells whether --as-me was given before the command."""
         return self.has_own(AS_ME_OPTION)
 
     @property

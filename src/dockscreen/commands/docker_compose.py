@@ -27,15 +27,14 @@ from dockscreen.host.runtime import Runtime
 from dockscreen.policy.report import Report
 from dockscreen.util import commandline, messages
 
-# dockscreen's own options before the compose subcommand. --as-me is taken out too, so that dispatch can
-# refuse it
+# dockscreen's own options before the compose subcommand
 OWN_OPTIONS = frozenset({
     commandline.SKIP_SCREENING_OPTION, commandline.ALLOW_ME_OPTION, commandline.ALLOW_BRIDGE_OPTION,
     commandline.AS_ME_OPTION,
     commandline.HELPFUL_OPTION, commandline.VERBOSE_OPTION,
 })
 # dockscreen's own options before the compose subcommand that take a value
-OWN_VALUE_OPTIONS = frozenset({commandline.FORCE_USER_OPTION, commandline.PROXY_OPTION,
+OWN_VALUE_OPTIONS = frozenset({commandline.AS_OPTION, commandline.PROXY_OPTION,
                                commandline.EGRESS_FILTER_OPTION})
 # Those that the commands that run the project's services accept; compose run leaves the user to its own
 # options
@@ -138,9 +137,6 @@ class ComposeCommand:
         cli, runtime = self.commandline, self.runtime
         subcommand = cli.cmd
         messages.set_helpful(cli.is_helpful or subcommand == "audit")
-        if cli.has_as_me:
-            messages.print_notice(commandline.AS_ME_MESSAGE)
-            return 2
         target = self._help_request()
         if target is not None:
             return self.show_help(target)

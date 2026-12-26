@@ -39,8 +39,9 @@ class Runtime(NamedTuple):
     - cwd: the directory dockscreen was started in
     - is_me_allowed: whether the command line allows the invoking user's own ids (--allow-me), for the users
       of the containers and services it judges; every policy the command builds reads it (screen.Screener)
-    - forced_user: the (uid, gid) that every service of a compose project runs as (--force-user), whatever
-      the project or its images choose; None to leave the user to them
+    - project_user: the user that the services of a compose project run as where the project chooses none,
+      as the command line gives it: ("--as", NAME) or ("--as-me", ""); None to leave the user to the images
+      (runoptions.project_user_patch)
     - is_proxy_requested: whether the command line names the proxy in settings.proxy (--proxy), for the
       container of `docker run` and for the services on the networks that dockscreen makes internal
     - egress_filter: the squid config that the command line names as the projects' only way out
@@ -58,7 +59,7 @@ class Runtime(NamedTuple):
     home: str
     cwd: str
     is_me_allowed: bool = False
-    forced_user: tuple[int, int] | None = None
+    project_user: tuple[str, str] | None = None
     is_proxy_requested: bool = False
     egress_filter: str | None = None
 
@@ -81,11 +82,14 @@ class Runtime(NamedTuple):
         """
         return self._replace(docker=self.docker.with_env(variables))
 
-    def with_forced_user(self, user: tuple[int, int]) -> Self:
-        """Returns this runtime with user, a (uid, gid), as the user of every service, as --force-user
-        forces it.
+    def with_project_user(self, flag: str, value: str = "") -> Self:
+        """Returns this runtime with the user that --as NAME or --as-me gives to a project's services.
+
+        Parameters:
+        - flag: `--as` or `--as-me`
+        - value: the name that --as gives; "" for --as-me
         """
-        return self._replace(forced_user=user)
+        return self._replace(project_user=(flag, value))
 
     def with_requested_proxy(self, proxy: ProxySettings) -> Self:
         """Returns this runtime with proxy as the proxy of its settings, which the command line asks for, as

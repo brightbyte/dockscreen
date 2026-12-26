@@ -3,7 +3,9 @@
 Rules (docker_compose, ComposeCommand and the compose commands):
 - up, create, run, scale, watch and alpha get every check, and compose runs the config that was checked;
 - run takes a user from the command line, as numbers or as a name of this host (--as, --as-me), and that
-  service's image is then not decided; --as-me before the subcommand is refused;
+  service's image is then not decided;
+- --as NAME and --as-me before up give the services that choose no user that user, and refuse a service
+  that chooses another;
 - with --strict-screen, run judges the service as its options change it (--user, -v, --cap-add,
   --cap-drop, --env-from-file); without it, the command line is trusted;
 - build and bake get the checks of what a build can reach: sources inside the project, no host network,
@@ -128,11 +130,19 @@ def test_strict_screening_judges_the_service_as_runs_options_change_it(world):
     then_refused(world, "service app: bind mount '/etc' is outside")
 
 
-def test_as_me_before_the_subcommand_is_refused(world):
+def test_as_me_before_up_runs_the_services_that_choose_no_user_as_me(world):
+    given_image(world, ALPINE)
     given_service(world, "app")
+    when_dockscreen(world, "compose", "--as-me", "up", "-d")
+    then_passed(world)
+    then_handed_off(world, "up", "-d")
+    assert then_generated_service(world)["user"] == me_user()
+
+
+def test_as_me_before_up_refuses_a_service_that_chooses_another_user(world):
+    given_service(world, "app", user="20000:20000")
     when_dockscreen(world, "compose", "--as-me", "up")
-    then_status(world, 2)
-    then_said(world, "--as-me goes after run or exec, before the service")
+    then_refused(world, "service app: user 20000:20000 is not ")
     then_nothing_handed_off(world)
 
 

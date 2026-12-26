@@ -168,33 +168,57 @@ def test_allow_me_before_the_subcommand_reaches_the_checks_and_not_compose(tmp_p
     assert recorder.children[-1][-1] == "up" and runtime.docker.forwarded == []
 
 
-def test_force_user_runs_every_service_as_that_user_whatever_the_project_or_image_chooses(tmp_path):
-    chosen = {"name": "proj", "services": {"web": {"image": "x:1", "user": "65534:65534"},
-                                           "db": {"image": "x:1"}}}  # db runs as its image's user
+@pytest.mark.parametrize("option, user", [
+    (["--as", "daniel"], "1000:1000"),
+    (["--as=daniel"], "1000:1000"),
+    (["--as-me"], "4242:4343"),  # fakes.ME, without --allow-me: the command line chose it
+])
+def test_as_runs_the_services_that_choose_no_user_as_that_user(tmp_path, option, user):
+    chosen = {"name": "proj", "services": {"web": {"image": "x:1", "user": "65534:65534"},  # nobody stays
+                                           "db": {"image": "x:1"}}}  # instead of its image's user
     runtime, recorder = compose_project(tmp_path, chosen)
 
-    assert docker_dispatch(["compose", "--force-user", "1002:4343", "up", "-d", "web"], runtime) == 0
+    assert docker_dispatch(["compose", *option, "up", "-d", "web"], runtime) == 0
 
     services = recorder.configs[-1]["services"]
-    assert {name: service["user"] for name, service in services.items()} == {
-        "web": "1002:4343", "db": "1002:4343"}  # compose may start db for web, too
+    assert {name: service["user"] for name, service in services.items()} == {"web": "65534:65534", "db": user}
 
 
-@pytest.mark.parametrize("argv", [
-    ["compose", "--force-user", "app", "up"],  # a name: docker and dockscreen might read it differently
-    ["compose", "--force-user=1002", "up"],  # a uid alone takes its gid from the image
-    ["compose", "--force-user", "1002:4343", "ps"],  # runs no service of the project
+@pytest.mark.parametrize("service", [
+    {"image": "x:1", "user": "1001:1001"},
+    {"image": "x:1", "post_start": [{"command": ["true"], "user": "1001:1001"}]},
 ])
-def test_force_user_is_refused_unless_numeric_and_before_a_command_that_runs_services(
-        runtime, forwarded, capsys, argv):
+def test_as_refuses_a_service_that_chooses_another_user(tmp_path, capsys, service):
+    runtime, recorder = compose_project(tmp_path, {"name": "proj", "services": {"web": service}})
+
+    assert docker_dispatch(["compose", "--as", "daniel", "up"], runtime) == 1
+
+    assert "service web:" in capsys.readouterr().err
+    assert recorder.children == []
+
+
+def test_as_passes_a_service_that_chooses_the_same_user_as_the_command_lines_choice(tmp_path):
+    same = {"name": "proj", "services": {"web": {"image": "x:1", "user": "4242:4343"}}}  # ${UID}:${GID}
+    runtime, recorder = compose_project(tmp_path, same)
+
+    assert docker_dispatch(["compose", "--as-me", "up"], runtime) == 0  # no --allow-me needed
+    assert recorder.configs[-1]["services"]["web"]["user"] == "4242:4343"
+
+
+@pytest.mark.parametrize("argv, refusal", [
+    (["compose", "--as", "ghost", "up"], "user 'ghost' does not exist on this host"),
+    (["compose", "--as", "1000:1000", "up"], "--as takes the name of a local user"),
+    (["compose", "--as", "daniel", "ps"], "--as takes the name of a local user, only before compose up,"),
+    (["compose", "--as-me", "ps"], "--as-me goes only before compose up,"),
+    (["compose", "--as-me", "--as", "daniel", "up"], "give --as or --as-me, not both"),
+])
+def test_as_is_refused_for_an_unknown_name_and_where_it_does_not_belong(tmp_path, capsys, argv, refusal):
+    runtime, recorder = compose_project(tmp_path, {"name": "proj", "services": {"web": {"image": "x:1"}}})
+
     assert docker_dispatch(argv, runtime) == 1
-    assert "--force-user takes a numeric uid:gid, only before compose up," in capsys.readouterr().err
-    assert forwarded == []
 
-
-def test_as_me_before_the_subcommand_is_refused(runtime, forwarded, capsys):
-    assert docker_dispatch(["compose", "--as-me", "up"], runtime) == 2
-    assert "--as-me goes after run or exec" in capsys.readouterr().err and forwarded == []
+    assert refusal in capsys.readouterr().err
+    assert recorder.children == [] and runtime.docker.forwarded == []
 
 
 def test_exec_as_me_reaches_compose_as_the_callers_ids(runtime, forwarded):

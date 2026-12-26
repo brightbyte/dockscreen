@@ -32,7 +32,7 @@ class CommandEntry(NamedTuple):
       says what is missing
     - is_container_command: whether `docker container NAME` is the same command
     - own_value_options: dockscreen's own options that take a value that the command accepts, such as
-      --force-user for the compose commands that run a project's services
+      --as for the compose commands that run a project's services
     """
     gate: Gate
     help: Callable[[str], HelpTopic] | None = None

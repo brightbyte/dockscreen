@@ -181,8 +181,9 @@ class RunnableProject(NamedTuple):
 def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     """Loads the project that args select, with the defaults to add.
 
-    Raises inspect.ProjectRefusal if the policy refuses the project's location, raises DockerError if docker
-    cannot inspect the project or its networks, and raises ValueError if the project cannot be hardened.
+    Raises inspect.ProjectRefusal if the policy refuses the project's location, or the user that the command
+    line gives to its services (runoptions.project_user_patch); raises DockerError if docker cannot inspect
+    the project or its networks, and raises ValueError if the project cannot be hardened.
 
     Parameters:
     - args: the compose options before the subcommand, which select the project
@@ -192,8 +193,11 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     is_remote_daemon = is_remote(args, runtime.docker)
     project_policy = Screener(runtime).policy(inspected_project.directory)
     hardening_patch = hardening.changes(inspected_project, project_policy)
-    if runtime.forced_user is not None:
-        hardening_patch += runoptions.forced_user_patch(inspected_project, runtime.forced_user)
+    user_notices: list[Notice] = []
+    if (user_option := runoptions.project_user_option(runtime)) is not None:
+        user_patch, user_notices = runoptions.project_user_patch(hardening_patch.apply_to(inspected_project),
+                                                                 user_option, project_policy)
+        hardening_patch += user_patch
     hardened_project = hardening_patch.apply_to(inspected_project)
     if hostgateway.needs_addresses(hardened_project):
         space = _address_space(runtime, is_remote_daemon)
@@ -209,7 +213,8 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     forwarders = portforwarder.forwarders(hardened_project, made_internal if is_forwarding else [])
     return LoadedProject(tuple(args), inspected_project, is_remote_daemon,
                          hardening_patch + proxy_patch + squid_patch,
-                         (*proxy_notices, *squid_notices, *forwarders.notices()), squids, forwarders)
+                         (*user_notices, *proxy_notices, *squid_notices, *forwarders.notices()), squids,
+                         forwarders)
 
 
 def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runtime: Runtime

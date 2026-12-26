@@ -1,10 +1,12 @@
-"""This module provides functions for turning the options of `docker compose run`, and dockscreen's own
---force-user, into substitutions on the services they change, with the command line as their origin, so
-that the policy can judge the services as they will run.
+"""This module provides functions for turning the options of `docker compose run`, and dockscreen's own --as
+and --as-me before the compose subcommand, into substitutions on the services they change, with the command
+line as their origin, so that the policy can judge the services as they will run.
 
---force-user gives every service of the project a user, whatever the project or its images choose
-(forced_user_patch). It is a user from the command line, which the policy trusts: what the id rules object
-to in it is a warning, not a refusal.
+--as NAME and --as-me before the subcommand give the services that choose no user that user, instead of
+their images' (project_user_patch). A service, or a hook, that chooses another user is refused, unless that
+user is in the nobody range: the project chose it for a reason, such as who owns the files in its volumes,
+while an image's user is the image's default for any project. It is a user from the command line, which the
+policy trusts: what the id rules object to in it is a warning, not a refusal.
 
 Compose applies these options to the service itself, from the command line, after reading the project:
 `--user` replaces the service's user; `-v` adds a mount; `--cap-add` and `--cap-drop` each add to their own
@@ -18,29 +20,102 @@ can run. An `--env-from-file` path is read from the current directory.
 """
 
 import os
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Iterator, Sequence
+from typing import TYPE_CHECKING, Any
 
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project, Service
+from dockscreen.policy.finding import Finding
+from dockscreen.policy.notice import Notice
 from dockscreen.policy.projectpatch import Persistence, ProjectPatch, Substitution, SubstitutionGroup
-from dockscreen.screen import userargs
+from dockscreen.policy.rules.useroptionrules import UserOption
+from dockscreen.screen import inspect, userargs
 from dockscreen.util import commandline, ids
+
+if TYPE_CHECKING:
+    from dockscreen.policy.policy import Policy
 
 USER = ("--user", "-u")
 VOLUME = ("--volume", "-v")
 ENV_FILE = ("--env-from-file",)
 
 
-def forced_user_patch(project: Project, user: tuple[int, int]) -> ProjectPatch:
-    """Returns the patch that sets the user of every service of project to user, a (uid, gid), as
-    --force-user forces it.
+def project_user_option(runtime: Runtime) -> UserOption | None:
+    """Returns the user that the command line gives to the project's services (Runtime.project_user), as
+    the policy judges it, with its account on this host; None if it gives none.
     """
-    user_spec = ids.format_user(user)
-    group = SubstitutionGroup(f"services {{names}} run as {user_spec} ({commandline.FORCE_USER_OPTION})")
-    return ProjectPatch.of([Substitution(service.name, "user", user_spec, group=group,
-                                         origin=Origin.COMMAND_LINE) for service in project.services])
+    if runtime.project_user is None:
+        return None
+    flag, name = runtime.project_user
+    account = runtime.container_me if flag == commandline.AS_ME_OPTION else runtime.accounts.user_ids(name)
+    return UserOption(flag, name, account)
+
+
+def project_user_patch(project: Project, option: UserOption, project_policy: "Policy"
+                       ) -> tuple[ProjectPatch, list[Notice]]:
+    """Returns the patch that gives the user that option stands for to each service of project that chooses
+    no user, instead of its image's user, and the notice of resolving a name to that user. A service that
+    chooses that same user gets it from the command line too, so that the policy trusts it as the command
+    line's choice.
+
+    Raises inspect.ProjectRefusal if the policy refuses option (Policy.check_user_options), or if a service
+    or a hook of project chooses another user outside the nobody range.
+
+    Parameters:
+    - project: the project, with the names in its users resolved to ids (Policy.resolve_user_names)
+    - option: --as NAME or --as-me, with its account (project_user_option)
+    - project_policy: the policy for the project
+    """
+    refusals = project_policy.check_user_options([option])
+    if refusals:
+        raise inspect.ProjectRefusal(refusals)
+    resolution = project_policy.resolve_user_options([option])[option]
+    given = f"{option.flag} {option.value}".rstrip()
+    conflicts = [Finding(f"{what} {spec} is not {resolution.user} ({given}); a service keeps the user it "
+                         f"chooses, so leave out {given} or the service's user",
+                         subject=f"service {service.name}")
+                 for service in project.services for what, spec in _chosen_users(service)
+                 if not _is_compatible(spec, option.account, project_policy.nobody_range)]
+    if conflicts:
+        raise inspect.ProjectRefusal(conflicts)
+    group = SubstitutionGroup(f"services {{names}} run as {resolution.user} ({given}), not as their images "
+                              "choose",
+                              "a program that expects its image's user may fail to write its own files")
+    patch = ProjectPatch.of([Substitution(service.name, "user", resolution.user, group=group,
+                                          origin=Origin.COMMAND_LINE)
+                             for service in project.services
+                             if _is_user_given(service.definition.get("user"), option.account)])
+    return patch, [resolution.notice] if resolution.notice else []
+
+
+def _chosen_users(service: Service) -> Iterator[tuple[str, str]]:
+    """Yields what chooses a user in service, and the user it chooses: the service's user, and the user of
+    each of its post_start and pre_stop hooks that chooses one.
+    """
+    if service.definition.get("user"):
+        yield "user", str(service.definition["user"])
+    for key in ("post_start", "pre_stop"):
+        for hook in service.definition.get(key) or []:
+            if isinstance(hook, dict) and hook.get("user"):
+                yield f"{key} user", str(hook["user"])
+
+
+def _is_user_given(spec: Any, user: tuple[int, int] | None) -> bool:
+    """Tells whether the command line gives user to a service that chooses spec: if it chooses none, or that
+    same user.
+    """
+    return not spec or ids.parse_user(str(spec)) == user
+
+
+def _is_compatible(spec: str, user: tuple[int, int] | None, nobody_range: tuple[int, int]) -> bool:
+    """Tells whether a service may choose spec, a user, while the command line gives user to the project:
+    spec is user, or in the nobody range. A spec that is not numeric `uid:gid` passes here: the policy
+    refuses it anyway (Policy.check_user).
+    """
+    chosen = ids.parse_user(spec)
+    low, high = nobody_range
+    return chosen is None or chosen == user or all(low <= n <= high for n in chosen)
 
 
 def substitutions(user_args: userargs.UserArgs[str], service: Service, runtime: Runtime) -> ProjectPatch:

@@ -102,9 +102,10 @@ def docker_options(strict_commands: Sequence[str], allow_option_commands: Sequen
 COMPOSE_OPTIONS = (
     HelpOption(commandline.ALLOW_BRIDGE_OPTION, "Let the project's networks reach outside it, for this run"),
     HelpOption(commandline.ALLOW_ME_OPTION, "Allow services to run as you"),
-    HelpOption(commandline.FORCE_USER_OPTION,
-               "Run every service as this numeric uid:gid, whatever the project or its images choose "
-               "(up, create, audit)", value="string"),
+    HelpOption(commandline.AS_OPTION,
+               "Run the services that choose no user as the local user NAME, not as their images choose; a "
+               "service that chooses another user is refused (up, create, audit)", value="string"),
+    HelpOption(commandline.AS_ME_OPTION, "As --as, for yourself (up, create, audit)"),
     HelpOption(commandline.HELPFUL_OPTION,
                "Also show advice on each message (also --verbose, which is not passed on)"),
     HelpOption(commandline.PROXY_OPTION,

@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from dockscreen.host import config
 from dockscreen.host.runtime import Runtime
 from dockscreen.policy import egressproxy
-from dockscreen.util import commandline, ids
+from dockscreen.util import commandline
 from dockscreen.util.commandline import CommandLine
 
 
@@ -42,8 +42,15 @@ def _usable_squid_config(value: str) -> str | None:
     return path if path and config.squid_config_problem(path, os.getuid()) is None else None
 
 
+def _with_project_user_named(runtime: Runtime, name: str) -> Runtime:
+    """Returns runtime with name as the user of the project's services, as --as NAME gives it."""
+    return runtime.with_project_user(commandline.AS_OPTION, name)
+
+
 VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
-    commandline.FORCE_USER_OPTION: ValueOption("a numeric uid:gid", ids.parse_user, Runtime.with_forced_user),
+    # the name is looked up when the project is loaded, where the policy judges it (runoptions)
+    commandline.AS_OPTION: ValueOption("the name of a local user", lambda name: name or None,
+                                       _with_project_user_named),
     commandline.PROXY_OPTION: ValueOption("NETWORK[.HOST][:PORT]", egressproxy.parse_address,
                                           Runtime.with_requested_proxy),
     commandline.EGRESS_FILTER_OPTION: ValueOption(
@@ -55,7 +62,8 @@ VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
 def apply(cli: CommandLine, runtime: Runtime) -> Runtime:
     """Returns runtime with the own options of cli applied to everything the command judges: --allow-me
     allows the invoking user's ids (Runtime.with_me_allowed), --allow-bridge adds "bridge" to the
-    network_modes of every project (Runtime.with_network_mode), and each option that takes a value applies
+    network_modes of every project (Runtime.with_network_mode), --as-me makes the invoking user the user of
+    the project's services (Runtime.with_project_user), and each option that takes a value applies
     its value if it reads it (VALUE_OPTIONS). The dispatcher refuses any other value (value_refusal).
 
     Parameters:
@@ -66,6 +74,8 @@ def apply(cli: CommandLine, runtime: Runtime) -> Runtime:
         runtime = runtime.with_me_allowed()
     if cli.is_bridge_allowed:
         runtime = runtime.with_network_mode("bridge")
+    if cli.has_as_me:
+        runtime = runtime.with_project_user(commandline.AS_ME_OPTION)
     for name, value in cli.own_values.items():
         option = VALUE_OPTIONS[name]
         if (read_value := option.read(value)) is not None:
@@ -77,9 +87,9 @@ def value_refusal(cli: CommandLine, accepted: Collection[str], commands_by_optio
                   ) -> str | None:
     """Returns the refusal of the first own option of cli that takes a value, if its command does not accept
     it, if its value is not of the option's form, or if --strict-screen was given: on a command line that is
-    not trusted, these options would choose the user, or the way out, of what runs. Also refuses
-    --egress-filter with an option that opens another way out (EGRESS_FILTER_CONFLICT). Returns None if there
-    is none to refuse.
+    not trusted, these options would choose the user, or the way out, of what runs. --as-me goes where --as
+    goes, and not with it. Also refuses --egress-filter with an option that opens another way out
+    (EGRESS_FILTER_CONFLICT). Returns None if there is none to refuse.
 
     Parameters:
     - cli: the command line, with dockscreen's own options read
@@ -90,11 +100,16 @@ def value_refusal(cli: CommandLine, accepted: Collection[str], commands_by_optio
         option = VALUE_OPTIONS[name]
         if name not in accepted or cli.is_strict or option.read(value) is None:
             return commandline.value_option_refusal(name, option.value_form, commands_by_option[name])
+    if cli.has_as_me and (commandline.AS_OPTION not in accepted or cli.is_strict):
+        return commandline.as_me_refusal(commands_by_option[commandline.AS_OPTION])
+    if cli.has_as_me and commandline.AS_OPTION in cli.own_values:
+        return AS_CONFLICT
     is_filter_bypassed = cli.is_bridge_allowed or commandline.PROXY_OPTION in cli.own_values
     if commandline.EGRESS_FILTER_OPTION in cli.own_values and is_filter_bypassed:
         return EGRESS_FILTER_CONFLICT
     return None
 
 
+AS_CONFLICT = f"give {commandline.AS_OPTION} or {commandline.AS_ME_OPTION}, not both"
 EGRESS_FILTER_CONFLICT = (f"{commandline.EGRESS_FILTER_OPTION} makes the filter the only way out: leave out "
                           f"{commandline.ALLOW_BRIDGE_OPTION} and {commandline.PROXY_OPTION}")

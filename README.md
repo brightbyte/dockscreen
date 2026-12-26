@@ -162,6 +162,7 @@ Before the subcommand, such as `dockscreen --allow-me compose up`:
 | Option | |
 |---|---|
 | `--allow-bridge` | the project's networks may reach outside it, and `network_mode: bridge` is allowed, as `network_modes = ["bridge"]` in the config file does. For `run`, `create`, `start`, `restart` and `audit`, it allows docker's default bridge under `--strict-screen`; the other docker commands refuse it |
+| `--as NAME`, `--as-me` | before `compose up`, `create` and `audit`: the services that choose no `user:` run as that local user, or as you, instead of as their images choose. A service or hook that chooses another user outside the nobody range is refused: the project chose it for a reason, such as who owns the files in its volumes. One that chooses the same user passes without `--allow-me` |
 | `--allow-me` | containers may run as you: in `user:`, as an image's own user, and, under `--strict-screen`, as the user that the command line of `run`, `create`, `start`, `restart` or `audit` chooses. `exec` and the other docker commands refuse it |
 | `--helpful`, `--verbose` | add advice on the next step to each message. The `audit` commands do this anyway. dockscreen takes `--verbose` and does not pass it on, so docker and compose stay quiet |
 | `--strict-screen` | also refuse the command line's requests that a project or an image may not make. For `audit` and `run`, dockscreen judges the container that the command line creates. For `start` and `restart`, it judges the container as it was created; that container also needs the hardening defaults, since it cannot be rewritten. For `compose run` (`dockscreen --strict-screen compose run …`), it judges the service as `run`'s `--user`, `-v`, `--cap-add`, `--cap-drop` and `--env-from-file` change it. `create` and `buildx bake` accept the option: the policy judges create's container when it starts, and judges bake's whole definition anyway. dockscreen refuses it before any other subcommand |
@@ -175,7 +176,7 @@ After `run` or `exec` (compose or docker, and `create` and `audit`), before the 
 | `--as NAME` | a local user, resolved on this host |
 | `--as-me` | yourself |
 
-`up` takes none of these; dockscreen refuses `--as-me` before the subcommand.
+For `up`, give `--as` or `--as-me` before the subcommand instead.
 
 ## Images
 
