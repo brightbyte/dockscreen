@@ -23,9 +23,10 @@ from dockscreen.util import commandline, messages
 # - egress-filter: --egress-filter, a squid config as the only way out of a compose project
 # - forward-ports: the port forwarders, and forward_ports in the config file
 # - publish-addresses: ports published on loopback by default, and publish_addresses in the config file
+# - privileged-ports: host ports below 1024 refused by default, and privileged_ports in the config file
 FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks",
             "allowed-users", "force-user", "proxy", "squid-config", "forward-ports",
-            "publish-addresses", "egress-filter")
+            "publish-addresses", "egress-filter", "privileged-ports")
 JSON_OPTION = "--json"
 USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
 

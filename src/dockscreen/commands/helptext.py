@@ -128,6 +128,7 @@ SCREENED_COMPOSE = (
     ("- networks made internal, unless --allow-bridge or the config allows bridge; a forwarder publishes "
      "their services' TCP ports"),
     "- ports published on 127.0.0.1 only, unless the config allows another address",
+    "- no host ports below 1024, unless the config allows them",
     VERDICT,
 )
 BUILD_RULES = (("Builds may not read outside the project, use the host network, run privileged or forward "

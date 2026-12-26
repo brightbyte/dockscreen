@@ -15,8 +15,8 @@ class ConfigSection(NamedTuple):
 
     Attributes:
     - user, default_user, default_home, nobody_range, squid_config, forward_ports, allowed_users,
-      mount_dirs, security_opts, network_modes, external_networks, image_repos, publish_addresses: as in
-      Config
+      mount_dirs, security_opts, network_modes, external_networks, image_repos, publish_addresses,
+      privileged_ports: as in Config
     """
     user: tuple[int, int] | None = None
     default_user: tuple[int, int] | None = None
@@ -31,6 +31,7 @@ class ConfigSection(NamedTuple):
     external_networks: tuple = ()
     image_repos: tuple = ()
     publish_addresses: tuple = ()
+    privileged_ports: tuple = ()
 
 
 class ProxySettings(NamedTuple):
@@ -77,6 +78,7 @@ class Config(NamedTuple):
     - image_repos: the repositories a project's services may pull images from, normalised
       (image.repository_pattern); empty for any repository
     - publish_addresses: the host addresses besides loopback that a project's services may publish ports on
+    - privileged_ports: the host ports below 1024 that a project's services may publish
     - docker: the absolute path of the real docker, or None
     - subnet_pool: the IPv4 range that dockscreen takes a network's subnet from, when a service reaches the
       host from an internal network (policy.hostgateway)
@@ -99,6 +101,7 @@ class Config(NamedTuple):
     external_networks: tuple = ()
     image_repos: tuple = ()
     publish_addresses: tuple = ()
+    privileged_ports: tuple = ()
     docker: str | None = None
     subnet_pool: str = "172.31.0.0/16"
     proxy: ProxySettings | None = None

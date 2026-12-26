@@ -348,7 +348,7 @@ services: {db: {image: postgres, ports: ["5432:5432"]}}
 The project publishes the port of a service that you run on this host, or start now and then: a database, a model server, a development tool's API. While yours is not running, the project's container takes the port on 127.0.0.1, and your clients connect to it with their passwords and tokens; a fake server can ask a client for its password in clear. When yours starts later, it cannot bind the port.
 
 - Defense: none beyond the notice that names each published port before the run (`Forwarders.notices`). Before the forwarders, the ports of a project on internal networks were not published at all; now they are by default.
-- Known gap. `forward_ports = false`, for all projects or one, returns to unpublished ports. A list of the host ports that a project may publish would close the gap without that.
+- Known gap. `forward_ports = false`, for all projects or one, returns to unpublished ports. A list of the host ports that a project may publish would close the gap without that. Ports below 1024 are refused unless the config allows them ([E10](#e10-ports-that-only-root-may-listen-on)).
 
 ### E9. Names through the DNS
 
@@ -356,6 +356,18 @@ A container on an internal network asks docker's DNS (127.0.0.11) for a name und
 
 - Defense: none of dockscreen's. Whether docker forwards queries from an internal network to the host's resolvers is docker's choice.
 - Tests: none; no test checks what docker does.
+
+### E10. Ports that only root may listen on
+
+```yaml
+services: {dns: {image: dnsmasq, ports: ["53:53/udp", "53:53"]}, web: {image: nginx, ports: ["80:80"]}}
+```
+
+A user needs root to listen on a port below 1024, but docker listens for the project. While the host's own service on such a port is not running, or listens on another loopback address, the project takes it on 127.0.0.1: a resolver on 53, an ssh server on 22, a web server on 80, a print server on 631. Local clients trust such a port more than a high one, since no user could have taken it.
+
+- Defense: the policy refuses a host port below 1024 unless `privileged_ports` lists it, every port of a range included (`ServiceRules._host_port_problems`), and a host port that is neither a port nor a range.
+- Tests: unit `test_policy.py::test_ports_may_publish_a_host_port_below_1024_only_if_privileged_ports_allows_it`, `::test_a_host_port_that_is_not_a_port_is_refused`.
+- Known gap: `docker run -p` is the command line's, and dockscreen leaves it alone. Ports from 1024 up remain E8.
 
 ## dockscreen itself
 

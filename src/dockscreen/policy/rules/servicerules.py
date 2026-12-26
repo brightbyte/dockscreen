@@ -184,13 +184,33 @@ class ServiceRules(RuleBase):
     def _check_ports(self, value: Any, service: JudgedService) -> list[str]:
         """Checks ports: a port that names a host address must name loopback, or an address that
         publish_addresses allows. Other addresses reach the LAN, or beyond; `0.0.0.0` is every address.
-        Hardening gives the ports that name none 127.0.0.1.
+        Hardening gives the ports that name none 127.0.0.1. A host port below 1024 must be one that
+        privileged_ports allows: a user needs root to listen on one, but docker listens for them.
         """
-        addresses = {str(port.get("host_ip")) for port in value or [] if isinstance(port, dict)
-                     and port.get("host_ip")}
-        return [self._with_config_hint(f"ports publish on {address}, which other hosts can reach",
-                                       f"{address!r} to publish_addresses", service.directory)
-                for address in sorted(addresses) if not _is_allowed_address(address, self.publish_addresses)]
+        entries = [port for port in value or [] if isinstance(port, dict)]
+        addresses = {str(port["host_ip"]) for port in entries if port.get("host_ip")}
+        address_problems = [
+            self._with_config_hint(f"ports publish on {address}, which other hosts can reach",
+                                   f"{address!r} to publish_addresses", service.directory)
+            for address in sorted(addresses) if not _is_allowed_address(address, self.publish_addresses)]
+        return address_problems + self._host_port_problems(entries, service.directory)
+
+    def _host_port_problems(self, entries: list[dict], directory: str | None) -> list[str]:
+        """Returns a problem for each host port below 1024 that entries publish and privileged_ports does not
+        allow, and for each host port that is neither a port nor a range of ports.
+
+        Parameters:
+        - entries: the service's ports, in compose's long syntax
+        - directory: the project directory, for the hint on allowing a port
+        """
+        published_values = [port.get("published") for port in entries]
+        unreadable = [p for p in published_values if _host_ports(p) is None]
+        low_ports = {n for p in published_values for n in _host_ports(p) or () if 0 < n < 1024}
+        return [*(f"ports publish host port {p!r}, which is not a port or a range of ports"
+                  for p in unreadable),
+                *(self._with_config_hint(f"ports publish host port {n}, which only root may listen on",
+                                         f"{n} to privileged_ports", directory)
+                  for n in sorted(low_ports) if n not in self.privileged_ports)]
 
     def _check_image(self, value: Any, service: JudgedService) -> list[str]:
         """Checks image: when image_repos lists any repository, the image must come from one it lists. A
@@ -462,6 +482,20 @@ def _is_allowed_address(address: str, listed: Iterable[str]) -> bool:
     except ValueError:
         return False
     return ip.is_loopback or ip in {ipaddress.ip_address(a) for a in listed}
+
+
+def _host_ports(published: Any) -> range | None:
+    """Returns the host ports that a port's published value names: none for a missing value or 0, which
+    leave the choice to docker, one port, or a range such as "8000-8010"; None if the value is neither.
+    """
+    if published in (None, ""):
+        return range(0)
+    low, _, high = str(published).partition("-")
+    try:
+        first, last = int(low), int(high or low)
+    except ValueError:
+        return None
+    return range(first, last + 1) if 0 <= first <= last < 65536 else None
 
 
 def _is_selinux_label(option: str) -> bool:

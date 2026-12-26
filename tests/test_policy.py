@@ -675,6 +675,41 @@ def test_ports_may_name_only_loopback_or_an_address_that_publish_addresses_allow
     assert any(refusal in problem for problem in problems) == is_refused
 
 
+@pytest.mark.parametrize("published, allowed, refused_port", [
+    ("8080", (), None),
+    ("80", (), "80"),
+    ("80", (80,), None),
+    ("1023", (), "1023"),
+    ("1024", (), None),
+    ("0", (), None),                # docker chooses the port
+    (None, (), None),               # docker chooses the port
+    ("79-81", (80,), "79"),         # every port of a range
+    ("79-81", (79, 80, 81), None),
+])
+def test_ports_may_publish_a_host_port_below_1024_only_if_privileged_ports_allows_it(
+        project, published, allowed, refused_port):
+    port = {"target": 80, **({"published": published} if published is not None else {})}
+    definition = project_of({"name": "proj", "services": {"web": service(ports=[port])}}, project)
+
+    allowing_policy = dataclasses.replace(context(project), privileged_ports=allowed, config_file="c.toml")
+
+    problems = [p for p in texts(allowing_policy.check_project(definition)) if "host port" in p]
+    if refused_port is None:
+        assert problems == []
+    else:
+        assert f"ports publish host port {refused_port}, which only root may listen on" in problems[0]
+        assert f"add {refused_port} to privileged_ports" in problems[0]
+
+
+def test_a_host_port_that_is_not_a_port_is_refused(project):
+    port = {"target": 80, "published": "http"}
+    definition = project_of({"name": "proj", "services": {"web": service(ports=[port])}}, project)
+
+    problems = texts(context(project).check_project(definition))
+
+    assert "service web: ports publish host port 'http', which is not a port or a range of ports" in problems
+
+
 def test_the_names_that_dockscreen_keeps_for_its_own_services_and_networks_are_refused(project):
     config = {"services": {"dockscreen-squid-default": service(), "dockscreen-forwarder-default": service()},
               "networks": {"dockscreen-outside-default": {}, "dockscreen-inbound-default": {}}}

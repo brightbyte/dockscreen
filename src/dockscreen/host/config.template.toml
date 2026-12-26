@@ -60,6 +60,12 @@
 #publish_addresses = []
 #publish_addresses = ["192.168.1.5"]
 
+# Host ports below 1024 that a project's services may publish, as in "80:8080". Only root may listen on
+# them, but docker listens for the project, so a project could take the port of a service of this host,
+# such as a resolver on 53 or an ssh server on 22. Not in image sections.
+#privileged_ports = []
+#privileged_ports = [80, 443]
+
 # The real docker, as an absolute path. By default, the next docker on PATH that is not the wrapper.
 #docker = "/usr/bin/docker"
 

@@ -34,7 +34,8 @@ SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
 PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos",
-                              "squid_config", "forward_ports", "publish_addresses"})
+                              "squid_config", "forward_ports", "publish_addresses",
+                              "privileged_ports"})
 NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "subnet_pool", "proxy", "images", "projects"}
 PROXY_KEYS = frozenset({"network", "url", "no_proxy"})
@@ -334,6 +335,17 @@ def _is_ip_address(text: str) -> bool:
     return True
 
 
+def _privileged_ports(prefix: str, key: str, value: object) -> tuple[int, ...]:
+    """Returns value, a list of host ports below 1024; raises ConfigError, starting with prefix, if it is not
+    one.
+    """
+    # bool is an int in Python, but true is no port
+    if not isinstance(value, list) or not all(isinstance(e, int) and not isinstance(e, bool) and 0 < e < 1024
+                                              for e in value):
+        raise ConfigError(f"{prefix}{key} must be a list of ports from 1 to 1023")
+    return tuple(value)
+
+
 def _flag(prefix: str, key: str, value: object) -> bool:
     """Returns value, a flag; raises ConfigError, starting with prefix, unless it is true or false."""
     if not isinstance(value, bool):
@@ -355,6 +367,7 @@ SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "external_networks": _list_of("network names", bool),
     "image_repos": _image_repos,
     "publish_addresses": _list_of("IP addresses", _is_ip_address),
+    "privileged_ports": _privileged_ports,
 })
 
 

@@ -132,6 +132,7 @@ image_repos = ["library/*"]        # where services may pull images from; empty:
 squid_config = "squid.conf"        # each network made internal gets a squid with this config as its way out
 forward_ports = true               # publish the ports of services on internal networks through forwarders
 publish_addresses = []             # addresses besides loopback that ports may be published on
+privileged_ports = []              # host ports below 1024 that ports may be published on
 user = "1000:1000"                 # the user every image runs as, unless the service or you choose one
 docker = "/usr/bin/docker"         # the real docker, if not the next one on PATH
 
@@ -144,7 +145,7 @@ network_modes = ["bridge"]         # its networks may reach outside; "host" allo
 external_networks = ["shop_proxy"] # networks made elsewhere that it may join with external: true
 ```
 
-Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `squid_config`, `forward_ports` and `publish_addresses` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `squid_config`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `publish_addresses`) is added to the one before.
+Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `squid_config`, `forward_ports`, `publish_addresses` and `privileged_ports` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `squid_config`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `publish_addresses`, `privileged_ports`) is added to the one before.
 
 `image_repos` lists the repositories that a project's services may pull their images from: a repository (`mariadb` is Docker Hub's `docker.io/library/mariadb`), every repository below a path (`library/*`, `ghcr.io/*`), or `*` for any. While it is empty, any repository is allowed. dockscreen refuses an image from an unlisted repository before it pulls anything. It does not check the images that a service's Dockerfile builds `FROM`. The image of a `docker run` command line is yours, so `audit` only points it out, and `--strict-screen` refuses it. Nothing stops a section from allowing too much: that is your call.
 

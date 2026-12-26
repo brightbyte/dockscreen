@@ -96,6 +96,7 @@ class RuleBase:
     own_networks: Mapping[str, bool]
     image_repos: tuple
     publish_addresses: tuple
+    privileged_ports: tuple
     configured_user: tuple | None
     allowed_users: tuple
     nobody_range: tuple[int, int]

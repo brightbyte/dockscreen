@@ -391,7 +391,7 @@ The policy's names say what a function returns. A rule's `_check_KEY` method and
 | mounts | bind sources, after `realpath`, inside the project or the configured `mount_dirs`, and readable by the service's uid and gid, and writable by them unless the mount is read-only (`fileaccess.denied_access`: owner, group and other mode bits, no ACLs, no supplementary groups); a writable one only for a uid that is the invoking user's or a gid that is one of the invoking user's groups, so that the invoking user owns what the container writes there or shares its group (`IdFacts.relation_to`); whether that group may change the files is up to the container's umask, which dockscreen leaves alone; types `volume`, `tmpfs` and `image` allowed |
 | files read on the host | `env_file`, `label_file`, secret and config `file`, build contexts, `develop.watch` paths: inside the project |
 | volumes and networks | named `<project>_<key>`, not `external` (a network may be, if `external_networks` names it); volumes use the local driver, and `driver_opts` may not turn one into a bind or network mount; networks use `bridge` or `none`, and are internal unless `network_modes` has `bridge` (hardening makes them so) |
-| `ports` | a host address only if it is loopback or `publish_addresses` allows it, however it is spelled; a port that names none gets 127.0.0.1 from hardening, not docker's every address |
+| `ports` | a host address only if it is loopback or `publish_addresses` allows it, however it is spelled; a port that names none gets 127.0.0.1 from hardening, not docker's every address; a host port below 1024 only if `privileged_ports` lists it |
 | `develop.watch` | no `sync+exec`, which runs a command in the container |
 | `x-` keys | ignored, as compose does, except in `build` |
 | service names | no leading `-`, because names go to compose as arguments; `pull` and `build` of the images get `--` before them |
@@ -447,6 +447,7 @@ The config files are TOML, which dockscreen reads with `tomllib`. The user's fil
 | `external_networks` | none | networks made outside a project that it may join with `external: true`; not in image sections |
 | `image_repos` | none (any) | repositories a compose service may pull its image from: `REPOSITORY`, `PATH/*` or `*`, normalised as docker reads references (`image.repository_pattern`); a built image and its `FROM` are not checked; not in image sections |
 | `publish_addresses` | none | host addresses besides loopback that a service may publish ports on (`servicerules._check_ports`); `0.0.0.0` allows every address; not in image sections |
+| `privileged_ports` | none | host ports below 1024 that a service may publish (`servicerules._check_ports`), which a user could not listen on without root; not in image sections |
 | `docker` | the next `docker` on `PATH` | absolute path of the real docker; top level only |
 | `subnet_pool` | `172.31.0.0/16` | the IPv4 range a project's internal network gets a /24 subnet from when a service maps a name to `host-gateway` (`hostgateway`); top level only |
 | `squid_config` | none | a squid config, relative to the config file that names it, for the squids that dockscreen adds to the networks it makes internal (`egressproxy.Squids`); without one, those networks have no way out; not in image sections |

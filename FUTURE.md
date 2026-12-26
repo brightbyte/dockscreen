@@ -54,6 +54,6 @@ Why it is not done yet: the squids already give each network a way out of its ow
 
 ## Host ports that a project may publish
 
-The forwarders publish a project's ports on 127.0.0.1 by default. A project that publishes the port of a service you run on this host now and then (a database, a model server, a tool's API) receives your clients' connections while yours is not running ([scenarios E8](docs/scenarios.md#e8-catching-connections-meant-for-a-local-service)). A setting such as `publish_ports = ["8000-8999"]` could list the host ports a project may publish, refusing others as `publish_addresses` refuses addresses; an empty list could mean any port, as today.
+The forwarders publish a project's ports on 127.0.0.1 by default. A project that publishes the port of a service you run on this host now and then (a database, a model server, a tool's API) receives your clients' connections while yours is not running ([scenarios E8](docs/scenarios.md#e8-catching-connections-meant-for-a-local-service)). A setting such as `publish_ports = ["8000-8999"]` could list the host ports a project may publish, refusing others as `publish_addresses` refuses addresses; an empty list could mean any port, as today. Ports below 1024 are already refused unless `privileged_ports` allows them ([scenarios E10](docs/scenarios.md#e10-ports-that-only-root-may-listen-on)).
 
 Why it is not done yet: it adds a setting that most projects need, since most publish some port, and the user would maintain it for each project. `forward_ports = false` closes the gap for a project meanwhile.

@@ -45,6 +45,7 @@ network_modes = ["bridge"]
 external_networks = ["shared_egress"]
 image_repos = ["library/*", "ghcr.io/acme/app"]
 publish_addresses = ["192.168.1.5", "::"]
+privileged_ports = [80, 443]
 docker = "/usr/local/bin/docker"
 subnet_pool = "10.77.0.0/16"
 
@@ -84,6 +85,7 @@ forward_ports = true
     assert settings.external_networks == ("shared_egress",)
     assert settings.image_repos == ("docker.io/library/*", "ghcr.io/acme/app")
     assert settings.publish_addresses == ("192.168.1.5", "::")
+    assert settings.privileged_ports == (80, 443)
     assert settings.docker == "/usr/local/bin/docker"
     assert settings.subnet_pool == "10.77.0.0/16"
     # docker and subnet_pool are not settings the sections can have
@@ -185,6 +187,11 @@ user = "5000:5000"
     ('publish_addresses = ["lan"]', "publish_addresses must be a list of IP addresses"),
     ('[images.mariadb]\npublish_addresses = ["::"]',
      "images 'mariadb' publish_addresses applies to projects, not images"),
+    ('privileged_ports = ["80"]', "privileged_ports must be a list of ports from 1 to 1023"),
+    ('privileged_ports = [8080]', "privileged_ports must be a list of ports from 1 to 1023"),
+    ('privileged_ports = [true]', "privileged_ports must be a list of ports from 1 to 1023"),
+    ('[images.mariadb]\nprivileged_ports = [80]',
+     "images 'mariadb' privileged_ports applies to projects, not images"),
     ('[images.mariadb]\nforward_ports = false',
      "images 'mariadb' forward_ports applies to projects, not images"),
     ('[image_users]\nmariadb = "999:999"', "unknown key 'image_users'"),
