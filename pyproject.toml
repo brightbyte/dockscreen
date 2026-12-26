@@ -5,18 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dockscreen"
 version = "0.1.0"
-description = "Wrapper around docker compose with modified behavior and extra subcommands"
+description = "A drop-in for docker that refuses compose projects and images that reach outside the project or ask for privileges"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/brightbyte/dockscreen"
 
 [project.optional-dependencies]
 dev = ["pytest"]
 
 [project.scripts]
 dockscreen = "dockscreen.docker_cli:main"
-ddocker = "dockscreen.docker_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

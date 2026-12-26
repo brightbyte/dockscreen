@@ -4,9 +4,20 @@ A drop-in for `docker`. `dockscreen compose` refuses compose projects that would
 
 It protects you from the things you download: the compose project and its images. It does not protect you from your own command line. For how it works and why, see [docs/design.md](docs/design.md).
 
-    pip install -e '.[dev]'
+## Installing
+
+dockscreen needs Python 3.11 or newer, and nothing beyond its standard library. Install it with pipx, or with pip in a virtual environment of its own:
+
+    pipx install git+https://github.com/brightbyte/dockscreen
     dockscreen compose up -d
-    pytest
+
+To install a newer version, run the same command with `--force`. To screen every `docker` command, link `docker` to it ahead of the real docker on your `PATH` (see [Wrapping `docker`](#wrapping-docker)):
+
+    ln -s "$(command -v dockscreen)" ~/.local/bin/docker
+
+To work on dockscreen, install the checkout as editable, with the test tools:
+
+    pip install -e '.[dev]'
 
 ## Refusals
 
@@ -214,7 +225,7 @@ Images that start as root and drop privileges themselves, such as postgres or re
 
 ## Wrapping `docker`
 
-To screen every `docker` command you type, put `bin/docker`, or a symlink named `docker` to `dockscreen`, ahead of the real docker on your `PATH`. dockscreen skips itself when it looks for the real docker.
+To screen every `docker` command you type, put a symlink named `docker` to `dockscreen` ahead of the real docker on your `PATH`, or, in a checkout that is not installed, `bin/docker`. dockscreen skips itself when it looks for the real docker. The installed package has no `docker` command of its own: it would take the place of the real docker wherever its directory is on the `PATH`, such as in a virtual environment, without anyone choosing that.
 
 dockscreen checks only commands that go through the wrapper. Scripts, IDEs and anything else that talks to the docker socket directly bypass it.
 
