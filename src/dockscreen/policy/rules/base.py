@@ -6,6 +6,7 @@ import os
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Protocol
 
+from dockscreen.model import networking
 from dockscreen.model.origin import Origin
 from dockscreen.model.settings import SectionMatch
 from dockscreen.util import commandline
@@ -92,7 +93,7 @@ class RuleBase:
     config_file: str | None
     security_opts: tuple
     network_modes: tuple
-    external_networks: tuple
+    allowed_networks: tuple
     own_networks: Mapping[str, bool]
     image_repos: tuple
     publish_addresses: tuple
@@ -138,14 +139,16 @@ class RuleBase:
         return f'under [projects."{directory}"] in {self.config_file}' if directory is not None \
             else f"in {self.config_file}"
 
-    def _external_network_problems(self, name: str, directory: str | None) -> list[str]:
-        """Returns a problem unless external_networks names the network called name, which the project or
-        the command line joins but did not make.
+    def _external_network_problems(self, name: str, directory: str | None, option_hint: str = "") -> list[str]:
+        """Returns a problem unless allowed_networks allows the network called name, by name or prefix
+        (networking.matches_network_pattern), which the project or the command line joins but did not make.
+        The problem's hint names option_hint, if given, as the way to allow it for one run
+        (_with_config_hint).
         """
-        if name in self.external_networks:
+        if networking.matches_network_pattern(name, self.allowed_networks):
             return []
         return [self._with_config_hint(f"external network {name!r} may belong to another project",
-                                       f"{name!r} to external_networks", directory)]
+                                       f"{name!r} to allowed_networks", directory, option_hint)]
 
     def _outside_problem(self, subject: str, directory: str | None) -> str:
         """Returns the problem that subject is outside the mount roots of a project in directory, with a hint

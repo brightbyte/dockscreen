@@ -1,10 +1,11 @@
 """This module defines the vocabulary for judging the networks of compose services and containers: the
-network mode a service or container asks for, and a network as the daemon has it. A network as a compose
+network mode a service or container asks for, a network as the daemon has it, and the patterns of network
+names that the config file and the command line allow. A network as a compose
 project declares it is model.project's DeclaredNetwork.
 """
 
 import ipaddress
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from enum import Enum
 from ipaddress import IPv4Address, IPv4Network
 from types import MappingProxyType
@@ -108,3 +109,18 @@ def ipv4_address(value: Any) -> IPv4Address | None:
     except ValueError:
         return None
     return address if isinstance(address, IPv4Address) else None
+
+
+def is_network_pattern(text: str) -> bool:
+    """Tells whether text is a network name, or a prefix of names that ends in "*" ("shop_*", or "*" for any
+    name); "*" may stand only at the end.
+    """
+    return bool(text) and "*" not in text[:-1]
+
+
+def matches_network_pattern(name: str, patterns: Iterable[str]) -> bool:
+    """Tells whether one of patterns allows the network called name: a pattern that is name itself, or one
+    that ends in "*" and whose text before it starts name (is_network_pattern).
+    """
+    return any(name == pattern or (pattern.endswith("*") and name.startswith(pattern[:-1]))
+               for pattern in patterns)

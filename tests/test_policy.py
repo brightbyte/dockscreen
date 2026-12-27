@@ -509,13 +509,25 @@ def test_an_image_that_dockscreen_pinned_by_id_is_not_judged_by_its_repository(p
     assert texts(network_policy(image_repos=("docker.io/library/*",)).check_project(pinned)) == []
 
 
+@pytest.mark.parametrize("pattern, is_allowed", [
+    ("shared_*", True), ("shared_egress*", True), ("*", True), ("shared", False), ("shop_*", False),
+])
+def test_external_networks_are_allowed_by_a_prefix_that_ends_in_a_star(project, pattern, is_allowed):
+    policy = network_policy(allowed_networks=(pattern,))
+
+    problems = check_with(policy, project, {"networks": {"n": {"name": "shared_egress", "external": True}}})
+
+    assert (problems == []) == is_allowed
+
+
 def test_external_networks_are_allowed_where_the_config_names_them(project):
-    policy = network_policy(external_networks=("shared_egress",))
+    policy = network_policy(allowed_networks=("shared_egress",))
     # what the network reaches is up to whoever made it, so internal does not matter
     assert check_with(policy, project, {"networks": {"n": {"name": "shared_egress", "external": True}}}) == []
     assert_refused(check_with(policy, project, {"networks": {"n": {"name": "other", "external": True}}}),
-                   f"external network 'other' may belong to another project; to allow it, add 'other' to "
-                   f'external_networks under [projects."{project}"] in {CONFIG_FILE}')
+                   f"external network 'other' may belong to another project; to allow it, pass --allowed-networks "
+                   f"other for this run, or add 'other' to "
+                   f'allowed_networks under [projects."{project}"] in {CONFIG_FILE}')
     # a name that compose would make the network with is not a way in
     named = {"networks": {"n": {"name": "shared_egress", "internal": True}}}
     assert_refused(check_with(policy, project, named),
@@ -746,8 +758,8 @@ WORK_SECTION = f'under [projects."/work"] in {CONFIG_FILE}'
                      f'for this run, or add "bridge" to network_modes {WORK_SECTION}')),
     ("bridge", {"network_modes": ("bridge",)}, None),
     ("shared", {}, ("external network 'shared' may belong to another project; to allow it, add 'shared' to "
-                    f"external_networks {WORK_SECTION}")),
-    ("shared", {"external_networks": ("shared",)}, None),
+                    f"allowed_networks {WORK_SECTION}")),
+    ("shared", {"allowed_networks": ("shared",)}, None),
     ("p_default", {"own_networks": {"p_default": True}}, None),  # the current directory's project's
     ("p_default", {"own_networks": {"p_default": False}},
      ("network 'p_default' of this directory's project is not internal, so it reaches outside it; to allow "
@@ -769,11 +781,11 @@ def test_without_a_directory_the_hints_name_the_top_level_of_the_config_file():
         ("network_mode: default reaches outside the project; to allow it, pass --allow-bridge for this run, "
          f'or add "bridge" to network_modes in {CONFIG_FILE}'),
         ("external network 'shared' may belong to another project; to allow it, add 'shared' to "
-         f"external_networks in {CONFIG_FILE}")]
+         f"allowed_networks in {CONFIG_FILE}")]
 
 
 def test_every_network_a_container_joins_is_judged():
-    settings = {"external_networks": ("listed",)}
+    settings = {"allowed_networks": ("listed",)}
     found = check_container(trust=STRICT_ORIGINS, settings=settings, NetworkMode="listed",
                             networks=["listed", "shared", "bridge"])
     assert [t.split(";")[0] for t in texts(found)] == [

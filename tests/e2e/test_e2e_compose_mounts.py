@@ -251,7 +251,7 @@ def test_bridge_in_network_modes_leaves_the_networks_as_they_are(world):
 
 def test_an_external_network_that_the_config_names_passes(world):
     given_image(world, ALPINE)
-    given_project_section(world, 'external_networks = ["made-elsewhere"]')
+    given_project_section(world, 'allowed_networks = ["made-elsewhere"]')
     given_compose(world, "networks", {"net": {"name": "made-elsewhere", "external": True}})
     given_service(world, "app", networks=["net"])
     when_dockscreen(world, "compose", "audit")  # up would need the network to exist

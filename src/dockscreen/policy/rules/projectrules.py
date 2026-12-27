@@ -18,6 +18,7 @@ from dockscreen.policy.rules.base import (
     is_inside_any,
     unknown_key_problems,
 )
+from dockscreen.util import commandline
 
 TOP_LEVEL_KEYS = frozenset({"name", "services", "volumes", "networks", "secrets", "configs", "version"})
 VOLUME_KEYS = frozenset({"name", "driver", "driver_opts", "external", "labels"})
@@ -130,12 +131,13 @@ class ProjectRules(RuleBase):
         code on the host too.
 
         The network must be internal unless network_modes allows "bridge"; it may be external if
-        external_networks names it.
+        allowed_networks names it.
         """
         keys = network.definition
         problems = unknown_key_problems(keys, NETWORK_KEYS, "key")
         if network.is_external:
-            return [*problems, *self._external_network_problems(network.name, directory)]
+            option_hint = f"pass {commandline.ALLOWED_NETWORKS_OPTION} {network.name} for this run"
+            return [*problems, *self._external_network_problems(network.name, directory, option_hint)]
         problems += _check_scope(network.key, keys, network.project.name)
         if not network.is_internal and "bridge" not in self.network_modes:
             problems.append(self._with_bridge_hint("the network is not internal, so it reaches outside the "
@@ -275,7 +277,7 @@ def _check_scope(key: str, item: Mapping[str, Any], project: str | None) -> list
     volume that exists already. Either way, the project gets a volume that another project or the user
     created: with its data, or with driver_opts that bind a host path, which this check never saw. The same
     goes for networks, which would put the container next to another project's services. This refuses
-    external volumes and networks; ProjectRules._check_network lets the configured external_networks
+    external volumes and networks; ProjectRules._check_network lets the configured allowed_networks
     through before it gets here. Without a project name there is nothing to compare; Policy.check_project
     refuses a project without a name.
     """

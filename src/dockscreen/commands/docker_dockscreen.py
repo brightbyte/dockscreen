@@ -19,7 +19,9 @@ from dockscreen.util import commandline, messages
 # - strict-screen: --strict-screen judges a run command line as a compose project's, network and image
 #   included (Policy.check_container)
 # - allow-me, allow-bridge: these options, for compose and for the docker commands that judge a container
-# - image-repos, network-modes, external-networks, allowed-users: these settings of the config file
+# - image-repos, network-modes, allowed-users: these settings of the config file
+# - allowed-networks: allowed_networks in the config file, with prefixes that end in "*", and
+#   --allowed-networks, which adds to it for a compose project
 # - compose-as: --as NAME and --as-me after compose and before up, create or audit, for the services that choose no
 #   user
 # - proxy: --proxy
@@ -29,7 +31,7 @@ from dockscreen.util import commandline, messages
 # - forward-ports: the port forwarders, and forward_ports in the config file
 # - publish-addresses: ports published on loopback by default, and publish_addresses in the config file
 # - privileged-ports: host ports below 1024 refused by default, and privileged_ports in the config file
-FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks",
+FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "allowed-networks",
             "allowed-users", "compose-as", "proxy", "forward-ports", "publish-addresses", "egress-filter",
             "egress-filter-setting", "privileged-ports")
 JSON_OPTION = "--json"

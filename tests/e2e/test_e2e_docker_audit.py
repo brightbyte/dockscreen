@@ -6,7 +6,7 @@ Rules (docker_run.audit, Policy.check_container):
   2 a command line that cannot be read;
 - what the command line asks for that a project or an image could not have is pointed out; it fails the
   audit only with --strict-screen, since the command line is trusted. That includes docker's default bridge,
-  which --allow-bridge allows, a network by name that external_networks does not list unless the current
+  which --allow-bridge allows, a network by name that allowed_networks does not list unless the current
   directory's compose project made it internal, and an image from a repository that image_repos does not
   list;
 - --brief prints the verdict alone, on one line.
@@ -91,14 +91,14 @@ def test_the_default_bridge_fails_a_strict_audit_unless_allowed(world):
     then_passed(world)
 
 
-def test_a_network_by_name_fails_a_strict_audit_unless_external_networks_lists_it(world):
+def test_a_network_by_name_fails_a_strict_audit_unless_allowed_networks_lists_it(world):
     given_image(world, ALPINE)
     network = f"{world.name}_shared"
     world.docker("network", "create", "--internal", "--label=dockscreen-e2e=1", network)
     world.networks.append(network)
     when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
     then_refused(world, f"external network {network!r} may belong to another project")
-    given_config(world, f"external_networks = [{toml_string(network)}]")
+    given_config(world, f"allowed_networks = [{toml_string(network)}]")
     when_dockscreen(world, "--strict-screen", "audit", f"--network={network}", ALPINE, "true")
     then_passed(world)
 
@@ -126,7 +126,7 @@ def test_every_network_of_a_strict_audit_is_judged_not_only_the_first(world):
     for network in (listed, unlisted):
         world.docker("network", "create", "--internal", "--label=dockscreen-e2e=1", network)
         world.networks.append(network)
-    given_config(world, f"external_networks = [{toml_string(listed)}]")
+    given_config(world, f"allowed_networks = [{toml_string(listed)}]")
     # docker 25 and later take --network more than once, for networks by name only; docker records the
     # later ones when it creates the container, before it starts
     when_dockscreen(world, "--strict-screen", "audit", f"--network={listed}", f"--network={unlisted}", ALPINE,

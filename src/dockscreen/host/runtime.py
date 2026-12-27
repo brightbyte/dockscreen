@@ -115,6 +115,13 @@ class Runtime(NamedTuple):
         """
         return self._replace(settings=self.settings.with_network_mode("bridge"), is_bridge_allowed=True)
 
+    def with_allowed_networks(self, patterns: tuple[str, ...]) -> Self:
+        """Returns this runtime with patterns, network names or prefixes, added to the allowed_networks of its
+        settings, at the top level, so that every project may join those networks as a config file that lists
+        them would allow, as --allowed-networks allows them.
+        """
+        return self._replace(settings=self.settings.with_allowed_networks(patterns))
+
     def egress_filter_for(self, settings: Config) -> str | None:
         """Returns the squid config that is the only way out of a project with settings, or None if it has
         none: the one --egress-filter names, else the egress_filter of settings, unless --allow-bridge or

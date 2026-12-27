@@ -42,7 +42,7 @@ allowed_users = ["1002:1000"]
 mount_dirs = ["/data"]
 security_opts = ["seccomp=/etc/docker/strict.json"]
 network_modes = ["bridge"]
-external_networks = ["shared_egress"]
+allowed_networks = ["shared_egress"]
 image_repos = ["library/*", "ghcr.io/acme/app"]
 publish_addresses = ["192.168.1.5", "::"]
 privileged_ports = [80, 443]
@@ -64,7 +64,7 @@ default_user = "5000:5000"
 nobody_range = [80000, 80010]
 allowed_users = ["1003:1000"]
 network_modes = ["host"]
-external_networks = ["shop_egress"]
+allowed_networks = ["shop_egress"]
 image_repos = ["registry.shop.example/*"]
 egress_filter = "/etc/squid/shop.conf"
 forward_ports = true
@@ -82,7 +82,7 @@ forward_ports = true
     assert settings.mount_dirs == ("/data",)
     assert settings.security_opts == ("seccomp=/etc/docker/strict.json",)
     assert settings.network_modes == ("bridge",)
-    assert settings.external_networks == ("shared_egress",)
+    assert settings.allowed_networks == ("shared_egress",)
     assert settings.image_repos == ("docker.io/library/*", "ghcr.io/acme/app")
     assert settings.publish_addresses == ("192.168.1.5", "::")
     assert settings.privileged_ports == (80, 443)
@@ -97,7 +97,7 @@ forward_ports = true
     assert dict(settings.projects) == {
         "/home/me/src/shop": ConfigSection(default_user=(5000, 5000), nobody_range=(80000, 80010),
                                            allowed_users=((1003, 1000),),
-                                           network_modes=("host",), external_networks=("shop_egress",),
+                                           network_modes=("host",), allowed_networks=("shop_egress",),
                                            image_repos=("registry.shop.example/*",),
                                            egress_filter="/etc/squid/shop.conf", forward_ports=True)}
 
@@ -171,8 +171,9 @@ user = "5000:5000"
     ('security_opts = "seccomp=x"', "security_opts must be a list of security options"),
     ('network_modes = "bridge"', "network_modes must be a list of bridge, host"),
     ('network_modes = ["macvlan"]', "network_modes must be a list of bridge, host"),
-    ('external_networks = "egress"', "external_networks must be a list of network names"),
-    ('external_networks = [""]', "external_networks must be a list of network names"),
+    ('allowed_networks = "egress"', "allowed_networks must be a list of network names, or prefixes"),
+    ('allowed_networks = [""]', "allowed_networks must be a list of network names, or prefixes"),
+    ('allowed_networks = ["shop_*_db"]', "allowed_networks must be a list of network names, or prefixes"),
     ('[images.mariadb]\nnetwork_modes = ["host"]',
      "images 'mariadb' network_modes applies to projects, not images"),
     ('image_repos = "library/*"', "image_repos must be a list of repositories"),
@@ -272,7 +273,7 @@ def test_the_template_examples_are_valid_settings(tmp_path):
     assert settings.mount_dirs == ("/srv/shared-data",)
     assert settings.allowed_users == ((1002, 1000),)
     assert settings.network_modes == ("bridge",)
-    assert settings.external_networks == ("shared_egress",)
+    assert settings.allowed_networks == ("shared_egress", "tools_*")
     assert settings.image_repos == ("docker.io/library/*", "docker-registry.wikimedia.org/*")
     assert settings.subnet_pool == "172.31.0.0/16"
     assert settings.images["docker.io/library/mariadb"].user == (999, 999)

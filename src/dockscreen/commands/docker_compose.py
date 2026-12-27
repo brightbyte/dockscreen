@@ -35,10 +35,11 @@ OWN_OPTIONS = frozenset({
 })
 # dockscreen's own options before the compose subcommand that take a value
 OWN_VALUE_OPTIONS = frozenset({commandline.AS_OPTION, commandline.PROXY_OPTION,
-                               commandline.EGRESS_FILTER_OPTION})
+                               commandline.EGRESS_FILTER_OPTION, commandline.ALLOWED_NETWORKS_OPTION})
 # Those that the commands that run the project's services accept; compose run leaves the user to its own
 # options
-RUNNING_OPTIONS = frozenset({commandline.PROXY_OPTION, commandline.EGRESS_FILTER_OPTION})
+RUNNING_OPTIONS = frozenset({commandline.PROXY_OPTION, commandline.EGRESS_FILTER_OPTION,
+                             commandline.ALLOWED_NETWORKS_OPTION})
 
 # Global `docker compose` options that consume the following token as their value.
 # Needed to tell `-f foo.yml up` (subcommand "up") from `-f up` (a value).

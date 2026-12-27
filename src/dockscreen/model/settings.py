@@ -15,7 +15,7 @@ class ConfigSection(NamedTuple):
 
     Attributes:
     - user, default_user, default_home, nobody_range, egress_filter, forward_ports, allowed_users,
-      mount_dirs, security_opts, network_modes, external_networks, image_repos, publish_addresses,
+      mount_dirs, security_opts, network_modes, allowed_networks, image_repos, publish_addresses,
       privileged_ports: as in Config
     """
     user: tuple[int, int] | None = None
@@ -28,7 +28,7 @@ class ConfigSection(NamedTuple):
     mount_dirs: tuple = ()
     security_opts: tuple = ()
     network_modes: tuple = ()
-    external_networks: tuple = ()
+    allowed_networks: tuple = ()
     image_repos: tuple = ()
     publish_addresses: tuple = ()
     privileged_ports: tuple = ()
@@ -57,7 +57,8 @@ class Config(NamedTuple):
 
     The user's settings come from host.config.load_current. The settings that apply to one image and
     project come from policy.sections.effective_settings; they have no sections of their own. The method
-    with_network_mode returns a copy, for a command line option that allows what the files could.
+    with_network_mode and with_allowed_networks return copies, for command line options that allow what the
+    files could.
 
     Attributes:
     - user: the (uid, gid) an image runs as when nothing chose a user, or None
@@ -75,7 +76,8 @@ class Config(NamedTuple):
     - security_opts: the security options allowed besides no-new-privileges
     - network_modes: the network access a project may have besides internal networks: "bridge" (networks
       that reach outside, network_mode bridge) and "host" (network_mode host)
-    - external_networks: the names of the networks, made outside the project, that it may join
+    - allowed_networks: the networks, made outside the project, that it may join: names, or prefixes of names
+      that end in "*" (networking.matches_network_pattern)
     - image_repos: the repositories a project's services may pull images from, normalised
       (image.repository_pattern); empty for any repository
     - publish_addresses: the host addresses besides loopback that a project's services may publish ports on
@@ -99,7 +101,7 @@ class Config(NamedTuple):
     mount_dirs: tuple = ()
     security_opts: tuple = ()
     network_modes: tuple = ()
-    external_networks: tuple = ()
+    allowed_networks: tuple = ()
     image_repos: tuple = ()
     publish_addresses: tuple = ()
     privileged_ports: tuple = ()
@@ -114,6 +116,12 @@ class Config(NamedTuple):
         """Returns these settings with mode added to the top-level network_modes, if it is not there yet."""
         modes = self.network_modes
         return self._replace(network_modes=modes if mode in modes else (*modes, mode))
+
+    def with_allowed_networks(self, patterns: tuple[str, ...]) -> "Config":
+        """Returns these settings with patterns, network names or prefixes, added to the top-level
+        allowed_networks.
+        """
+        return self._replace(allowed_networks=(*self.allowed_networks, *patterns))
 
 
 class SectionMatch(NamedTuple):

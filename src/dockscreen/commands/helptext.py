@@ -115,8 +115,11 @@ COMPOSE_OPTIONS = (
                value="string"),
     HelpOption(commandline.EGRESS_FILTER_OPTION,
                "Give each network dockscreen makes internal a squid with this config as its only way out, "
-               "instead of the egress_filter setting, and allow no bridge, host or outside network (up, create, run, "
-               "audit)", value="string"),
+               "instead of the egress_filter setting, and allow no bridge, host or outside network (up, "
+               "create, run, audit)", value="string"),
+    HelpOption(commandline.ALLOWED_NETWORKS_OPTION,
+               "Let the project join these external networks, NAME[,NAME...] or PREFIX*, besides those that "
+               "allowed_networks lists (up, create, run, audit)", value="string"),
     HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
 )
 

@@ -42,10 +42,11 @@
 #network_modes = []
 #network_modes = ["bridge"]
 
-# Networks made outside the project, by name, that it may join with `external: true`. dockscreen does not
-# check what such a network reaches. Not in image sections.
-#external_networks = []
-#external_networks = ["shared_egress"]
+# Networks made outside the project that it may join with `external: true`: by name, or by a prefix that
+# ends in "*" ("shared_*"). dockscreen does not check what such a network reaches. --allowed-networks adds to
+# them for one run. Not in image sections.
+#allowed_networks = []
+#allowed_networks = ["shared_egress", "tools_*"]
 
 # The repositories that a project's services may pull images from: a repository ("mariadb" is Docker Hub's
 # docker.io/library/mariadb), every repository below a path ("library/*", "ghcr.io/*"), or "*" for every

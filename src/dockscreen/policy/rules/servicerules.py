@@ -160,7 +160,7 @@ class ServiceRules(RuleBase):
         bridge reaches outside the project, as a network that is not internal does. A network by name that
         the current directory's compose project made (own_networks) passes as it does for that project's
         services: if it is internal, or network_modes allows "bridge". Any other network by name was made
-        outside, so external_networks must name it. Another container's network is refused.
+        outside, so allowed_networks must name it. Another container's network is refused.
         """
         kind = NetworkMode.of(mode).kind
         if kind in (NetworkModeKind.NONE, NetworkModeKind.SERVICE):

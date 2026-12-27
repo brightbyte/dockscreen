@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterable, Mapping
 from types import MappingProxyType
 from typing import Any
 
+from dockscreen.model import networking
 from dockscreen.model.image import repository_pattern, split_reference
 from dockscreen.model.settings import Config, ConfigSection, ProxySettings
 from dockscreen.util import ids, messages
@@ -33,7 +34,7 @@ SYSTEM_FILE = "/etc/dockscreen/config.toml"
 SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
-PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos",
+PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "allowed_networks", "image_repos",
                               "egress_filter", "forward_ports", "publish_addresses",
                               "privileged_ports"})
 NETWORK_MODES = frozenset({"bridge", "host"})
@@ -364,7 +365,7 @@ SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "mount_dirs": _list_of("absolute paths", os.path.isabs),
     "security_opts": _list_of("security options", bool),
     "network_modes": _list_of(", ".join(sorted(NETWORK_MODES)), NETWORK_MODES.__contains__),
-    "external_networks": _list_of("network names", bool),
+    "allowed_networks": _list_of('network names, or prefixes that end in "*"', networking.is_network_pattern),
     "image_repos": _image_repos,
     "publish_addresses": _list_of("IP addresses", _is_ip_address),
     "privileged_ports": _privileged_ports,

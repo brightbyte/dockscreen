@@ -14,6 +14,7 @@ from typing import Any, NamedTuple
 
 from dockscreen.host import config
 from dockscreen.host.runtime import Runtime
+from dockscreen.model import networking
 from dockscreen.policy import egressproxy
 from dockscreen.util import commandline
 from dockscreen.util.commandline import CommandLine
@@ -42,6 +43,14 @@ def _usable_squid_config(value: str) -> str | None:
     return path if path and config.squid_config_problem(path, os.getuid()) is None else None
 
 
+def _network_patterns(value: str) -> tuple[str, ...] | None:
+    """Returns the network names and prefixes in value, separated by commas, or None if one of them is not a
+    network pattern (networking.is_network_pattern).
+    """
+    patterns = tuple(value.split(","))
+    return patterns if all(networking.is_network_pattern(p) for p in patterns) else None
+
+
 def _with_project_user_named(runtime: Runtime, name: str) -> Runtime:
     """Returns runtime with name as the user of the project's services, as --as NAME gives it."""
     return runtime.with_project_user(commandline.AS_OPTION, name)
@@ -56,6 +65,9 @@ VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
     commandline.EGRESS_FILTER_OPTION: ValueOption(
         "the path of a squid config that only you or root can change and that anyone can read",
         _usable_squid_config, Runtime.with_egress_filter),
+    commandline.ALLOWED_NETWORKS_OPTION: ValueOption(
+        'network names, or prefixes that end in "*", separated by commas', _network_patterns,
+        Runtime.with_allowed_networks),
 })
 
 

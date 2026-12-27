@@ -76,7 +76,9 @@ containers reach each other and the host's address on the network, nothing else.
 subcommand lets its networks reach outside for one run, and `network_mode: bridge` too; `network_modes =
 ["bridge"]` in the project's section of the config file does the same for every run;
 `["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
-if `external_networks` in its section names that network. `docker run` is left alone: the command line is
+if `allowed_networks` in its section names that network, or a prefix of its name that ends in `*`
+(`"shared_*"`), or `--allowed-networks NAME[,NAME...]` between `compose` and its subcommand allows it for one
+run. `docker run` is left alone: the command line is
 yours.
 
 A way out: `egress_filter` in the config file names a squid config. Each network that dockscreen makes
@@ -156,10 +158,10 @@ user = "999:999"
 [projects."/home/me/src/shop"]     # for this project directory and everything below it
 mount_dirs = ["/srv/shop-uploads"]
 network_modes = ["bridge"]         # its networks may reach outside; "host" allows network_mode: host
-external_networks = ["shop_proxy"] # networks made elsewhere that it may join with external: true
+allowed_networks = ["shop_proxy"]  # networks made elsewhere that it may join with external: true; "shop_*" for a prefix
 ```
 
-Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `egress_filter`, `forward_ports`, `publish_addresses` and `privileged_ports` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `egress_filter`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `publish_addresses`, `privileged_ports`) is added to the one before.
+Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `allowed_networks`, `image_repos`, `allowed_users`, `egress_filter`, `forward_ports`, `publish_addresses` and `privileged_ports` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `egress_filter`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `allowed_networks`, `image_repos`, `allowed_users`, `publish_addresses`, `privileged_ports`) is added to the one before.
 
 `image_repos` lists the repositories that a project's services may pull their images from: a repository (`mariadb` is Docker Hub's `docker.io/library/mariadb`), every repository below a path (`library/*`, `ghcr.io/*`), or `*` for any. While it is empty, any repository is allowed. dockscreen refuses an image from an unlisted repository before it pulls anything. It does not check the images that a service's Dockerfile builds `FROM`. The image of a `docker run` command line is yours, so `audit` only points it out, and `--strict-screen` refuses it. Nothing stops a section from allowing too much: that is your call.
 
@@ -171,12 +173,13 @@ A `mount_dirs` entry that contains your home directory, a system directory, the 
 
 ## Options
 
-Before the docker command, such as `dockscreen --allow-me compose up`. For compose, `--allow-bridge`, `--allow-me`, `--helpful`, `--verbose` and `--skip-screening` may also go between `compose` and its subcommand, and `--as` and `--as-me` go only there:
+Before the docker command, such as `dockscreen --allow-me compose up`. For compose, `--allow-bridge`, `--allow-me`, `--helpful`, `--verbose` and `--skip-screening` may also go between `compose` and its subcommand, and `--as`, `--as-me` and `--allowed-networks` go only there:
 
 | Option | |
 |---|---|
 | `--allow-bridge` | the project's networks may reach outside it, and `network_mode: bridge` is allowed, as `network_modes = ["bridge"]` in the config file does. For `run`, `create`, `start`, `restart` and `audit`, it allows docker's default bridge under `--strict-screen`; the other docker commands refuse it |
 | `--as NAME`, `--as-me` | after `compose` and before `up`, `create` or `audit`, such as `dockscreen compose --as-me up`: the services that choose no `user:` run as that local user, or as you, instead of as their images choose. A service or hook that chooses another user outside the nobody range is refused: the project chose it for a reason, such as who owns the files in its volumes. One that chooses the same user passes without `--allow-me` |
+| `--allowed-networks NAME[,NAME...]` | after `compose` and before `up`, `create`, `run` or `audit`, such as `dockscreen compose --allowed-networks shared up`: the project may join these external networks, or those whose names start with a prefix that ends in `*` (`shared_*`), besides those that `allowed_networks` lists. Under an egress filter, docker must still show them internal |
 | `--allow-me` | containers may run as you: in `user:`, as an image's own user, and, under `--strict-screen`, as the user that the command line of `run`, `create`, `start`, `restart` or `audit` chooses. `exec` and the other docker commands refuse it |
 | `--helpful`, `--verbose` | add advice on the next step to each message. The `audit` commands do this anyway. dockscreen takes `--verbose` and does not pass it on, so docker and compose stay quiet |
 | `--strict-screen` | also refuse the command line's requests that a project or an image may not make. For `audit` and `run`, dockscreen judges the container that the command line creates. For `start` and `restart`, it judges the container as it was created; that container also needs the hardening defaults, since it cannot be rewritten. For `compose run` (`dockscreen --strict-screen compose run …`), it judges the service as `run`'s `--user`, `-v`, `--cap-add`, `--cap-drop` and `--env-from-file` change it. `create` and `buildx bake` accept the option: the policy judges create's container when it starts, and judges bake's whole definition anyway. dockscreen refuses it before any other subcommand |
@@ -208,7 +211,7 @@ Choosing a user (see [Options](#options)) skips the image check. To run an image
 
 `dockscreen audit` takes the arguments of `dockscreen run` and reports the outcome of `run` with them, without starting anything. It creates the container as `run` would, pulling the image if `run` would. It judges the image's user with the mounts you gave, and then removes the container. It exits with 1 if `run` would refuse.
 
-It also points out the command line's requests that a compose project or an image may not make: `--privileged`, `--cap-add`, devices, host namespaces, `--security-opt` other than no-new-privileges, bind mounts outside the current directory and the configured `mount_dirs`, a `--user` that the [rules](#users) would refuse from an image, an `--env-file` or `--label-file` outside the current directory, an image from a repository that `image_repos` does not list, docker's default bridge (unless `network_modes` allows `bridge`), and a network by name that `external_networks` does not list. A network that the compose project of the current directory made passes as it does for that project's services: if it is internal, or `bridge` is allowed. dockscreen takes a network as the project's if compose labelled it so and every container of the project was made from the current directory; a project without containers proves nothing. `run` allows these, because the command line is trusted. `dockscreen --strict-screen audit …` fails the audit for them too. Without the option, the audit answers "will it run"; with it, the audit answers "is it safe".
+It also points out the command line's requests that a compose project or an image may not make: `--privileged`, `--cap-add`, devices, host namespaces, `--security-opt` other than no-new-privileges, bind mounts outside the current directory and the configured `mount_dirs`, a `--user` that the [rules](#users) would refuse from an image, an `--env-file` or `--label-file` outside the current directory, an image from a repository that `image_repos` does not list, docker's default bridge (unless `network_modes` allows `bridge`), and a network by name that `allowed_networks` does not list. A network that the compose project of the current directory made passes as it does for that project's services: if it is internal, or `bridge` is allowed. dockscreen takes a network as the project's if compose labelled it so and every container of the project was made from the current directory; a project without containers proves nothing. `run` allows these, because the command line is trusted. `dockscreen --strict-screen audit …` fails the audit for them too. Without the option, the audit answers "will it run"; with it, the audit answers "is it safe".
 
 ### Audit results
 

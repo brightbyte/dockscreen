@@ -894,7 +894,7 @@ def test_the_egress_filter_refuses_an_external_network_that_is_not_internal(tmp_
                "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"shared": None}}}}
     shared = {"Name": "shared", "Internal": is_internal}
     images = FakeImages(users={"x:1": "app"}, networks={"shared": shared})
-    runtime, _ = compose_project(tmp_path, project, images, settings=Config(external_networks=("shared",)))
+    runtime, _ = compose_project(tmp_path, project, images, settings=Config(allowed_networks=("shared",)))
 
     assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == status
 
@@ -935,7 +935,7 @@ def test_the_egress_filter_setting_refuses_an_external_network_that_is_not_inter
     project = {"name": "proj", "networks": {"shared": {"name": "shared", "external": True}},
                "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"shared": None}}}}
     images = FakeImages(users={"x:1": "app"}, networks={"shared": {"Name": "shared", "Internal": False}})
-    settings = Config(egress_filter=usable_squid_config, external_networks=("shared",))
+    settings = Config(egress_filter=usable_squid_config, allowed_networks=("shared",))
     runtime, _ = compose_project(tmp_path, project, images, settings=settings)
 
     assert up(["up"], 0, runtime) == 1
@@ -968,4 +968,49 @@ def test_the_egress_filter_is_refused_with_a_squid_config_that_cannot_be_used(tm
     code = docker_dispatch(["compose", "--egress-filter", str(tmp_path / "squid.conf"), "up"], runtime)
 
     assert code == 1 and "--egress-filter takes the path of a squid config" in capsys.readouterr().err
+    assert not recorder.children
+
+
+# --- --allowed-networks -----------------------------------------------------------------------
+
+def two_external_network_project():
+    """A project whose service web joins the external networks shared and other."""
+    return {"name": "proj",
+            "networks": {"shared": {"name": "shared", "external": True}, "other": {"name": "other", "external": True}},
+            "services": {"web": {"image": "x:1", "user": "65534:65534",
+                                 "networks": {"shared": None, "other": None}}}}
+
+
+@pytest.mark.parametrize("argv, status", [
+    (["up"], 1),
+    (["--allowed-networks", "other", "up"], 0),
+    (["--allowed-networks", "shared,other", "up"], 0),
+    (["--allowed-networks", "oth*", "up"], 0),
+    (["--allowed-networks", "*", "up"], 0),
+    (["--allowed-networks", "othe", "up"], 1),
+])
+def test_allowed_networks_option_adds_to_the_allowed_networks_of_the_config(tmp_path, capsys, argv, status):
+    runtime, _ = compose_project(tmp_path, two_external_network_project(), FakeImages(users={"x:1": "app"}),
+                                 settings=Config(allowed_networks=("shared",)))
+
+    assert docker_dispatch(["compose", *argv], runtime) == status
+
+    refused = "external network 'other' may belong to another project; to allow it, pass --allowed-networks other"
+    assert (refused in capsys.readouterr().err) == (status == 1)
+
+
+@pytest.mark.parametrize("argv", [
+    ["--allowed-networks", "shared,,other", "up"],
+    ["--allowed-networks", "", "up"],
+    ["--allowed-networks", "o*r", "up"],
+    ["--allowed-networks", "other", "down"],
+    ["--allowed-networks", "other", "harden"],
+])
+def test_allowed_networks_option_is_refused_without_names_and_before_commands_that_run_nothing(tmp_path, capsys, argv):
+    runtime, recorder = compose_project(tmp_path, two_external_network_project(),
+                                        FakeImages(users={"x:1": "app"}))
+
+    assert docker_dispatch(["compose", *argv], runtime) == 1
+
+    assert '--allowed-networks takes network names, or prefixes that end in "*"' in capsys.readouterr().err
     assert not recorder.children

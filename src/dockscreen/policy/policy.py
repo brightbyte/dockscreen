@@ -68,7 +68,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     - config_file: the invoking user's config file, named in hints on what it can allow; None for no hints
     - security_opts: the security options allowed besides no-new-privileges (config file)
     - network_modes: "bridge" and "host", where they are allowed besides internal networks (config file)
-    - external_networks: the networks made outside the project that it may join (config file)
+    - allowed_networks: the networks made outside the project that it may join (config file)
     - own_networks: by name, the networks of the current directory's compose project that a container may
       join as that project's services do, with whether each is internal (screen.containerscreening)
     - image_repos: the repositories services may pull images from; empty for any (config file)
@@ -95,7 +95,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     config_file: str | None = None
     security_opts: tuple = ()
     network_modes: tuple = ()
-    external_networks: tuple = ()
+    allowed_networks: tuple = ()
     # default_factory: Python 3.11 refuses a mappingproxy as a dataclass default, since it is unhashable.
     own_networks: Mapping[str, bool] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
     image_repos: tuple = ()
@@ -124,7 +124,7 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         """
         return cls(ids, settings.mount_dirs, config_file=config_file, nobody_range=settings.nobody_range,
                    security_opts=settings.security_opts, network_modes=settings.network_modes,
-                   external_networks=(*settings.external_networks, *_proxy_networks(settings)),
+                   allowed_networks=(*settings.allowed_networks, *_proxy_networks(settings)),
                    image_repos=settings.image_repos, publish_addresses=settings.publish_addresses,
                    privileged_ports=settings.privileged_ports,
                    configured_user=settings.user, allowed_users=settings.allowed_users,
@@ -265,6 +265,6 @@ def _origin_of(settings: Config, key: str) -> Origin:
 
 def _proxy_networks(settings: Config) -> tuple[str, ...]:
     """Returns the network of the proxy that settings name, if any: dockscreen adds it to the services whose
-    networks it made internal (egressproxy), so the policy allows it as it allows external_networks.
+    networks it made internal (egressproxy), so the policy allows it as it allows allowed_networks.
     """
     return (settings.proxy.network,) if settings.proxy else ()
