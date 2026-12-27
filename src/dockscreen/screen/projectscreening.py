@@ -47,7 +47,7 @@ import itertools
 import json
 import os
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, NamedTuple, Self
 
@@ -96,6 +96,8 @@ class LoadedProject(NamedTuple):
       configured proxy that is not there (surroundings)
     - squids: the squid proxies to add to the project that will run (egressproxy.Squids)
     - forwarders: the port forwarders to add to the project that will run (portforwarder.Forwarders)
+    - own_networks: the project's external networks that the compose project in its directory made, by name,
+      with whether each is internal (inspect.own_networks); none for a daemon that may not be this host's
     """
     global_args: tuple[str, ...]
     resolved_project: Project
@@ -104,6 +106,7 @@ class LoadedProject(NamedTuple):
     notices: tuple[Notice, ...] = ()
     squids: egressproxy.Squids = egressproxy.Squids()
     forwarders: portforwarder.Forwarders = portforwarder.Forwarders()
+    own_networks: Mapping[str, bool] = MappingProxyType({})
 
     @property
     def hardened_project(self) -> Project:
@@ -214,7 +217,18 @@ def load_project(args: Sequence[str], runtime: Runtime) -> LoadedProject:
     return LoadedProject(tuple(args), inspected_project, is_remote_daemon,
                          hardening_patch + proxy_patch + squid_patch,
                          (*user_notices, *proxy_notices, *squid_notices, *forwarders.notices()), squids,
-                         forwarders)
+                         forwarders, _own_networks(inspected_project, is_remote_daemon, runtime.docker))
+
+
+def _own_networks(project: Project, is_remote_daemon: bool, docker: Docker) -> Mapping[str, bool]:
+    """Returns the external networks of project that the compose project in its directory made
+    (inspect.own_networks). Returns none for a daemon that may not be this host's, whose containers' labels
+    name directories on another host.
+    """
+    names = [network.name for network in project.networks if network.is_external]
+    if is_remote_daemon or not names:
+        return MappingProxyType({})
+    return MappingProxyType(inspect.own_networks(names, project.directory, docker))
 
 
 def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runtime: Runtime
@@ -289,6 +303,7 @@ def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject |
 
     Returns the project cleared for acquiring its images, or the report that stops it.
     """
+    screener = screener.with_own_networks(loaded_project.own_networks)
     static_policy = screener.project_policy(loaded_project.resolved_project)
     static_report = Report.of([*static_policy.check_project(loaded_project.project_before_images()),
                                *static_policy.check_daemon(loaded_project.is_remote),
@@ -316,6 +331,7 @@ def acquire_and_decide(cleared_project: ClearedProject, screener: Screener, comm
     - args, chosen_services, is_build_requested: as serviceinfo.prepare takes them
     """
     project = cleared_project.loaded_project.hardened_project
+    screener = screener.with_own_networks(cleared_project.loaded_project.own_networks)
     compose_command = command(project.definition)
     read_back_problem = _read_back_problem(compose_command, project.definition, screener.docker)
     if read_back_problem:

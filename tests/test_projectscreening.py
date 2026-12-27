@@ -1014,3 +1014,51 @@ def test_allowed_networks_option_is_refused_without_names_and_before_commands_th
 
     assert '--allowed-networks takes network names, or prefixes that end in "*"' in capsys.readouterr().err
     assert not recorder.children
+
+
+# --- an external network that the project in the same directory made ---------------------------------
+
+def sidecar_project():
+    """A second project, sidecar, whose service joins the app project's network as an external network."""
+    return {"name": "sidecar", "networks": {"app": {"name": "app_default", "external": True}},
+            "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"app": None}}}}
+
+
+def app_network(internal=True):
+    """The network app_default as docker shows it, made by the compose project app."""
+    labels = {"com.docker.compose.project": "app", "com.docker.compose.network": "default"}
+    return {"Name": "app_default", "Internal": internal, "Labels": labels}
+
+
+@pytest.mark.parametrize("internal, made_here, status, said", [
+    (True, True, 0, None),
+    (True, False, 1, "external network 'app_default' may belong to another project"),
+    (False, True, 1, "network 'app_default' of this directory's project is not internal"),
+])
+def test_a_project_may_join_an_internal_network_of_the_project_in_its_directory(tmp_path, capsys, internal,
+                                                                                made_here, status, said):
+    images = FakeImages(users={"x:1": "app"}, networks={"app_default": app_network(internal)})
+    images.project_dirs = [str(tmp_path) if made_here else "/elsewhere"]
+    runtime, recorder = compose_project(tmp_path, sidecar_project(), images)
+
+    assert up(["up"], 0, runtime) == status
+
+    assert said is None or said in capsys.readouterr().err
+    assert bool(recorder.children) == (status == 0)
+
+
+def test_the_network_of_a_project_without_containers_is_judged_as_made_outside(tmp_path, capsys):
+    images = FakeImages(users={"x:1": "app"}, networks={"app_default": app_network()})
+    runtime, recorder = compose_project(tmp_path, sidecar_project(), images)
+
+    assert up(["up"], 0, runtime) == 1
+
+    assert "external network 'app_default' may belong to another project" in capsys.readouterr().err
+
+
+def test_a_network_of_another_project_in_the_directory_may_reach_outside_where_bridge_is_allowed(tmp_path):
+    images = FakeImages(users={"x:1": "app"}, networks={"app_default": app_network(internal=False)})
+    images.project_dirs = [str(tmp_path)]
+    runtime, _ = compose_project(tmp_path, sidecar_project(), images, settings=Config(network_modes=("bridge",)))
+
+    assert up(["up"], 0, runtime) == 0

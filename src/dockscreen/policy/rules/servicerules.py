@@ -174,11 +174,7 @@ class ServiceRules(RuleBase):
         if kind in (NetworkModeKind.HOST, NetworkModeKind.CONTAINER):
             return [f"network_mode: {mode} shares a namespace outside the project"]
         if mode in self.own_networks:
-            if self.own_networks[mode] or "bridge" in self.network_modes:
-                return []
-            problem = (f"network {mode!r} of this directory's project is not internal, so it reaches outside "
-                       "it")
-            return [self._with_bridge_hint(problem, directory)]
+            return self._own_network_problems(mode, directory)
         return self._external_network_problems(mode, directory)
 
     def _check_ports(self, value: Any, service: JudgedService) -> list[str]:

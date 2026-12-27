@@ -130,11 +130,13 @@ class ProjectRules(RuleBase):
         reach, drivers and options (see NETWORK_DRIVERS and NETWORK_DRIVER_OPTS). A plugin IPAM driver is
         code on the host too.
 
-        The network must be internal unless network_modes allows "bridge"; it may be external if
-        allowed_networks names it.
+        The network must be internal unless network_modes allows "bridge". It may be external if the compose
+        project in the directory made it (own_networks), under the same rule, or if allowed_networks names it.
         """
         keys = network.definition
         problems = unknown_key_problems(keys, NETWORK_KEYS, "key")
+        if network.is_external and network.name in self.own_networks:
+            return [*problems, *self._own_network_problems(network.name, directory)]
         if network.is_external:
             option_hint = f"pass {commandline.ALLOWED_NETWORKS_OPTION} {network.name} for this run"
             return [*problems, *self._external_network_problems(network.name, directory, option_hint)]

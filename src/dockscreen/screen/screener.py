@@ -11,6 +11,7 @@ record where it created that container.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
+from types import MappingProxyType
 from typing import Any, NamedTuple
 
 from dockscreen.host import hostusers
@@ -45,9 +46,19 @@ class Screener(NamedTuple):
     - runtime: the Runtime of the command
     - own_ids_hint: how the command allows the invoking user's ids, said when they are refused
       (idrules.IdFacts)
+    - own_networks: the external networks of the project being screened that the compose project in its
+      directory made, by name, with whether each is internal (inspect.own_networks); every policy holds
+      them (Policy.own_networks)
     """
     runtime: Runtime
     own_ids_hint: str = idrules.ALLOW_ME_HINT
+    own_networks: Mapping[str, bool] = MappingProxyType({})
+
+    def with_own_networks(self, own_networks: Mapping[str, bool]) -> "Screener":
+        """Returns this screener with own_networks as the external networks of the project being screened
+        that the project in its directory made (inspect.own_networks).
+        """
+        return self._replace(own_networks=MappingProxyType(dict(own_networks)))
 
     @property
     def docker(self) -> Docker:
@@ -83,7 +94,7 @@ class Screener(NamedTuple):
             # the filter is the only way out, whatever the config file allows
             settings = settings._replace(network_modes=())
         target_policy = Policy.for_settings(settings, self.ids, self.runtime.config_file)
-        return target_policy.with_section(section).with_trust(trust)
+        return target_policy.with_section(section).with_trust(trust).with_own_networks(self.own_networks)
 
     def check_given_users(self, given_options: Iterable[UserOption]) -> Report:
         """Returns the report on the users that the command line gives, as the policy for the current

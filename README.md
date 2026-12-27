@@ -78,7 +78,10 @@ subcommand lets its networks reach outside for one run, and `network_mode: bridg
 `["host"]` allows `network_mode: host`. A project may join a network made outside it (`external: true`) only
 if `allowed_networks` in its section names that network, or a prefix of its name that ends in `*`
 (`"shared_*"`), or `--allowed-networks NAME[,NAME...]` between `compose` and its subcommand allows it for one
-run. `docker run` is left alone: the command line is
+run. Without either, it may join a network that another compose project in the same directory made, such
+as a second project with its own `-p` name that runs tests against the first: under the same rule as that
+project's own services, so internal unless bridge is allowed. That project must have containers, running or
+stopped, all made from the directory. `docker run` is left alone: the command line is
 yours.
 
 A way out: `egress_filter` in the config file names a squid config. Each network that dockscreen makes

@@ -131,37 +131,16 @@ def command_line_findings(screener: Screener, container: Container, decision: Us
 
 def own_networks(docker: Docker, container: Container, directory: str) -> dict[str, bool]:
     """Returns the networks that container joins (Container.network_names) and that the compose project in
-    directory made, by the name the container gives, with whether each is internal (Policy.own_networks).
-
-    A network is the project's if compose labelled it as one of the project's, under the name compose gives
-    its networks, and if the project's containers were all made from directory, as their labels say
-    (inspect.working_directories). A project without containers proves nothing: the network is then judged
-    as one made outside. So is a network that docker cannot show.
+    directory made (inspect.own_networks), by the name the container gives, with whether each is internal
+    (Policy.own_networks).
 
     Parameters:
     - docker: the docker to ask
     - container: the container, as inspected
     - directory: the current directory, where the project must have been made
     """
-    names = (n for n in container.network_names if NetworkMode.of(n).kind is NetworkModeKind.NETWORK)
-    return {name: is_internal for name in names
-            if (is_internal := _project_network_internal(docker, name, directory)) is not None}
-
-
-def _project_network_internal(docker: Docker, name: str, directory: str) -> bool | None:
-    """Returns whether the network called name is internal, if the compose project in directory made it
-    (own_networks); otherwise None.
-    """
-    try:
-        network = DaemonNetwork.from_inspect(docker.inspect_network(name))
-        if network.compose_project is None:
-            return None
-        directories = inspect.working_directories(network.compose_project, docker)
-    except DockerError:
-        return None
-    if not directories or any(d != directory for d in directories):
-        return None
-    return network.is_internal
+    names = [n for n in container.network_names if NetworkMode.of(n).kind is NetworkModeKind.NETWORK]
+    return inspect.own_networks(names, directory, docker)
 
 
 def proxy_patch(screener: Screener, run_args: runargs.RunArgs[str]) -> CommandLinePatch:

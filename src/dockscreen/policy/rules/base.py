@@ -139,6 +139,16 @@ class RuleBase:
         return f'under [projects."{directory}"] in {self.config_file}' if directory is not None \
             else f"in {self.config_file}"
 
+    def _own_network_problems(self, name: str, directory: str | None) -> list[str]:
+        """Returns a problem with the network called name, which the compose project in the directory made
+        (own_networks), unless it is internal or network_modes allows "bridge": joined from elsewhere, it
+        passes as it does for that project's own services.
+        """
+        if self.own_networks[name] or "bridge" in self.network_modes:
+            return []
+        problem = f"network {name!r} of this directory's project is not internal, so it reaches outside it"
+        return [self._with_bridge_hint(problem, directory)]
+
     def _external_network_problems(self, name: str, directory: str | None, option_hint: str = "") -> list[str]:
         """Returns a problem unless allowed_networks allows the network called name, by name or prefix
         (networking.matches_network_pattern), which the project or the command line joins but did not make.

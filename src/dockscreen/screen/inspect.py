@@ -18,6 +18,7 @@ from typing import Any
 from dockscreen.host import config
 from dockscreen.host.docker import Docker, DockerError
 from dockscreen.host.runtime import Runtime
+from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.project import PROJECT_LABEL, WORKING_DIR_LABEL, Project, ProjectLocation
 from dockscreen.model.settings import all_mount_dirs
 from dockscreen.policy import policy
@@ -132,6 +133,41 @@ def working_directories(name: str, docker: Docker) -> list[str]:
     DockerError if docker cannot say.
     """
     return docker.label_values(PROJECT_LABEL, name, WORKING_DIR_LABEL)
+
+
+def own_networks(names: Iterable[str], directory: str, docker: Docker) -> dict[str, bool]:
+    """Returns the networks among names that the compose project in directory made, by name, with whether
+    each is internal (Policy.own_networks).
+
+    A network is the project's if compose labelled it as one of a project's, and if that project's
+    containers were all made from directory, as their labels say (working_directories). The project's name
+    does not matter, so another project in directory may join the network. A project without containers
+    proves nothing: the network is then judged as one made outside. So is a network that docker cannot
+    show.
+
+    Parameters:
+    - names: the names of the networks, as docker knows them
+    - directory: the directory where the project must have been made
+    - docker: the docker to ask
+    """
+    return {name: is_internal for name in names
+            if (is_internal := _project_network_internal(name, directory, docker)) is not None}
+
+
+def _project_network_internal(name: str, directory: str, docker: Docker) -> bool | None:
+    """Returns whether the network called name is internal, if the compose project in directory made it
+    (own_networks); otherwise None.
+    """
+    try:
+        network = DaemonNetwork.from_inspect(docker.inspect_network(name))
+        if network.compose_project is None:
+            return None
+        directories = working_directories(network.compose_project, docker)
+    except DockerError:
+        return None
+    if not directories or any(d != directory for d in directories):
+        return None
+    return network.is_internal
 
 
 def name_lookup_failure(name: str, error: DockerError) -> Finding:

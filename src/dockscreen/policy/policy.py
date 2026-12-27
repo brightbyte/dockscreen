@@ -69,8 +69,9 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
     - security_opts: the security options allowed besides no-new-privileges (config file)
     - network_modes: "bridge" and "host", where they are allowed besides internal networks (config file)
     - allowed_networks: the networks made outside the project that it may join (config file)
-    - own_networks: by name, the networks of the current directory's compose project that a container may
-      join as that project's services do, with whether each is internal (screen.containerscreening)
+    - own_networks: by name, the networks that the compose project in the directory made, which a container
+      or another project in the same directory may join as that project's services do, with whether each
+      is internal (screen.inspect.own_networks)
     - image_repos: the repositories services may pull images from; empty for any (config file)
     - publish_addresses: the host addresses besides loopback that services may publish ports on (config
       file)
@@ -147,8 +148,8 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         return dataclasses.replace(self, trust=trust)
 
     def with_own_networks(self, own_networks: Mapping[str, bool]) -> Self:
-        """Returns this policy with own_networks as the networks of the current directory's compose project,
-        by name, with whether each is internal.
+        """Returns this policy with own_networks as the networks that the compose project in the directory
+        made, by name, with whether each is internal.
         """
         return dataclasses.replace(self, own_networks=MappingProxyType(dict(own_networks)))
 
