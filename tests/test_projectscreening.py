@@ -650,7 +650,7 @@ def test_each_network_made_internal_gets_a_squid_of_its_own_as_the_services_way_
         tmp_path, capsys, usable_squid_config):
     images = FakeImages(users={"x:1": "app"})
     runtime, recorder = compose_project(tmp_path, two_network_project(), images,
-                                        settings=Config(squid_config=usable_squid_config))
+                                        settings=Config(egress_filter=usable_squid_config))
 
     assert up(["up"], 0, runtime) == 0
 
@@ -673,7 +673,7 @@ def test_each_network_made_internal_gets_a_squid_of_its_own_as_the_services_way_
 def test_the_squids_are_not_judged_by_the_projects_policy(tmp_path, usable_squid_config):
     images = FakeImages(users={"x:1": "app"})
     # not ubuntu/squid
-    settings = Config(squid_config=usable_squid_config, image_repos=(repository_pattern("x"),))
+    settings = Config(egress_filter=usable_squid_config, image_repos=(repository_pattern("x"),))
     runtime, recorder = compose_project(tmp_path, two_network_project(), images, settings=settings)
 
     assert up(["up"], 0, runtime) == 0
@@ -685,7 +685,7 @@ def test_a_network_that_the_project_declares_internal_gets_no_squid(tmp_path, us
     images = FakeImages(users={"x:1": "app"})
     project = two_network_project(back={"internal": True})  # it asked for no way out
     runtime, recorder = compose_project(tmp_path, project, images,
-                                        settings=Config(squid_config=usable_squid_config))
+                                        settings=Config(egress_filter=usable_squid_config))
 
     assert up(["up"], 0, runtime) == 0
 
@@ -698,7 +698,7 @@ def test_a_network_that_the_project_declares_internal_gets_no_squid(tmp_path, us
 def test_the_egress_filter_replaces_the_squid_config_of_the_settings(tmp_path, usable_squid_config):
     images = FakeImages(users={"x:1": "app"})
     runtime, recorder = compose_project(tmp_path, two_network_project(), images,
-                                        settings=Config(squid_config="/etc/other.conf"))
+                                        settings=Config(egress_filter="/etc/other.conf"))
 
     assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == 0
 
@@ -709,7 +709,7 @@ def test_the_egress_filter_replaces_the_squid_config_of_the_settings(tmp_path, u
 def test_proxy_takes_the_place_of_the_squids(tmp_path, usable_squid_config):
     images = FakeImages(users={"x:1": "app"}, networks={"egress": INTERNAL_EGRESS})
     runtime, recorder = compose_project(tmp_path, networked_project(), images,
-                                        settings=PROXY._replace(squid_config=usable_squid_config))
+                                        settings=PROXY._replace(egress_filter=usable_squid_config))
 
     assert up(["up"], 0, requesting_proxy(runtime)) == 0
 
@@ -728,16 +728,15 @@ def test_without_a_squid_config_the_networks_made_internal_are_said_to_have_no_p
         capsys.readouterr().err
 
 
-def test_a_squid_config_that_cannot_be_used_is_a_warning_and_adds_no_squid(tmp_path, capsys):
-    settings = Config(squid_config=str(tmp_path / "missing.conf"))
+def test_an_egress_filter_setting_that_cannot_be_used_is_refused(tmp_path, capsys):
+    settings = Config(egress_filter=str(tmp_path / "missing.conf"))
     runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
                                         settings=settings)
 
-    assert up(["up"], 0, runtime) == 0
+    assert up(["up"], 0, runtime) == 1
 
-    assert "dockscreen-squid-default" not in last(recorder)[1]["services"]
-    assert "networks default get no proxy, and their services reach nothing outside the project" in \
-        capsys.readouterr().err
+    assert "egress filter: squid config" in capsys.readouterr().err
+    assert not recorder.children
 
 
 @pytest.mark.parametrize("section, name", [("services", "dockscreen-squid-default"),
@@ -756,7 +755,7 @@ def test_the_services_reach_squid_on_the_port_of_the_squid_config(tmp_path, caps
     text = "# a comment\nhttp_port 0.0.0.0:3129 name=main\nhttp_port 3130\n"
     pathlib.Path(usable_squid_config).write_text(text)
     runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
-                                        settings=Config(squid_config=usable_squid_config))
+                                        settings=Config(egress_filter=usable_squid_config))
 
     assert up(["up"], 0, runtime) == 0
 
@@ -768,7 +767,7 @@ def test_a_squid_config_without_a_port_is_a_warning_and_the_services_use_3128(tm
                                                                               usable_squid_config):
     pathlib.Path(usable_squid_config).write_text("include /etc/squid/ports.conf\n")
     runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
-                                        settings=Config(squid_config=usable_squid_config))
+                                        settings=Config(egress_filter=usable_squid_config))
 
     assert up(["up"], 0, runtime) == 0
 
@@ -899,7 +898,7 @@ def test_the_egress_filter_refuses_an_external_network_that_is_not_internal(tmp_
 
     assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == status
 
-    refused = "network 'shared' is external and not internal, so it could reach outside past --egress-filter"
+    refused = "network 'shared' is external and not internal, so it could reach outside past the egress filter"
     assert (refused in capsys.readouterr().err) == (not is_internal)
 
 
@@ -914,6 +913,52 @@ def test_the_egress_filter_is_refused_with_another_way_out(tmp_path, capsys, usa
 
     assert code == 1 and "leave out --allow-bridge and --proxy" in capsys.readouterr().err
     assert not recorder.children
+
+
+# --- egress_filter in the config file ---------------------------------------------------------
+
+def test_the_egress_filter_setting_allows_no_bridge_whatever_else_the_config_allows(tmp_path,
+                                                                                   usable_squid_config):
+    settings = Config(egress_filter=usable_squid_config, network_modes=("bridge",))
+    runtime, recorder = compose_project(tmp_path, two_network_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=settings)
+
+    assert up(["up"], 0, runtime) == 0
+
+    project = last(recorder)[1]
+    assert project["networks"]["default"]["internal"] is True
+    assert "dockscreen-squid-default" in project["services"]
+
+
+def test_the_egress_filter_setting_refuses_an_external_network_that_is_not_internal(tmp_path, capsys,
+                                                                                    usable_squid_config):
+    project = {"name": "proj", "networks": {"shared": {"name": "shared", "external": True}},
+               "services": {"web": {"image": "x:1", "user": "65534:65534", "networks": {"shared": None}}}}
+    images = FakeImages(users={"x:1": "app"}, networks={"shared": {"Name": "shared", "Internal": False}})
+    settings = Config(egress_filter=usable_squid_config, external_networks=("shared",))
+    runtime, _ = compose_project(tmp_path, project, images, settings=settings)
+
+    assert up(["up"], 0, runtime) == 1
+
+    assert "network 'shared' is external and not internal" in capsys.readouterr().err
+
+
+def test_allow_bridge_on_the_command_line_sets_the_egress_filter_setting_aside(tmp_path, usable_squid_config):
+    runtime, recorder = compose_project(tmp_path, two_network_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=Config(egress_filter=usable_squid_config))
+
+    assert docker_dispatch(["compose", "--allow-bridge", "up"], runtime) == 0
+
+    project = last(recorder)[1]
+    assert "internal" not in project["networks"]["default"]
+    assert "dockscreen-squid-default" not in project["services"]
+
+
+def test_allow_bridge_sets_aside_an_egress_filter_setting_that_cannot_be_used(tmp_path):
+    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
+                                        settings=Config(egress_filter=str(tmp_path / "missing.conf")))
+
+    assert docker_dispatch(["compose", "--allow-bridge", "up"], runtime) == 0
 
 
 def test_the_egress_filter_is_refused_with_a_squid_config_that_cannot_be_used(tmp_path, capsys):

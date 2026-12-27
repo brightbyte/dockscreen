@@ -62,7 +62,7 @@ VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
 def apply(cli: CommandLine, runtime: Runtime) -> Runtime:
     """Returns runtime with the own options of cli applied to everything the command judges: --allow-me
     allows the invoking user's ids (Runtime.with_me_allowed), --allow-bridge adds "bridge" to the
-    network_modes of every project (Runtime.with_network_mode), --as-me makes the invoking user the user of
+    network_modes of every project (Runtime.with_bridge_allowed), --as-me makes the invoking user the user of
     the project's services (Runtime.with_project_user), and each option that takes a value applies
     its value if it reads it (VALUE_OPTIONS). The dispatcher refuses any other value (value_refusal).
 
@@ -73,7 +73,7 @@ def apply(cli: CommandLine, runtime: Runtime) -> Runtime:
     if cli.is_me_allowed:
         runtime = runtime.with_me_allowed()
     if cli.is_bridge_allowed:
-        runtime = runtime.with_network_mode("bridge")
+        runtime = runtime.with_bridge_allowed()
     if cli.has_as_me:
         runtime = runtime.with_project_user(commandline.AS_ME_OPTION)
     for name, value in cli.own_values.items():

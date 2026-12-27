@@ -34,7 +34,7 @@ SETTINGS = frozenset(ConfigSection._fields)
 # Settings that the policy applies to a whole project, never per image: an image section could not set them.
 # An image section could not widen image_repos either: the image it would apply to is the one being judged.
 PROJECT_SETTINGS = frozenset({"allowed_users", "network_modes", "external_networks", "image_repos",
-                              "squid_config", "forward_ports", "publish_addresses",
+                              "egress_filter", "forward_ports", "publish_addresses",
                               "privileged_ports"})
 NETWORK_MODES = frozenset({"bridge", "host"})
 KEYS = SETTINGS | {"docker", "subnet_pool", "proxy", "images", "projects"}
@@ -166,10 +166,10 @@ def _section(path: str, section_name: str, data: object) -> ConfigSection:
     if unknown_keys:
         raise ConfigError(f"{prefix}unknown key {unknown_keys[0]!r}")
     settings = {key: SETTING_READERS[key](prefix, key, value) for key, value in data.items()}
-    if "squid_config" in settings:
+    if "egress_filter" in settings:
         # the squid config lies beside the config file that names it
         directory = os.path.dirname(os.path.abspath(path))
-        settings["squid_config"] = os.path.join(directory, settings["squid_config"])
+        settings["egress_filter"] = os.path.join(directory, settings["egress_filter"])
     return ConfigSection(**settings)
 
 
@@ -358,7 +358,7 @@ SETTING_READERS: Mapping[str, SettingReader] = MappingProxyType({
     "default_user": _user_value,
     "default_home": _home,
     "nobody_range": _id_range,
-    "squid_config": _path,
+    "egress_filter": _path,
     "forward_ports": _flag,
     "allowed_users": _users,
     "mount_dirs": _list_of("absolute paths", os.path.isabs),

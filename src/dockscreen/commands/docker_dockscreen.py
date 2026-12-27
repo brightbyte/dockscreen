@@ -22,14 +22,16 @@ from dockscreen.util import commandline, messages
 # - image-repos, network-modes, external-networks, allowed-users: these settings of the config file
 # - compose-as: --as NAME and --as-me after compose and before up, create or audit, for the services that choose no
 #   user
-# - proxy, squid-config: --proxy, and squid_config in the config file
+# - proxy: --proxy
 # - egress-filter: --egress-filter, a squid config as the only way out of a compose project
+# - egress-filter-setting: egress_filter in the config file, as --egress-filter for the projects it applies
+#   to, unless --allow-bridge or --proxy is given
 # - forward-ports: the port forwarders, and forward_ports in the config file
 # - publish-addresses: ports published on loopback by default, and publish_addresses in the config file
 # - privileged-ports: host ports below 1024 refused by default, and privileged_ports in the config file
 FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "external-networks",
-            "allowed-users", "compose-as", "proxy", "squid-config", "forward-ports",
-            "publish-addresses", "egress-filter", "privileged-ports")
+            "allowed-users", "compose-as", "proxy", "forward-ports", "publish-addresses", "egress-filter",
+            "egress-filter-setting", "privileged-ports")
 JSON_OPTION = "--json"
 USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
 

@@ -79,7 +79,7 @@ class Screener(NamedTuple):
         - trust: the origins whose values are taken as given
         """
         settings = sections.effective_settings(self.runtime.settings, section.repository, directory)
-        if self.runtime.egress_filter is not None:
+        if self.runtime.egress_filter_for(settings) is not None:
             # the filter is the only way out, whatever the config file allows
             settings = settings._replace(network_modes=())
         target_policy = Policy.for_settings(settings, self.ids, self.runtime.config_file)

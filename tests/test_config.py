@@ -36,7 +36,7 @@ user = "4100:4101"
 default_user = "4000:4001"
 default_home = "/var/empty"
 nobody_range = [70000, 70010]
-squid_config = "squid/default.conf"
+egress_filter = "squid/default.conf"
 forward_ports = false
 allowed_users = ["1002:1000"]
 mount_dirs = ["/data"]
@@ -66,7 +66,7 @@ allowed_users = ["1003:1000"]
 network_modes = ["host"]
 external_networks = ["shop_egress"]
 image_repos = ["registry.shop.example/*"]
-squid_config = "/etc/squid/shop.conf"
+egress_filter = "/etc/squid/shop.conf"
 forward_ports = true
 ''')
     settings = load(path)
@@ -74,8 +74,8 @@ forward_ports = true
     assert settings.default_user == (4000, 4001)
     assert settings.default_home == "/var/empty"
     assert settings.nobody_range == (70000, 70010)
-    assert settings.squid_config == str(tmp_path / "squid/default.conf")  # beside the config file
-    assert settings.projects["/home/me/src/shop"].squid_config == "/etc/squid/shop.conf"
+    assert settings.egress_filter == str(tmp_path / "squid/default.conf")  # beside the config file
+    assert settings.projects["/home/me/src/shop"].egress_filter == "/etc/squid/shop.conf"
     assert settings.forward_ports is False
     assert settings.projects["/home/me/src/shop"].forward_ports is True
     assert settings.allowed_users == ((1002, 1000),)
@@ -99,7 +99,7 @@ forward_ports = true
                                            allowed_users=((1003, 1000),),
                                            network_modes=("host",), external_networks=("shop_egress",),
                                            image_repos=("registry.shop.example/*",),
-                                           squid_config="/etc/squid/shop.conf", forward_ports=True)}
+                                           egress_filter="/etc/squid/shop.conf", forward_ports=True)}
 
 
 def test_the_proxy_is_read_as_a_whole(tmp_path):
@@ -180,9 +180,9 @@ user = "5000:5000"
     ('image_repos = ["ghcr.io/*/app"]', "image_repos: 'ghcr.io/*/app' is not an image reference"),
     ('[projects."/srv/shop"]\nimage_repos = ["Shop"]', "projects '/srv/shop' image_repos: 'Shop' is not"),
     ('[images.mariadb]\nimage_repos = ["*"]', "images 'mariadb' image_repos applies to projects, not images"),
-    ('[images.mariadb]\nsquid_config = "s.conf"',
-     "images 'mariadb' squid_config applies to projects, not images"),
-    ('squid_config = ""', "squid_config must be a path"),
+    ('[images.mariadb]\negress_filter = "s.conf"',
+     "images 'mariadb' egress_filter applies to projects, not images"),
+    ('egress_filter = ""', "egress_filter must be a path"),
     ('forward_ports = "no"', "forward_ports must be true or false"),
     ('publish_addresses = ["lan"]', "publish_addresses must be a list of IP addresses"),
     ('[images.mariadb]\npublish_addresses = ["::"]',

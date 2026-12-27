@@ -75,13 +75,15 @@
 # and VPNs' ranges. Not in sections.
 #subnet_pool = "172.31.0.0/16"
 
-# A squid config, relative to this file, for the networks that dockscreen makes internal: each gets a squid
-# of its own, which is its way out, filtered by this config, and the services on it get HTTP_PROXY,
-# HTTPS_PROXY and NO_PROXY, for the port of the config's first http_port line (3128, with a warning, if it
-# has none). Squid runs as nobody. Only you or
-# root may be able to change the file, and nobody must be able to read it. Without it, those networks reach
-# nothing outside the project. --egress-filter names another for one run, as the only way out. Not in image sections.
-#squid_config = "squid.conf"
+# A squid config, relative to this file, as the only way out of the projects, as --egress-filter gives it:
+# each network that dockscreen makes internal gets a squid of its own, filtered by this config, and the
+# services on it get HTTP_PROXY, HTTPS_PROXY and NO_PROXY, for the port of the config's first http_port line
+# (3128, with a warning, if it has none). network_modes is then ignored: no bridge, no host, and no external
+# network that docker does not show internal. Squid runs as nobody. Only you or root may be able to change
+# the file, and nobody must be able to read it; otherwise the project is refused. Without it, those networks
+# reach nothing outside the project. --egress-filter names another for one run; --allow-bridge or --proxy on
+# the command line runs without it. Not in image sections.
+#egress_filter = "squid.conf"
 
 # Publish the ports of services on the networks that dockscreen makes internal, where docker would not
 # publish them: each such network gets a forwarder of its own (HAProxy), which docker publishes the ports

@@ -59,7 +59,7 @@ def given_squid_config(world: World, text: str = SQUID_CONFIG) -> Path:
     path = directory / "squid.conf"
     path.write_text(text)
     path.chmod(0o644)
-    given_config(world, "squid_config = 'squid.conf'")
+    given_config(world, "egress_filter = 'squid.conf'")
     return path
 
 

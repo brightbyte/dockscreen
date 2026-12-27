@@ -23,7 +23,7 @@ class Runtime(NamedTuple):
     directories, and what dockscreen's own options on the command line allow beyond the settings.
 
     Instances come from load_runtime, at the entry point. The dispatchers apply the own options
-    (commands.ownoptions), with with_me_allowed and with_network_mode.
+    (commands.ownoptions), with with_me_allowed and with_bridge_allowed.
 
     Attributes:
     - settings: the invoking user's settings (Config)
@@ -45,8 +45,9 @@ class Runtime(NamedTuple):
     - is_proxy_requested: whether the command line names the proxy in settings.proxy (--proxy), for the
       container of `docker run` and for the services on the networks that dockscreen makes internal
     - egress_filter: the squid config that the command line names as the projects' only way out
-      (--egress-filter), which replaces the squid_config of the settings; the projects may then have no
-      network that reaches outside some other way (Screener.policy, projectscreening.check); None for none
+      (--egress-filter), which replaces the egress_filter of the settings (egress_filter_for); None for none
+    - is_bridge_allowed: whether the command line allows networks that reach outside (--allow-bridge), which
+      also sets aside the egress_filter of the settings
     """
     settings: Config
     docker: Docker
@@ -62,6 +63,7 @@ class Runtime(NamedTuple):
     project_user: tuple[str, str] | None = None
     is_proxy_requested: bool = False
     egress_filter: str | None = None
+    is_bridge_allowed: bool = False
 
     @property
     def container_me(self) -> tuple[int, int]:
@@ -107,11 +109,27 @@ class Runtime(NamedTuple):
         """Returns this runtime with the invoking user's own ids allowed, as --allow-me allows them."""
         return self._replace(is_me_allowed=True)
 
-    def with_network_mode(self, mode: str) -> Self:
-        """Returns this runtime with mode added to the network_modes of its settings, at the top level, so
-        that it applies to every project as a config file that sets it would.
+    def with_bridge_allowed(self) -> Self:
+        """Returns this runtime with "bridge" added to the network_modes of its settings, at the top level,
+        so that it applies to every project as a config file that sets it would, as --allow-bridge allows it.
         """
-        return self._replace(settings=self.settings.with_network_mode(mode))
+        return self._replace(settings=self.settings.with_network_mode("bridge"), is_bridge_allowed=True)
+
+    def egress_filter_for(self, settings: Config) -> str | None:
+        """Returns the squid config that is the only way out of a project with settings, or None if it has
+        none: the one --egress-filter names, else the egress_filter of settings, unless --allow-bridge or
+        --proxy opens another way out. While there is one, the project may have no network that reaches
+        outside some other way, whatever the settings allow (Screener.policy, projectscreening.check).
+
+        Parameters:
+        - settings: the settings that apply to the project (sections.effective_settings)
+        """
+        if self.egress_filter is not None:
+            return self.egress_filter
+        # the command line is the escape hatch from a filter that the config file sets
+        if self.is_bridge_allowed or self.is_proxy_requested:
+            return None
+        return settings.egress_filter
 
 
 def load_runtime() -> Runtime:

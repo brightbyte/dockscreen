@@ -135,7 +135,7 @@ def test_down_goes_with_the_squids_that_dockscreen_added(tmp_path, monkeypatch):
     images = FakeImages()
     images.project_dirs = [str(tmp_path)]
     runtime, recorder = compose_project(tmp_path, project, images,
-                                        settings=Config(squid_config=str(squid_config)))
+                                        settings=Config(egress_filter=str(squid_config)))
 
     docker_dispatch(["compose", "down"], runtime)
 

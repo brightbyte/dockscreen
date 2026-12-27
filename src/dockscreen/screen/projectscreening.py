@@ -227,14 +227,13 @@ def _squid_changes(hardened_project: Project, made_internal: Sequence[str], runt
     (config.squid_config_problem), returns no squids, and the notice that says so. Returns nothing at all if
     no service needs a squid.
 
-    The squid config is the one --egress-filter names, else the project's squid_config.
+    The squid config is the project's egress filter (Runtime.egress_filter_for).
     """
     dependents = egressproxy.squid_dependents(hardened_project, made_internal)
     network_keys = sorted({key for keys in dependents.values() for key in keys})
     if not network_keys:
         return ProjectPatch(), egressproxy.Squids(), []
-    path = runtime.egress_filter or sections.effective_settings(runtime.settings,
-                                                                directory=hardened_project.directory).squid_config
+    path = _egress_filter(hardened_project, runtime)
     if path is None:
         return ProjectPatch(), egressproxy.Squids(), [egressproxy.no_proxy_notice(network_keys)]
     problem = config.squid_config_problem(path, runtime.me[0])
@@ -284,14 +283,16 @@ def _address_space(runtime: Runtime, is_remote_daemon: bool) -> hostgateway.Addr
 
 def check(loaded_project: LoadedProject, screener: Screener) -> ClearedProject | Report:
     """Checks the project as it is before dockscreen looks at any image (LoadedProject.project_before_images).
-    It checks the definition and the daemon and, once those pass, the containers that already have the
-    project's name, and under --egress-filter the external networks (_outside_networks).
+    It checks the definition, the daemon and the egress filter's squid config (_unusable_filter) and, once
+    those pass, the containers that already have the project's name, and under an egress filter the external
+    networks (_outside_networks).
 
     Returns the project cleared for acquiring its images, or the report that stops it.
     """
     static_policy = screener.project_policy(loaded_project.resolved_project)
     static_report = Report.of([*static_policy.check_project(loaded_project.project_before_images()),
-                               *static_policy.check_daemon(loaded_project.is_remote)])
+                               *static_policy.check_daemon(loaded_project.is_remote),
+                               *_unusable_filter(loaded_project.hardened_project, screener.runtime)])
     if static_report.has_passed:  # asking docker is left until nothing else stands in the way
         conflicts = [*_name_conflicts(loaded_project, static_policy, screener),
                      *_outside_networks(loaded_project.hardened_project, screener.runtime)]
@@ -427,14 +428,33 @@ def _name_conflicts(loaded_project: LoadedProject, static_policy: policy.Policy,
     return inspect.name_conflicts(static_policy, name, loaded_project.directory, screener.docker)
 
 
+def _egress_filter(project: Project, runtime: Runtime) -> str | None:
+    """Returns the squid config that is the only way out of project (Runtime.egress_filter_for), or None."""
+    return runtime.egress_filter_for(sections.effective_settings(runtime.settings, directory=project.directory))
+
+
+def _unusable_filter(hardened_project: Project, runtime: Runtime) -> list[Finding]:
+    """Returns the refusal of the project's egress filter if squid cannot use its squid config
+    (config.squid_config_problem): the filter must not fail into a run without it. Returns nothing without a
+    filter.
+    """
+    path = _egress_filter(hardened_project, runtime)
+    problem = config.squid_config_problem(path, runtime.me[0]) if path is not None else None
+    if problem is None:
+        return []
+    return [Finding(f"egress filter: squid config {problem}", Verdict.REFUSED,
+                    help="fix the squid config that egress_filter names in the config file, or give "
+                         f"{commandline.ALLOW_BRIDGE_OPTION} to run without the filter")]
+
+
 def _outside_networks(hardened_project: Project, runtime: Runtime) -> list[Finding]:
     """Returns a refusal for each external network of the project that docker does not show internal, under
-    --egress-filter: such a network could reach outside past the filter. Returns nothing without the option.
+    an egress filter: such a network could reach outside past the filter. Returns nothing without a filter.
     """
-    if runtime.egress_filter is None:
+    if _egress_filter(hardened_project, runtime) is None:
         return []
     return [Finding(f"network {network.name!r} is external and not internal, so it could reach outside past "
-                    f"{commandline.EGRESS_FILTER_OPTION}", Verdict.REFUSED)
+                    "the egress filter", Verdict.REFUSED)
             for network in hardened_project.networks
             if network.is_external and not _is_internal_on_daemon(network.name, runtime.docker)]
 

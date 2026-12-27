@@ -79,11 +79,14 @@ subcommand lets its networks reach outside for one run, and `network_mode: bridg
 if `external_networks` in its section names that network. `docker run` is left alone: the command line is
 yours.
 
-A way out: with `squid_config` in the config file, each network that dockscreen makes internal gets a squid of
-its own, which is its only way out, and lets through what the squid config allows. `--egress-filter PATH`
-between `compose` and its subcommand (`dockscreen compose --egress-filter PATH up`) names the squid config for one run, and makes it the only way out whatever the
-config file allows: no `bridge`, no `host`, no external network that docker does not show internal, and a
-squid config that cannot be used stops the command.
+A way out: `egress_filter` in the config file names a squid config. Each network that dockscreen makes
+internal then gets a squid of its own, which is its only way out, and lets through what the squid config
+allows. The filter is the only way out, whatever else the config file allows: no `bridge`, no `host`, no
+external network that docker does not show internal, and a squid config that cannot be used stops the
+command. `--egress-filter PATH` between `compose` and its subcommand
+(`dockscreen compose --egress-filter PATH up`) names another squid config for one run.
+`--allow-bridge` or `--proxy` on the command line runs without the filter of the config file; together with
+`--egress-filter` they are refused.
 The services get `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Only you or root may be able to change the squid
 config. `--proxy NETWORK[.HOST][:PORT]` instead puts the services on the network of a proxy that runs
 outside the project; every project that uses it shares that network (see
@@ -140,7 +143,7 @@ nobody_range = [65530, 65534]      # ids any project or image may use, mounts or
 mount_dirs = ["/srv/shared-data"]  # where bind mounts may come from, besides the project
 security_opts = []                 # security options allowed besides no-new-privileges
 image_repos = ["library/*"]        # where services may pull images from; empty: anywhere
-squid_config = "squid.conf"        # each network made internal gets a squid with this config as its way out
+egress_filter = "squid.conf"       # each network made internal gets a squid with this config as its only way out
 forward_ports = true               # publish the ports of services on internal networks through forwarders
 publish_addresses = []             # addresses besides loopback that ports may be published on
 privileged_ports = []              # host ports below 1024 that ports may be published on
@@ -156,7 +159,7 @@ network_modes = ["bridge"]         # its networks may reach outside; "host" allo
 external_networks = ["shop_proxy"] # networks made elsewhere that it may join with external: true
 ```
 
-Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `squid_config`, `forward_ports`, `publish_addresses` and `privileged_ports` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `squid_config`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `publish_addresses`, `privileged_ports`) is added to the one before.
+Every setting except `docker`, `subnet_pool` and `[proxy]` can also go in a project section, and every one except those and `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `egress_filter`, `forward_ports`, `publish_addresses` and `privileged_ports` in an image section. They apply in that order, after the top level. A single value (`user`, `default_user`, `default_home`, `nobody_range`, `egress_filter`, `forward_ports`) replaces the one before; a list (`mount_dirs`, `security_opts`, `network_modes`, `external_networks`, `image_repos`, `allowed_users`, `publish_addresses`, `privileged_ports`) is added to the one before.
 
 `image_repos` lists the repositories that a project's services may pull their images from: a repository (`mariadb` is Docker Hub's `docker.io/library/mariadb`), every repository below a path (`library/*`, `ghcr.io/*`), or `*` for any. While it is empty, any repository is allowed. dockscreen refuses an image from an unlisted repository before it pulls anything. It does not check the images that a service's Dockerfile builds `FROM`. The image of a `docker run` command line is yours, so `audit` only points it out, and `--strict-screen` refuses it. Nothing stops a section from allowing too much: that is your call.
 
