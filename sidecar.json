@@ -1,0 +1,8 @@
+{
+  "sidecars": {
+    "run-python": {
+      "image": "run-python:3.13-trixie",
+      "description": "Python 3.13 with the project's test tools: pytest, mypy"
+    }
+  }
+}
