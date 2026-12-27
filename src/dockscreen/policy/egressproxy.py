@@ -173,8 +173,8 @@ def no_proxy_notice(network_keys: Iterable[str]) -> Notice:
     """
     return Notice(f"networks {', '.join(network_keys)} have no proxy: their services reach nothing outside "
                   "the project", NoticeSeverity.INFO,
-                  help="name a squid config with egress_filter in the config file or with --egress-filter, or "
-                       "a running proxy with --proxy")
+                  help="name a squid config with egress_filter in the config file or with --egress-filter, "
+                       "or a running proxy with --proxy")
 
 
 def unusable_squid_notice(problem: str, network_keys: Iterable[str]) -> Notice:

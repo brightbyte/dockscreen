@@ -446,7 +446,8 @@ def _name_conflicts(loaded_project: LoadedProject, static_policy: policy.Policy,
 
 def _egress_filter(project: Project, runtime: Runtime) -> str | None:
     """Returns the squid config that is the only way out of project (Runtime.egress_filter_for), or None."""
-    return runtime.egress_filter_for(sections.effective_settings(runtime.settings, directory=project.directory))
+    settings = sections.effective_settings(runtime.settings, directory=project.directory)
+    return runtime.egress_filter_for(settings)
 
 
 def _unusable_filter(hardened_project: Project, runtime: Runtime) -> list[Finding]:

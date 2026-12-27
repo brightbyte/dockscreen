@@ -149,7 +149,8 @@ class RuleBase:
         problem = f"network {name!r} of this directory's project is not internal, so it reaches outside it"
         return [self._with_bridge_hint(problem, directory)]
 
-    def _external_network_problems(self, name: str, directory: str | None, option_hint: str = "") -> list[str]:
+    def _external_network_problems(self, name: str, directory: str | None, option_hint: str = ""
+                                   ) -> list[str]:
         """Returns a problem unless allowed_networks allows the network called name, by name or prefix
         (networking.matches_network_pattern), which the project or the command line joins but did not make.
         The problem's hint names option_hint, if given, as the way to allow it for one run

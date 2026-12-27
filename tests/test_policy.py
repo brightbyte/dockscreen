@@ -525,8 +525,8 @@ def test_external_networks_are_allowed_where_the_config_names_them(project):
     # what the network reaches is up to whoever made it, so internal does not matter
     assert check_with(policy, project, {"networks": {"n": {"name": "shared_egress", "external": True}}}) == []
     assert_refused(check_with(policy, project, {"networks": {"n": {"name": "other", "external": True}}}),
-                   f"external network 'other' may belong to another project; to allow it, pass --allowed-networks "
-                   f"other for this run, or add 'other' to "
+                   f"external network 'other' may belong to another project; to allow it, pass "
+                   f"--allowed-networks other for this run, or add 'other' to "
                    f'allowed_networks under [projects."{project}"] in {CONFIG_FILE}')
     # a name that compose would make the network with is not a way in
     named = {"networks": {"n": {"name": "shared_egress", "internal": True}}}

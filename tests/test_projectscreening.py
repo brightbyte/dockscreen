@@ -898,7 +898,8 @@ def test_the_egress_filter_refuses_an_external_network_that_is_not_internal(tmp_
 
     assert up(["up"], 0, runtime.with_egress_filter(usable_squid_config)) == status
 
-    refused = "network 'shared' is external and not internal, so it could reach outside past the egress filter"
+    refused = ("network 'shared' is external and not internal, so it could reach outside past the egress "
+               "filter")
     assert (refused in capsys.readouterr().err) == (not is_internal)
 
 
@@ -955,8 +956,8 @@ def test_allow_bridge_on_the_command_line_sets_the_egress_filter_setting_aside(t
 
 
 def test_allow_bridge_sets_aside_an_egress_filter_setting_that_cannot_be_used(tmp_path):
-    runtime, recorder = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
-                                        settings=Config(egress_filter=str(tmp_path / "missing.conf")))
+    runtime, _ = compose_project(tmp_path, networked_project(), FakeImages(users={"x:1": "app"}),
+                                 settings=Config(egress_filter=str(tmp_path / "missing.conf")))
 
     assert docker_dispatch(["compose", "--allow-bridge", "up"], runtime) == 0
 
@@ -976,7 +977,8 @@ def test_the_egress_filter_is_refused_with_a_squid_config_that_cannot_be_used(tm
 def two_external_network_project():
     """A project whose service web joins the external networks shared and other."""
     return {"name": "proj",
-            "networks": {"shared": {"name": "shared", "external": True}, "other": {"name": "other", "external": True}},
+            "networks": {"shared": {"name": "shared", "external": True},
+                         "other": {"name": "other", "external": True}},
             "services": {"web": {"image": "x:1", "user": "65534:65534",
                                  "networks": {"shared": None, "other": None}}}}
 
@@ -995,7 +997,8 @@ def test_allowed_networks_option_adds_to_the_allowed_networks_of_the_config(tmp_
 
     assert docker_dispatch(["compose", *argv], runtime) == status
 
-    refused = "external network 'other' may belong to another project; to allow it, pass --allowed-networks other"
+    refused = ("external network 'other' may belong to another project; to allow it, pass "
+               "--allowed-networks other")
     assert (refused in capsys.readouterr().err) == (status == 1)
 
 
@@ -1006,7 +1009,7 @@ def test_allowed_networks_option_adds_to_the_allowed_networks_of_the_config(tmp_
     ["--allowed-networks", "other", "down"],
     ["--allowed-networks", "other", "harden"],
 ])
-def test_allowed_networks_option_is_refused_without_names_and_before_commands_that_run_nothing(tmp_path, capsys, argv):
+def test_allowed_networks_option_is_refused_without_names_or_where_nothing_runs(tmp_path, capsys, argv):
     runtime, recorder = compose_project(tmp_path, two_external_network_project(),
                                         FakeImages(users={"x:1": "app"}))
 
@@ -1049,7 +1052,7 @@ def test_a_project_may_join_an_internal_network_of_the_project_in_its_directory(
 
 def test_the_network_of_a_project_without_containers_is_judged_as_made_outside(tmp_path, capsys):
     images = FakeImages(users={"x:1": "app"}, networks={"app_default": app_network()})
-    runtime, recorder = compose_project(tmp_path, sidecar_project(), images)
+    runtime, _ = compose_project(tmp_path, sidecar_project(), images)
 
     assert up(["up"], 0, runtime) == 1
 
@@ -1059,6 +1062,7 @@ def test_the_network_of_a_project_without_containers_is_judged_as_made_outside(t
 def test_a_network_of_another_project_in_the_directory_may_reach_outside_where_bridge_is_allowed(tmp_path):
     images = FakeImages(users={"x:1": "app"}, networks={"app_default": app_network(internal=False)})
     images.project_dirs = [str(tmp_path)]
-    runtime, _ = compose_project(tmp_path, sidecar_project(), images, settings=Config(network_modes=("bridge",)))
+    runtime, _ = compose_project(tmp_path, sidecar_project(), images,
+                                 settings=Config(network_modes=("bridge",)))
 
     assert up(["up"], 0, runtime) == 0

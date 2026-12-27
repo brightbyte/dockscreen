@@ -22,8 +22,8 @@ from dockscreen.util import commandline, messages
 # - image-repos, network-modes, allowed-users: these settings of the config file
 # - allowed-networks: allowed_networks in the config file, with prefixes that end in "*", and
 #   --allowed-networks, which adds to it for a compose project
-# - compose-as: --as NAME and --as-me after compose and before up, create or audit, for the services that choose no
-#   user
+# - compose-as: --as NAME and --as-me after compose and before up, create or audit, for the services that
+#   choose no user
 # - proxy: --proxy
 # - egress-filter: --egress-filter, a squid config as the only way out of a compose project
 # - egress-filter-setting: egress_filter in the config file, as --egress-filter for the projects it applies
