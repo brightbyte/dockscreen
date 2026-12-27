@@ -22,7 +22,7 @@ Before the subcommand (main_commandline and CommandLine.subcommand take these op
   project or an image may not make (see Policy.check_container). `audit`, `run`, `create`, `start`,
   `restart` and `buildx bake` support it so far; everything else refuses to run with it, rather than
   ignore it.
-- --as NAME and --as-me, before compose up, create and audit, give the services that choose no user that
+- --as NAME and --as-me, after compose and before up, create or audit, give the services that choose no user that
   user, instead of their images' (runoptions.project_user_patch). The other commands refuse them there.
 
 After `audit`, for compose and docker alike: --brief prints only the verdict, in one line.

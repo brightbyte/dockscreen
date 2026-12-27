@@ -20,7 +20,7 @@ from dockscreen.util import commandline, messages
 #   included (Policy.check_container)
 # - allow-me, allow-bridge: these options, for compose and for the docker commands that judge a container
 # - image-repos, network-modes, external-networks, allowed-users: these settings of the config file
-# - compose-as: --as NAME and --as-me before compose up, create and audit, for the services that choose no
+# - compose-as: --as NAME and --as-me after compose and before up, create or audit, for the services that choose no
 #   user
 # - proxy, squid-config: --proxy, and squid_config in the config file
 # - egress-filter: --egress-filter, a squid config as the only way out of a compose project

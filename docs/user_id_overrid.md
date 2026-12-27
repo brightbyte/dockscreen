@@ -62,7 +62,7 @@ Host mounts here are bind mounts, devices, `volumes_from`, secrets and configs. 
 
 Hook `user:` follows step 1.
 
-With `--as NAME` or `--as-me` before the compose subcommand, that user replaces steps 2 and 3 for every service without `user:`. A service or hook whose `user:` is another user outside the nobody range is refused. One whose `user:` is that same user passes as the command line's choice, so `user: "${UID}:${GID}"` needs no `--allow-me` with `--as-me`.
+With `--as NAME` or `--as-me` between `compose` and its subcommand (`compose --as NAME up`), that user replaces steps 2 and 3 for every service without `user:`. A service or hook whose `user:` is another user outside the nobody range is refused. One whose `user:` is that same user passes as the command line's choice, so `user: "${UID}:${GID}"` needs no `--allow-me` with `--as-me`.
 
 ### `docker run`
 

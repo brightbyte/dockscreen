@@ -81,7 +81,7 @@ yours.
 
 A way out: with `squid_config` in the config file, each network that dockscreen makes internal gets a squid of
 its own, which is its only way out, and lets through what the squid config allows. `--egress-filter PATH`
-before the compose subcommand names the squid config for one run, and makes it the only way out whatever the
+between `compose` and its subcommand (`dockscreen compose --egress-filter PATH up`) names the squid config for one run, and makes it the only way out whatever the
 config file allows: no `bridge`, no `host`, no external network that docker does not show internal, and a
 squid config that cannot be used stops the command.
 The services get `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Only you or root may be able to change the squid
@@ -168,12 +168,12 @@ A `mount_dirs` entry that contains your home directory, a system directory, the 
 
 ## Options
 
-Before the subcommand, such as `dockscreen --allow-me compose up`:
+Before the docker command, such as `dockscreen --allow-me compose up`. For compose, `--allow-bridge`, `--allow-me`, `--helpful`, `--verbose` and `--skip-screening` may also go between `compose` and its subcommand, and `--as` and `--as-me` go only there:
 
 | Option | |
 |---|---|
 | `--allow-bridge` | the project's networks may reach outside it, and `network_mode: bridge` is allowed, as `network_modes = ["bridge"]` in the config file does. For `run`, `create`, `start`, `restart` and `audit`, it allows docker's default bridge under `--strict-screen`; the other docker commands refuse it |
-| `--as NAME`, `--as-me` | before `compose up`, `create` and `audit`: the services that choose no `user:` run as that local user, or as you, instead of as their images choose. A service or hook that chooses another user outside the nobody range is refused: the project chose it for a reason, such as who owns the files in its volumes. One that chooses the same user passes without `--allow-me` |
+| `--as NAME`, `--as-me` | after `compose` and before `up`, `create` or `audit`, such as `dockscreen compose --as-me up`: the services that choose no `user:` run as that local user, or as you, instead of as their images choose. A service or hook that chooses another user outside the nobody range is refused: the project chose it for a reason, such as who owns the files in its volumes. One that chooses the same user passes without `--allow-me` |
 | `--allow-me` | containers may run as you: in `user:`, as an image's own user, and, under `--strict-screen`, as the user that the command line of `run`, `create`, `start`, `restart` or `audit` chooses. `exec` and the other docker commands refuse it |
 | `--helpful`, `--verbose` | add advice on the next step to each message. The `audit` commands do this anyway. dockscreen takes `--verbose` and does not pass it on, so docker and compose stay quiet |
 | `--strict-screen` | also refuse the command line's requests that a project or an image may not make. For `audit` and `run`, dockscreen judges the container that the command line creates. For `start` and `restart`, it judges the container as it was created; that container also needs the hardening defaults, since it cannot be rewritten. For `compose run` (`dockscreen --strict-screen compose run …`), it judges the service as `run`'s `--user`, `-v`, `--cap-add`, `--cap-drop` and `--env-from-file` change it. `create` and `buildx bake` accept the option: the policy judges create's container when it starts, and judges bake's whole definition anyway. dockscreen refuses it before any other subcommand |
@@ -187,7 +187,7 @@ After `run` or `exec` (compose or docker, and `create` and `audit`), before the 
 | `--as NAME` | a local user, resolved on this host |
 | `--as-me` | yourself |
 
-For `up`, give `--as` or `--as-me` before the subcommand instead.
+For `up`, give `--as` or `--as-me` between `compose` and `up` instead: `dockscreen compose --as NAME up`.
 
 ## Images
 
