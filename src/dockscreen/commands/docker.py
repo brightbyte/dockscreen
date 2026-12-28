@@ -67,7 +67,9 @@ COMMANDS = MappingProxyType({
         own_value_options=PROXY_OPTIONS),
     "buildx": commandentry.CommandEntry(
         _buildx_gate, strict_names=commandentry.strict_subcommand_names("buildx", BUILDX_COMMANDS)),
-    "dockscreen": commandentry.CommandEntry(docker_dockscreen.gate, docker_dockscreen.help),
+    "dockscreen": commandentry.CommandEntry(docker_dockscreen.gate, docker_dockscreen.help,
+                                            direct_commands=docker_dockscreen.DIRECT_COMMANDS),
+    "version": commandentry.CommandEntry(docker_dockscreen.docker_version),
 })
 STRICT_REFUSAL = commandline.strict_refusal(commandentry.strict_names(COMMANDS))
 NAMES_BY_VALUE_OPTION = commandentry.names_by_value_option(COMMANDS)
@@ -81,17 +83,21 @@ class DockerCommand:
     Attributes:
     - commandline: the command line
     - runtime: the Runtime the command runs in
+    - is_direct: whether dockscreen was called as `dockscreen` rather than as docker, so that the words of
+      CommandEntry.direct_commands are dockscreen's own
     """
 
-    def __init__(self, cli: commandline.CommandLine, runtime: Runtime) -> None:
+    def __init__(self, cli: commandline.CommandLine, runtime: Runtime, is_direct: bool = False) -> None:
         self.commandline = cli
         self.runtime = runtime
+        self.is_direct = is_direct
 
     def dispatch(self) -> int:
         """Runs the command, which it screens, helps with or passes on. Returns the exit status, unless docker
         replaces this process.
         """
-        cli = _short_form(self.commandline)
+        cli = _direct_form(self.commandline) if self.is_direct else self.commandline
+        cli = _short_form(cli)
         cmd = cli.cmd
         messages.set_helpful(cli.is_helpful or cmd == "audit")
         if cli.is_screening_skipped:
@@ -143,6 +149,18 @@ class DockerCommand:
             if not topic.has_docker_help:
                 return 0
         return PASSTHROUGH.gate(help_cli, self.runtime)
+
+
+def _direct_form(cli: commandline.CommandLine) -> commandline.CommandLine:
+    """Returns cli as dockscreen reads it when it is called as `dockscreen`: a word that a command takes as
+    its own (CommandEntry.direct_commands) becomes that command's first argument, so that `dockscreen
+    install` is `dockscreen dockscreen install`.
+    """
+    for name, entry in COMMANDS.items():
+        if cli.cmd in entry.direct_commands:
+            return commandline.CommandLine(name, [cli.cmd, *cli.args], cli.lead_args, cli.own_args,
+                                           own_values=cli.own_values)
+    return cli
 
 
 def _short_form(cli: commandline.CommandLine) -> commandline.CommandLine:

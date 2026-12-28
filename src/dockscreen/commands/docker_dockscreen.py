@@ -1,5 +1,6 @@
 """This module implements `docker dockscreen`, dockscreen's own command: it says that dockscreen is the docker
-being run, and what it supports.
+being run, and what it supports, and it installs dockscreen as `docker`. It also implements `docker version`,
+which adds dockscreen's version to docker's.
 
 A tool that calls `docker` cannot tell from the name whether dockscreen wraps it, and must not pass
 dockscreen's own options, such as --strict-screen, to the real docker. `docker dockscreen version` is a safe
@@ -7,9 +8,13 @@ probe: the real docker refuses the unknown command with a non-zero status, and p
 """
 
 import json
+import os
+import shlex
+import sys
 from importlib import metadata
 
-from dockscreen.commands import helptext
+from dockscreen.commands import commandentry, helptext
+from dockscreen.host import wrapperinstall
 from dockscreen.host.runtime import Runtime
 from dockscreen.util import commandline, messages
 
@@ -31,11 +36,26 @@ from dockscreen.util import commandline, messages
 # - forward-ports: the port forwarders, and forward_ports in the config file
 # - publish-addresses: ports published on loopback by default, and publish_addresses in the config file
 # - privileged-ports: host ports below 1024 refused by default, and privileged_ports in the config file
+# - install: `docker dockscreen install` and `uninstall`, which are `dockscreen install` and `uninstall` when
+#   dockscreen is called as dockscreen
 FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "allowed-networks",
             "allowed-users", "compose-as", "proxy", "forward-ports", "publish-addresses", "egress-filter",
-            "egress-filter-setting", "privileged-ports")
+            "egress-filter-setting", "privileged-ports", "install")
 JSON_OPTION = "--json"
-USAGE = f"usage: dockscreen dockscreen version [{JSON_OPTION}]"
+VERSION = "version"
+INSTALL = "install"
+UNINSTALL = "uninstall"
+# The words that `dockscreen` takes as this command's when it is called as dockscreen rather than as docker
+# (CommandEntry.direct_commands): `dockscreen install` is `docker dockscreen install`. version is not one:
+# `dockscreen version` is docker's.
+DIRECT_COMMANDS = frozenset({INSTALL, UNINSTALL})
+USAGES = (f"dockscreen dockscreen {VERSION} [{JSON_OPTION}]", f"dockscreen {INSTALL} [DIRECTORY]",
+          f"dockscreen {UNINSTALL} [DIRECTORY]")
+INSTALL_NOTES = (
+    "A shell that has run docker before may still remember the real one: run `hash -r`, or open a new shell.",
+    ("Programs that run with another PATH, such as sudo, cron, systemd units and IDEs, still run the real "
+     "docker."),
+)
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
@@ -47,14 +67,72 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """
     assert parent_cli.cmd == "dockscreen"
     args = list(parent_cli.args)
-    if args not in (["version"], ["version", JSON_OPTION]):
-        messages.print_notice(USAGE)
-        return 2
-    if JSON_OPTION in args:
+    if args in ([VERSION], [VERSION, JSON_OPTION]):
+        return _print_version(JSON_OPTION in args)
+    if args[:1] in ([INSTALL], [UNINSTALL]) and len(args) <= 2 and not args[-1].startswith("-"):
+        return _install(args[0], args[1] if len(args) == 2 else None, runtime)
+    messages.print_notice("usage: " + "\n       ".join(USAGES))
+    return 2
+
+
+def _print_version(is_json: bool) -> int:
+    """Prints dockscreen's version, as JSON with the features it supports if is_json; returns 0."""
+    if is_json:
         print(json.dumps({"name": "dockscreen", "version": version(), "features": list(FEATURES)}))
     else:
         print(f"dockscreen {version()}")
     return 0
+
+
+def _install(command: str, directory: str | None, runtime: Runtime) -> int:
+    """Runs install or uninstall, and returns the exit status: 0, or 1 if it could not.
+
+    Parameters:
+    - command: INSTALL or UNINSTALL
+    - directory: the directory of the link named docker; None for the directory of the dockscreen on PATH
+    - runtime: the Runtime, for PATH
+    """
+    try:
+        if command == INSTALL:
+            change = wrapperinstall.install(directory, runtime.env)
+        else:
+            change = wrapperinstall.uninstall(directory, runtime.env)
+    except wrapperinstall.InstallError as e:
+        messages.print_notice(f"cannot {command}: {e}")
+        return 1
+    _print_change(command, change)
+    return 0
+
+
+def _print_change(command: str, change: wrapperinstall.LinkChange) -> None:
+    """Prints what install or uninstall did, and for install what a user needs to know about the link."""
+    if command == UNINSTALL:
+        print(f"removed {change.link}" if change.is_changed else f"{change.link} does not exist")
+        return
+    if not change.is_changed:
+        print(f"{change.link} is dockscreen already")
+        return
+    print(f"installed {change.link} -> {change.target}")
+    for note in INSTALL_NOTES:
+        messages.print_notice(note)
+    messages.print_notice(f"To undo it: dockscreen {UNINSTALL} {shlex.quote(os.path.dirname(change.link))}")
+
+
+def docker_version(cli: commandline.CommandLine, runtime: Runtime) -> int:
+    """Runs `docker version`: prints dockscreen's version, and the docker it wraps, as a section in the style
+    of docker's own, then hands on to the real docker. With --format, it hands on at once: scripts read that
+    output.
+
+    Parameters:
+    - cli: the docker command line, with `version` as its command
+    - runtime: the Runtime, whose docker it hands on to
+    """
+    if not commandline.option_values(cli.args, "--format", "-f"):
+        print(f"Wrapper: dockscreen\n Version:           {version()}\n"
+              f" Wraps:             {runtime.docker.binary}\n")
+        # exec replaces the process before Python would write out what is buffered
+        sys.stdout.flush()
+    return commandentry.PASSTHROUGH.gate(cli, runtime)
 
 
 def version() -> str:
@@ -75,8 +153,16 @@ def help(name: str) -> helptext.HelpTopic:
     """
     assert name == "dockscreen"
     return helptext.HelpTopic(
-        f"dockscreen dockscreen version [{JSON_OPTION}]",
-        "Print dockscreen's version, and with --json the features it supports",
-        (("The real docker refuses this command, so a tool can run `docker dockscreen version` to find out "
-          "whether dockscreen wraps the docker it calls before it passes dockscreen's own options."),),
+        "\n        ".join(USAGES),
+        "Print dockscreen's version, or install dockscreen as docker",
+        ((f"{VERSION} prints dockscreen's version, and with {JSON_OPTION} the features it supports. The real "
+          "docker refuses this command, so a tool can run `docker dockscreen version` to find out whether "
+          "dockscreen wraps the docker it calls before it passes dockscreen's own options."),
+         (f"{INSTALL} creates a symlink named docker to dockscreen, in DIRECTORY, by default the directory "
+          "of the dockscreen on PATH, so that `docker` runs dockscreen. It refuses if DIRECTORY is not on "
+          "PATH, if another docker comes before it on PATH, or if DIRECTORY has a docker that is not "
+          f"dockscreen. {UNINSTALL} removes that symlink."),
+         (f"Called as dockscreen, {INSTALL} and {UNINSTALL} need no `dockscreen` before them: "
+          f"`dockscreen {INSTALL}`."),
+         *INSTALL_NOTES),
         has_docker_help=False)

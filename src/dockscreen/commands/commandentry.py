@@ -33,6 +33,9 @@ class CommandEntry(NamedTuple):
     - is_container_command: whether `docker container NAME` is the same command
     - own_value_options: dockscreen's own options that take a value that the command accepts, such as
       --as for the compose commands that run a project's services
+    - direct_commands: the words that the command takes as its own first argument when dockscreen is called
+      as `dockscreen` rather than as docker: `dockscreen install` for `dockscreen dockscreen install`. Only
+      words that docker has no command for, since they hide docker's
     """
     gate: Gate
     help: Callable[[str], HelpTopic] | None = None
@@ -42,6 +45,7 @@ class CommandEntry(NamedTuple):
     requires_args: bool = False
     is_container_command: bool = False
     own_value_options: frozenset[str] = frozenset()
+    direct_commands: frozenset[str] = frozenset()
 
 
 def _hand_on(cli: CommandLine, runtime: Runtime) -> NoReturn:

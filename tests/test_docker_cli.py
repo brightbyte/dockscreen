@@ -1,11 +1,13 @@
 import json
+import os
 
 import pytest
-from fakes import FakeDocker, compose_project, docker_dispatch, make_runtime
+from fakes import FakeDocker, compose_project, docker_dispatch, docker_line, make_runtime
 
 from dockscreen import docker_cli
 from dockscreen.commands import docker_compose
 from dockscreen.commands.commandentry import CommandEntry
+from dockscreen.commands.docker import DockerCommand
 from dockscreen.host import config
 from dockscreen.host.docker import Docker
 from dockscreen.model.settings import Config, ProxySettings
@@ -359,9 +361,51 @@ def test_dockscreen_version_says_that_dockscreen_wraps_docker_and_hands_nothing_
 
 @pytest.mark.parametrize("argv, status", [
     (["dockscreen"], 2), (["dockscreen", "versions"], 2), (["dockscreen", "version", "--yaml"], 2),
+    (["dockscreen", "install", "a", "b"], 2), (["dockscreen", "uninstall", "--force"], 2),
     (["--strict-screen", "dockscreen", "version"], 1), (["--allow-me", "dockscreen", "version"], 1)])
 def test_dockscreen_refuses_what_it_does_not_know(argv, status):
     assert dispatch(argv) == (status, [])
+
+
+def direct_dispatch(argv, runtime):
+    """Runs argv as dockscreen does when it is called as `dockscreen`; returns the exit status."""
+    return DockerCommand(docker_line(*argv), runtime, is_direct=True).dispatch()
+
+
+def test_install_is_dockscreens_own_when_called_as_dockscreen(tmp_path, capsys):
+    (tmp_path / "dockscreen").write_text("#!/bin/sh\n")
+    (tmp_path / "dockscreen").chmod(0o755)
+    runtime = make_runtime(env={"PATH": str(tmp_path)})
+
+    assert direct_dispatch(["install"], runtime) == 0
+    assert os.path.islink(tmp_path / "docker")
+    assert f"installed {tmp_path}/docker" in capsys.readouterr().out
+    assert direct_dispatch(["uninstall"], runtime) == 0
+    assert not os.path.lexists(tmp_path / "docker")
+
+
+def test_install_needs_dockscreen_first_when_called_as_docker():
+    assert dispatch(["install"])[1] == [["install"]]
+
+
+def test_version_is_dockers_when_called_as_dockscreen():
+    docker = FakeDocker(image_user="app")
+
+    direct_dispatch(["version", "--format", "json"], make_runtime(docker=docker))
+    assert docker.executed == [["version", "--format", "json"]]
+
+
+def test_docker_version_starts_with_dockscreens_section(capsys):
+    assert dispatch(["version"])[1] == [["version"]]
+    out = capsys.readouterr().out
+    assert out.startswith("Wrapper: dockscreen\n Version:           ")
+    assert " Wraps:             docker\n\n" in out
+
+
+@pytest.mark.parametrize("argv", [["version", "--format", "json"], ["version", "-f={{.Server.Version}}"]])
+def test_docker_version_with_a_format_is_dockers_alone(capsys, argv):
+    assert dispatch(argv)[1] == [argv]
+    assert capsys.readouterr().out == ""
 
 
 # --- a network of the current directory's compose project -------------------------

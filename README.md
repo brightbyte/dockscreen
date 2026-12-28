@@ -11,9 +11,9 @@ dockscreen needs Python 3.11 or newer, and nothing beyond its standard library. 
     pipx install git+https://github.com/brightbyte/dockscreen
     dockscreen compose up -d
 
-To install a newer version, run the same command with `--force`. To screen every `docker` command, link `docker` to it ahead of the real docker on your `PATH` (see [Wrapping `docker`](#wrapping-docker)):
+To install a newer version, run the same command with `--force`. To screen every `docker` command, install dockscreen as `docker` (see [Wrapping `docker`](#wrapping-docker)):
 
-    ln -s "$(command -v dockscreen)" ~/.local/bin/docker
+    dockscreen install
 
 To work on dockscreen, install the checkout as editable, with the test tools:
 
@@ -135,6 +135,7 @@ The restrictions imposed by docker-fw can be bypassed using `--network host`, or
 | `dockscreen compose list-ports [SERVICE...]` | list where this host reaches the ports the services publish, as docker has them now: the address docker bound for the service or for the forwarder that publishes it, or the container's own address for a port that nothing publishes |
 | `dockscreen compose harden [--standalone]` (also `fix`) | print a compose override with the defaults that hold wherever the project runs and the fixes for the problems that have a safe fix; the rest is listed as comments. With `--standalone`, the override is for plain docker compose: it also holds what follows from the config file and this host, and the squids and forwarders |
 | `dockscreen audit [--brief] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
+| `dockscreen install [DIRECTORY]`, `dockscreen uninstall [DIRECTORY]` | create, or remove, a symlink named `docker` to dockscreen, so that `docker` runs dockscreen (see [Wrapping `docker`](#wrapping-docker)). Through that link they are `docker dockscreen install` and `docker dockscreen uninstall` |
 | `dockscreen dockscreen version [--json]` | print dockscreen's version, and with `--json` the features it supports (`strict-screen`, `allow-me`, `allow-bridge`, `image-repos`, ...). The real docker refuses this command, so a tool can run `docker dockscreen version` to find out whether dockscreen wraps its docker before it passes dockscreen's own options |
 
 ## Configuration
@@ -235,6 +236,12 @@ Images that start as root and drop privileges themselves, such as postgres or re
 ## Wrapping `docker`
 
 To screen every `docker` command you type, put a symlink named `docker` to `dockscreen` ahead of the real docker on your `PATH`, or, in a checkout that is not installed, `bin/docker`. dockscreen skips itself when it looks for the real docker. The installed package has no `docker` command of its own: it would take the place of the real docker wherever its directory is on the `PATH`, such as in a virtual environment, without anyone choosing that.
+
+`dockscreen install` creates that symlink, by default next to the `dockscreen` on your `PATH` (`~/.local/bin` with pipx), or in the directory you name. It refuses if that directory is not on your `PATH`, if another `docker` comes before it there, or if the directory has a `docker` that is not dockscreen. `dockscreen uninstall` removes the symlink, and only a symlink to dockscreen. A shell that has run `docker` before may remember the real one: run `hash -r`, or open a new shell. Programs that run with another `PATH`, such as `sudo`, cron, systemd units and IDEs, still run the real docker.
+
+`install` and `uninstall` are `dockscreen dockscreen install` and `uninstall`, which need no second `dockscreen` when you call dockscreen by its own name. Through the `docker` link, they are `docker dockscreen install` and `uninstall`. Called as dockscreen, every other command is docker's: `dockscreen version` is `docker version`.
+
+`docker version`, without `--format`, starts with a section of dockscreen's own: its version, and the docker it wraps. With `--format`, the output is docker's alone, for scripts that read it.
 
 dockscreen checks only commands that go through the wrapper. Scripts, IDEs and anything else that talks to the docker socket directly bypass it.
 
