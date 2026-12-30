@@ -359,8 +359,15 @@ def test_dockscreen_version_says_that_dockscreen_wraps_docker_and_hands_nothing_
     assert {"strict-screen", "allow-me", "allow-bridge", "image-repos"} <= set(said["features"])
 
 
+@pytest.mark.parametrize("option", [["--format", "json"], ["--format=json"]])
+def test_dockscreen_version_takes_format_json_as_the_audits_do(capsys, option):
+    assert dispatch(["dockscreen", "version", *option]) == (0, [])
+    assert json.loads(capsys.readouterr().out)["name"] == "dockscreen"
+
+
 @pytest.mark.parametrize("argv, status", [
     (["dockscreen"], 2), (["dockscreen", "versions"], 2), (["dockscreen", "version", "--yaml"], 2),
+    (["dockscreen", "version", "--format", "yaml"], 2), (["dockscreen", "version", "--json", "--json"], 2),
     (["dockscreen", "install", "a", "b"], 2), (["dockscreen", "uninstall", "--force"], 2),
     (["--strict-screen", "dockscreen", "version"], 1), (["--allow-me", "dockscreen", "version"], 1)])
 def test_dockscreen_refuses_what_it_does_not_know(argv, status):

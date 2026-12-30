@@ -45,6 +45,10 @@ FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network
             "egress-filter-setting", "privileged-ports", "install", "audit-json",
             "report-file")
 JSON_OPTION = "--json"
+# What version takes for JSON: --format json, as the audits take it, and --json, which callers use already
+FORMAT_JSON = f"{commandline.FORMAT_OPTION} {commandline.JSON_FORMAT}"
+JSON_ARGS = ([JSON_OPTION], [commandline.FORMAT_OPTION, commandline.JSON_FORMAT],
+             [f"{commandline.FORMAT_OPTION}={commandline.JSON_FORMAT}"])
 VERSION = "version"
 INSTALL = "install"
 UNINSTALL = "uninstall"
@@ -52,8 +56,8 @@ UNINSTALL = "uninstall"
 # (CommandEntry.direct_commands): `dockscreen install` is `docker dockscreen install`. version is not one:
 # `dockscreen version` is docker's.
 DIRECT_COMMANDS = frozenset({INSTALL, UNINSTALL})
-USAGES = (f"dockscreen dockscreen {VERSION} [{JSON_OPTION}]", f"dockscreen {INSTALL} [DIRECTORY]",
-          f"dockscreen {UNINSTALL} [DIRECTORY]")
+USAGES = (f"dockscreen dockscreen {VERSION} [{FORMAT_JSON} | {JSON_OPTION}]",
+          f"dockscreen {INSTALL} [DIRECTORY]", f"dockscreen {UNINSTALL} [DIRECTORY]")
 INSTALL_NOTES = (
     "A shell that has run docker before may still remember the real one: run `hash -r`, or open a new shell.",
     ("Programs that run with another PATH, such as sudo, cron, systemd units and IDEs, still run the real "
@@ -70,8 +74,8 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     """
     assert parent_cli.cmd == "dockscreen"
     args = list(parent_cli.args)
-    if args in ([VERSION], [VERSION, JSON_OPTION]):
-        return _print_version(JSON_OPTION in args)
+    if args[:1] == [VERSION] and (len(args) == 1 or args[1:] in JSON_ARGS):
+        return _print_version(len(args) > 1)
     if args[:1] in ([INSTALL], [UNINSTALL]) and len(args) <= 2 and not args[-1].startswith("-"):
         return _install(args[0], args[1] if len(args) == 2 else None, runtime)
     messages.print_notice("usage: " + "\n       ".join(USAGES))
@@ -158,9 +162,9 @@ def help(name: str) -> helptext.HelpTopic:
     return helptext.HelpTopic(
         "\n        ".join(USAGES),
         "Print dockscreen's version, or install dockscreen as docker",
-        ((f"{VERSION} prints dockscreen's version, and with {JSON_OPTION} the features it supports. The real "
-          "docker refuses this command, so a tool can run `docker dockscreen version` to find out whether "
-          "dockscreen wraps the docker it calls before it passes dockscreen's own options."),
+        ((f"{VERSION} prints dockscreen's version, and with {FORMAT_JSON} (or {JSON_OPTION}) the features it "
+          "supports. The real docker refuses this command, so a tool can run `docker dockscreen version` to "
+          "find out whether dockscreen wraps the docker it calls before it passes dockscreen's own options."),
          (f"{INSTALL} creates a symlink named docker to dockscreen, in DIRECTORY, by default the directory "
           "of the dockscreen on PATH, so that `docker` runs dockscreen. It refuses if DIRECTORY is not on "
           "PATH, if another docker comes before it on PATH, or if DIRECTORY has a docker that is not "

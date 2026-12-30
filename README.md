@@ -136,7 +136,7 @@ The restrictions imposed by docker-fw can be bypassed using `--network host`, or
 | `dockscreen compose harden [--standalone]` (also `fix`) | print a compose override with the defaults that hold wherever the project runs and the fixes for the problems that have a safe fix; the rest is listed as comments. With `--standalone`, the override is for plain docker compose: it also holds what follows from the config file and this host, and the squids and forwarders |
 | `dockscreen audit [--brief \| --format json] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
 | `dockscreen install [DIRECTORY]`, `dockscreen uninstall [DIRECTORY]` | create, or remove, a symlink named `docker` to dockscreen, so that `docker` runs dockscreen (see [Wrapping `docker`](#wrapping-docker)). Through that link they are `docker dockscreen install` and `docker dockscreen uninstall` |
-| `dockscreen dockscreen version [--json]` | print dockscreen's version, and with `--json` the features it supports (`strict-screen`, `allow-me`, `allow-bridge`, `image-repos`, ...). The real docker refuses this command, so a tool can run `docker dockscreen version` to find out whether dockscreen wraps its docker before it passes dockscreen's own options |
+| `dockscreen dockscreen version [--format json \| --json]` | print dockscreen's version, and with `--format json` (or `--json`) the features it supports (`strict-screen`, `allow-me`, `allow-bridge`, `image-repos`, ...). The real docker refuses this command, so a tool can run `docker dockscreen version` to find out whether dockscreen wraps its docker before it passes dockscreen's own options |
 
 ## Configuration
 
