@@ -42,7 +42,7 @@ from dockscreen.host import hostusers
 from dockscreen.model.image import ImageInspection, UserIdentity, section_hint
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import imageuser
+from dockscreen.policy import checks, imageuser
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice, NoticeSeverity
@@ -54,7 +54,7 @@ from dockscreen.util import commandline, ids
 
 PINNED_GROUP = SubstitutionGroup(
     "services {names}: user, image id and pull_policy: never fixed to what was checked, "
-    "in the generated file only")
+    "in the generated file only", check=checks.HARDENED_USER)
 USER_HELP = ("set user: on the service to choose one; the default user may not be able to use files and "
              "volumes set up for root")
 RESOLVE_HELP = "write the ids (uid:gid) in the project to skip the lookup"
@@ -120,7 +120,8 @@ class UserRules(IdRules):
           and origin becomes the decision's origin
         """
         image, match = inspection.image, self.section
-        notes = (Notice(match.problem, NoticeSeverity.WARNING),) if match.problem else ()
+        notes = (Notice(match.problem, NoticeSeverity.WARNING, check=checks.IMAGE_USER),) \
+            if match.problem else ()
         decision_fields: dict[str, Any] = {"section": match}
         if origin is not Origin.IMAGE:
             return UserDecision(origin, image, notes, **decision_fields)
@@ -131,7 +132,8 @@ class UserRules(IdRules):
         try:
             identity = imageuser.resolve(inspection.user, inspection.passwd, inspection.group)
         except ValueError as e:
-            return UserDecision(Origin.IMAGE, image, notes, (Finding(str(e)),), **decision_fields)
+            refusal = Finding(str(e), check=checks.IMAGE_USER)
+            return UserDecision(Origin.IMAGE, image, notes, (refusal,), **decision_fields)
         if identity.involves_root:
             return UserDecision(self.default_origin, image, notes, identity=identity, user=self.default_user,
                                 home="" if inspection.is_home_chosen else self.default_home,
@@ -139,7 +141,7 @@ class UserRules(IdRules):
                                 **decision_fields)
         problems = self.id_problems(identity.uid, identity.gid, identity.supplementary,
                                     has_mounts=inspection.reaches_host)
-        refusals = tuple(Finding(f"the image's {p}") for p in problems)
+        refusals = tuple(Finding(f"the image's {p}", check=checks.IMAGE_USER) for p in problems)
         return UserDecision(Origin.IMAGE, image, notes, refusals, identity,
                             user=(identity.uid, identity.gid), **decision_fields)
 
@@ -203,12 +205,14 @@ class UserRules(IdRules):
         args = (f"--user={user}",)
         if not decision.replaces_root:
             return CommandLinePatch.of([Amendment(args, Notice(
-                f"image {image} runs as {user}, passed to docker as numbers", NoticeSeverity.INFO))])
+                f"image {image} runs as {user}, passed to docker as numbers", NoticeSeverity.INFO,
+                check=checks.HARDENED_USER))])
         home = default_home(decision.pinned_user, decision.home)
         amendments = [Amendment(args, Notice(
             instead_of_root(decision), NoticeSeverity.WARNING,
             help=f"the default user replaces root; {CHOOSE_HINT}; files and volumes set up for root may not "
-            "be accessible to it" + (f", and its HOME is set to {home} unless you set it" if home else "")))]
+            "be accessible to it" + (f", and its HOME is set to {home} unless you set it" if home else ""),
+            check=checks.HARDENED_USER))]
         if home:
             amendments.append(Amendment(("-e", f"HOME={home}")))  # reported with the user
         return CommandLinePatch.of(amendments)
@@ -227,10 +231,10 @@ def image_finding(name: str, decision: UserDecision, config_file: str | None = N
     image = decision.image
     text = f"image {image.reference}: {'; '.join(r.text for r in decision.findings)}"
     if decision.has_failed:
-        return Finding(text, Verdict.FAILED, f"service {name}")
+        return Finding(text, Verdict.FAILED, f"service {name}", check=checks.IMAGE_USER)
     hint = section_hint(image.reference, config_file, image.is_built) if config_file else None
     return Finding(text, Verdict.REFUSED, f"service {name}",
-                   "set user: to choose one" + (f", or {hint}" if hint else ""))
+                   "set user: to choose one" + (f", or {hint}" if hint else ""), check=checks.IMAGE_USER)
 
 
 def _unknown_name_problem(kind: str, value: str) -> str:
@@ -264,7 +268,8 @@ def _user_substitutions(name: str, service: dict[str, Any], user: tuple[int, int
     user
     (default_home), unless the service sets HOME.
     """
-    notice = Notice(text, NoticeSeverity.WARNING, help=USER_HELP) if text else None
+    notice = Notice(text, NoticeSeverity.WARNING, help=USER_HELP, check=checks.HARDENED_USER) \
+        if text else None
     substitutions = [Substitution(name, "user", ids.format_user(user), notice, group=group, origin=origin)]
     if home := default_home(user, home):
         environment = {"HOME": home, **(service.get("environment") or {})}
@@ -298,7 +303,7 @@ def _pin(name: str, service: dict[str, Any], decision: UserDecision) -> list[Sub
 
 def _resolution_notice(message: str) -> Notice:
     """Returns the notice that reports message, which says that a name was resolved to ids."""
-    return Notice(message, NoticeSeverity.INFO, help=RESOLVE_HELP)
+    return Notice(message, NoticeSeverity.INFO, help=RESOLVE_HELP, check=checks.HARDENED_USER)
 
 
 def _with_resolved_user(hook: Any, accounts: hostusers.HostAccounts) -> Any:

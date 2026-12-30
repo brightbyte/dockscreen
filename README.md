@@ -130,11 +130,11 @@ The restrictions imposed by docker-fw can be bypassed using `--network host`, or
 
 | Command | |
 |---|---|
-| `dockscreen compose audit [--brief]` | run the checks and report, without starting anything (it pulls, but builds nothing) |
+| `dockscreen compose audit [--brief \| --format json]` | run the checks and report, without starting anything (it pulls, but builds nothing) |
 | `dockscreen compose forward [--address ADDRESS] [SERVICE...]` | forward the TCP ports the services publish from 127.0.0.1 (or ADDRESS) to their containers, until interrupted; for ports that internal networks do not publish |
 | `dockscreen compose list-ports [SERVICE...]` | list where this host reaches the ports the services publish, as docker has them now: the address docker bound for the service or for the forwarder that publishes it, or the container's own address for a port that nothing publishes |
 | `dockscreen compose harden [--standalone]` (also `fix`) | print a compose override with the defaults that hold wherever the project runs and the fixes for the problems that have a safe fix; the rest is listed as comments. With `--standalone`, the override is for plain docker compose: it also holds what follows from the config file and this host, and the squids and forwarders |
-| `dockscreen audit [--brief] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
+| `dockscreen audit [--brief \| --format json] [run options] IMAGE [COMMAND]` | report the outcome of `dockscreen run` with the same arguments, without starting anything (see [Images](#images)) |
 | `dockscreen install [DIRECTORY]`, `dockscreen uninstall [DIRECTORY]` | create, or remove, a symlink named `docker` to dockscreen, so that `docker` runs dockscreen (see [Wrapping `docker`](#wrapping-docker)). Through that link they are `docker dockscreen install` and `docker dockscreen uninstall` |
 | `dockscreen dockscreen version [--json]` | print dockscreen's version, and with `--json` the features it supports (`strict-screen`, `allow-me`, `allow-bridge`, `image-repos`, ...). The real docker refuses this command, so a tool can run `docker dockscreen version` to find out whether dockscreen wraps its docker before it passes dockscreen's own options |
 
@@ -230,6 +230,8 @@ Both audits, `dockscreen audit` and `dockscreen compose audit`, end with one of 
 Exit status 2 means the audit was called wrongly. The report ends with the verdict: ✔ audit passed, ⊖ denied by audit or ✘ audit failed. Each item in the report starts with a dot, ●. The dot is green when the item is accepted as it is, yellow when it is allowed but changed by dockscreen or worth a look, and red when it is refused or not checked. ⓘ marks a hint. The colours come from the terminal, as in docker's own output, so they show in any font. Piped output and `NO_COLOR` get the symbols without colour.
 
 `--brief` prints only the verdict, in one line, such as `✔ audit passed` or `⊖ denied by audit: privileged is not allowed (+2 more)`. Output from docker itself, such as pull progress, still appears.
+
+`--format json` prints the findings and notices as JSON, in the structure of [Dockle](https://github.com/goodwithtech/dockle)'s JSON output, and nothing else on stdout. Each finding and notice has a stable code, such as `DKS-SVC-PRIVILEGED`; [docs/checks.md](docs/checks.md) lists them and describes the output.
 
 Images that start as root and drop privileges themselves, such as postgres or redis, usually need `--user`, `user:` or a `user` in their image section of the config file.
 

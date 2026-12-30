@@ -10,6 +10,7 @@ from dockscreen.commands.docker import DOCKER_OPTS_WITH_VALUE, DockerCommand
 from dockscreen.host import config
 from dockscreen.host.docker import DockerNotFoundError
 from dockscreen.host.runtime import load_runtime
+from dockscreen.policy import checks
 from dockscreen.policy.report import Report
 from dockscreen.util import commandline, messages
 
@@ -32,7 +33,7 @@ def main(argv: Sequence[str] | None = None, program: str | None = None) -> int:
         # a config file that cannot be trusted stops everything, before any docker runs
         return DockerCommand(cli, load_runtime(), is_direct).dispatch()
     except config.ConfigError as e:
-        return Report.refusal(f"config file {e}").show()
+        return Report.refusal(f"config file {e}", checks.CONFIG_FILE).show()
     except DockerNotFoundError as e:
         messages.print_notice(e)
         return 1

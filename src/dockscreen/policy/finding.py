@@ -14,10 +14,12 @@ is left for usage errors.
 
 import enum
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from dockscreen.host.docker import DockerError
 from dockscreen.model.origin import Origin
+from dockscreen.policy import checks
+from dockscreen.policy.checks import Check
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.util import messages
 
@@ -47,6 +49,8 @@ class Finding:
     - subject: what it is about ("service web"), or None
     - help: what to do about it, shown only in helpful mode (messages.set_helpful), or None
     - docker_error: the failure of docker that this finding reports, or None
+    - check: the check that it comes from (checks.CATALOG), or None; it does not count for equality, so
+      that a finding equals the same statement made anywhere
     """
 
     text: str
@@ -54,6 +58,7 @@ class Finding:
     subject: str | None = None
     help: str | None = None
     docker_error: DockerError | None = None
+    check: Check | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if self.verdict is Verdict.PASSED:
@@ -78,23 +83,25 @@ class Finding:
         return self.docker_error.output if self.docker_error else None
 
     @staticmethod
-    def of(reason: object, verdict: Verdict | None = None, subject: str | None = None) -> "Finding":
-        """Returns reason as a finding with verdict, about subject. The finding keeps the help and the docker
-        error of reason.
+    def of(reason: object, verdict: Verdict | None = None, subject: str | None = None,
+           check: Check | None = None) -> "Finding":
+        """Returns reason as a finding with verdict, about subject, from check. The finding keeps the help and
+        the docker error of reason.
 
         Parameters:
         - reason: a text, an error, or a Finding, whose own subject becomes part of the text
         - verdict: the verdict; if None, the verdict of reason if it is a Finding, else REFUSED
         - subject: what it is about ("service web"); None to keep the subject of reason if it is a Finding,
           or for no subject
+        - check: the check it comes from; if None, the check of reason if it is a Finding
         """
         if verdict is None:
             verdict = reason.verdict if isinstance(reason, Finding) else Verdict.REFUSED
         if isinstance(reason, Finding):
-            docker_error = reason.docker_error
+            docker_error, check = reason.docker_error, check or reason.check
         else:
             docker_error = reason if isinstance(reason, DockerError) else None
-        return Finding(str(reason), verdict, subject, messages.help_of(reason), docker_error)
+        return Finding(str(reason), verdict, subject, messages.help_of(reason), docker_error, check)
 
     def with_text(self, text: str) -> "Finding":
         """Returns a copy of this finding with text as its text, after the same subject."""
@@ -110,12 +117,17 @@ class Finding:
         """
         return Finding.of(self, subject=subject)
 
+    def with_check(self, check: Check) -> "Finding":
+        """Returns a copy of this finding from check."""
+        return replace(self, check=check)
+
 
 # A check of the policy returns a list of these: findings, and notices for problems with a trusted value.
 ReportEntry = Finding | Notice
 
 
-def failure_of(error: BaseException, subject: str | None = None, help: str | None = None) -> Finding:
+def failure_of(error: BaseException, subject: str | None = None, help: str | None = None,
+               check: Check | None = None) -> Finding:
     """Returns the failure to look that error reports, as a finding about subject, with help. Both are
     optional. If error is a DockerError, the finding keeps it, and its output follows the finding.
 
@@ -123,8 +135,11 @@ def failure_of(error: BaseException, subject: str | None = None, help: str | Non
     - error: the error
     - subject: what it is about; None for no subject
     - help: what to do about it; None for no help
+    - check: the check it comes from; None for DOCKER_FAILURE if error is a DockerError, else READ_FAILURE
     """
-    return Finding.of(error, Verdict.FAILED, subject).with_help(help)
+    if check is None:
+        check = checks.DOCKER_FAILURE if isinstance(error, DockerError) else checks.READ_FAILURE
+    return Finding.of(error, Verdict.FAILED, subject, check).with_help(help)
 
 
 def with_subject(entries: Iterable[ReportEntry], subject: str) -> list[ReportEntry]:
@@ -134,18 +149,22 @@ def with_subject(entries: Iterable[ReportEntry], subject: str) -> list[ReportEnt
     return [f.with_subject(subject) for f in entries]
 
 
-def refusals(reasons: Iterable[object], subject: str | None = None) -> list[Finding]:
-    """Returns each of reasons as a refusal (Finding.of), about subject if given."""
-    return [Finding.of(r, Verdict.REFUSED, subject) for r in reasons]
+def refusals(reasons: Iterable[object], subject: str | None = None, check: Check | None = None
+             ) -> list[Finding]:
+    """Returns each of reasons as a refusal (Finding.of), about subject if given, from check if given."""
+    return [Finding.of(r, Verdict.REFUSED, subject, check) for r in reasons]
 
 
-def failures(reasons: Iterable[object], subject: str | None = None) -> list[Finding]:
-    """Returns each of reasons as a failure to look (Finding.of), about subject if given."""
-    return [Finding.of(r, Verdict.FAILED, subject) for r in reasons]
+def failures(reasons: Iterable[object], subject: str | None = None, check: Check | None = None
+             ) -> list[Finding]:
+    """Returns each of reasons as a failure to look (Finding.of), about subject if given, from check if
+    given.
+    """
+    return [Finding.of(r, Verdict.FAILED, subject, check) for r in reasons]
 
 
-def judge(reasons: Iterable[object], origin: Origin, trust: Iterable[Origin], subject: str | None = None
-           ) -> list[ReportEntry]:
+def judge(reasons: Iterable[object], origin: Origin, trust: Iterable[Origin], subject: str | None = None,
+          check: Check | None = None) -> list[ReportEntry]:
     """Returns each of reasons as a refusal. The reasons are the policy's objections to a value from origin.
     If origin is in trust, the policy takes its values as given, and each reason becomes a warning instead.
 
@@ -154,7 +173,8 @@ def judge(reasons: Iterable[object], origin: Origin, trust: Iterable[Origin], su
     - origin: where the value comes from
     - trust: the origins whose values are taken as given
     - subject: what they are about; None for no subject
+    - check: the check they come from; None for none
     """
     if origin in trust:
-        return [Notice(str(r), NoticeSeverity.WARNING, subject, messages.help_of(r)) for r in reasons]
-    return [*refusals(reasons, subject)]
+        return [Notice(str(r), NoticeSeverity.WARNING, subject, messages.help_of(r), check) for r in reasons]
+    return [*refusals(reasons, subject, check)]

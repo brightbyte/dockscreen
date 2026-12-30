@@ -25,7 +25,7 @@ from dockscreen.host.docker import DockerNotFoundError, is_remote
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.container import Container
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
-from dockscreen.policy import finding, hardening, userdecisionview
+from dockscreen.policy import checks, finding, hardening, userdecisionview
 from dockscreen.policy.commandlinepatch import CommandLinePatch
 from dockscreen.policy.finding import Finding, ReportEntry
 from dockscreen.policy.notice import Notice, NoticeSeverity
@@ -38,7 +38,7 @@ from dockscreen.screen.screener import Screener
 from dockscreen.util import commandline, ids, messages
 from dockscreen.util.messages import printable_text
 
-AUDIT_USAGE = ("usage: dockscreen [--strict-screen] audit [--brief] [docker run options] "
+AUDIT_USAGE = ("usage: dockscreen [--strict-screen] audit [--brief | --format json] [docker run options] "
                "IMAGE [COMMAND]")
 
 
@@ -60,7 +60,8 @@ def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     try:
         user_report, run_args = _read_command_line(parent_cli.lead_args, parent_cli.args, screener)
     except runargs.ParseError as e:
-        refusal = Finding(f"cannot read the command line: {e}", help="use the real docker for this one")
+        refusal = Finding(f"cannot read the command line: {e}", help="use the real docker for this one",
+                          check=checks.READ_FAILURE)
         Report.of([refusal]).show_screening()
         return 1
     if run_args is None:
@@ -137,7 +138,8 @@ def _create_and_check(screener: Screener, run_args: runargs.RunArgs[str], change
     """
     code, creation_result = containerscreening.create(screener, run_args, changes, first_decision)
     if creation_result is None:  # docker said why
-        Report.failure(f"docker could not create a container for {run_args.image}").show_screening()
+        Report.failure(f"docker could not create a container for {run_args.image}",
+                       checks.DOCKER_FAILURE).show_screening()
         return code
     container, decision = creation_result
     if decision.forbids_running:
@@ -154,7 +156,8 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
     the container. Returns the verdict as the exit status. The status is 1 if `run` would refuse; under
     --strict-screen, it is also 1 if the command line asks for something that a project or an image may not
     have. It is 3 if the audit failed to get that far, and 2 if the arguments cannot be read. With --brief,
-    given before the image, this prints only the verdict, in one line.
+    given before the image, this prints only the verdict, in one line; with --format json, the findings and
+    notices as JSON (policy.jsonreport), and nothing else on stdout.
 
     Parameters:
     - parent_cli: the docker command line, with `audit` as its command
@@ -166,8 +169,14 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         messages.print_notice("Run 'dockscreen audit --help' for more.")
         return 2
 
-    line = parent_cli.subcommand(runargs.VALUE_OPTIONS, {commandline.BRIEF_OPTION})
+    line = parent_cli.subcommand(runargs.VALUE_OPTIONS, {commandline.BRIEF_OPTION},
+                                 own_value_opts={commandline.FORMAT_OPTION})
     is_brief, args = line.has_own(commandline.BRIEF_OPTION), line.argv
+    output_format = line.own_values.get(commandline.FORMAT_OPTION)
+    if output_format not in (None, commandline.JSON_FORMAT) or (is_brief and output_format):
+        messages.print_notice(AUDIT_USAGE)
+        return 2
+    is_json = output_format == commandline.JSON_FORMAT
     screener = Screener(runtime)
     try:
         user_report, run_args = _read_command_line(parent_cli.lead_args, args, screener)
@@ -175,9 +184,14 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         messages.print_notice(e)
         messages.print_notice(AUDIT_USAGE)
         return 2
+    image = run_args.image if run_args else None
+
+    def show(report: Report, preceding: Sequence[ReportEntry] = ()) -> int:
+        return report.show_json("image", image, preceding) if is_json else report.show(is_brief)
+
     if run_args is None:
-        return user_report.show(is_brief)
-    if not is_brief:
+        return show(user_report)
+    if not is_brief and not is_json:
         for message in user_report.notices:
             messages.print_notice(message)
 
@@ -185,10 +199,10 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
         default_patch = hardening.container_defaults() + containerscreening.proxy_patch(screener, run_args)
         _, creation_result = containerscreening.create(screener, run_args, default_patch)
     except DockerNotFoundError as e:
-        return Report.failure(str(e)).show(is_brief)
+        return show(Report.failure(e), user_report.notices)
     if creation_result is None:
         reason = f"docker could not create a container for {run_args.image}"
-        return Report.failure(reason).show(is_brief)
+        return show(Report.failure(reason, checks.DOCKER_FAILURE), user_report.notices)
     container, decision = creation_result
     try:
         trust = STRICT_ORIGINS if line.is_strict else TRUSTED_ORIGINS
@@ -198,6 +212,11 @@ def audit(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:
 
     refusals = explain(decision, screener.runtime.config_file)
     outcome = Report.of([*refusals, *findings])
+    if is_json:
+        notes = [Notice(f"note: {note}", NoticeSeverity.WARNING, check=checks.IMAGE_USER)
+                 for note in decision.notices]
+        report = Report.of([*refusals, *finding.with_subject(findings, "command line")])
+        return report.show_json("image", image, [*user_report.notices, *notes])
     if is_brief:
         messages.print_line(outcome.brief_line, should_indent=False)
     else:
@@ -219,7 +238,7 @@ def _report_decision(screener: Screener, image: str, decision: UserDecision) -> 
         outcome = userdecisionview.outcome(decision, screener.local_accounts)
         messages.print_line(messages.Message(dot, f"image {name}: {outcome}"))
         for note in decision.notices:
-            messages.print_line(Notice(f"note: {note}", NoticeSeverity.WARNING))
+            messages.print_line(Notice(f"note: {note}", NoticeSeverity.WARNING, check=checks.IMAGE_USER))
     if decision.forbids_running:
         if not decision.has_failed:
             messages.print_line(messages.Message(messages.HINT, userrules.CHOOSE_HINT))
@@ -252,7 +271,8 @@ def help(name: str) -> helptext.HelpTopic:
     """
     if name == "audit":
         return helptext.HelpTopic(
-            f"dockscreen [{commandline.STRICT_SCREEN_OPTION}] audit [{commandline.BRIEF_OPTION}] "
+            f"dockscreen [{commandline.STRICT_SCREEN_OPTION}] audit [{commandline.BRIEF_OPTION} | "
+            f"{commandline.FORMAT_OPTION} {commandline.JSON_FORMAT}] "
             "[RUN OPTIONS] IMAGE [COMMAND] [ARG...]",
             "Report the outcome of run with the same arguments, without starting anything",
             (("dockscreen creates the container as run would, pulling the image if run would. It then judges "
@@ -260,7 +280,7 @@ def help(name: str) -> helptext.HelpTopic:
               "project or an image may not make; run allows them, because the command line is trusted."),
              ("Exit status: 0 audit passed, 1 denied by audit, 2 usage error, 3 audit failed (no docker, the "
               "image could not be pulled or created).")),
-            (helptext.BRIEF_HELP,
+            (helptext.BRIEF_HELP, helptext.FORMAT_HELP,
              helptext.HelpOption(commandline.STRICT_SCREEN_OPTION,
                                  "(before audit) Also deny the command line's requests"),
              *helptext.USER_OPTIONS),

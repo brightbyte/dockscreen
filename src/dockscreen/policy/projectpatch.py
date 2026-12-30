@@ -46,6 +46,7 @@ REMOVED = object()
 
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
+from dockscreen.policy.checks import Check
 from dockscreen.policy.notice import Notice, NoticeSeverity
 
 
@@ -56,9 +57,11 @@ class SubstitutionGroup(NamedTuple):
     Attributes:
     - text: the line, with `{names}` where the names of the services or networks go
     - help: the advice on the next step, or None
+    - check: the check that the change comes from (checks.CATALOG), or None
     """
     text: str
     help: str | None = None
+    check: Check | None = None
 
 
 class Substitution(NamedTuple):
@@ -181,7 +184,7 @@ class ProjectPatch:
             if s.group:
                 names_by_group.setdefault(s.group, []).append(s.name)
         return [Notice(group.text.format(names=", ".join(dict.fromkeys(names))), NoticeSeverity.INFO,
-                       help=group.help)
+                       help=group.help, check=group.check)
                 for group, names in names_by_group.items()]
 
 

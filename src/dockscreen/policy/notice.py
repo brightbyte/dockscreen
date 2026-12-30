@@ -6,8 +6,9 @@ A notice is info if the change it reports rarely affects anything, and a warning
 """
 
 import enum
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
+from dockscreen.policy.checks import Check
 from dockscreen.util import messages
 
 
@@ -36,12 +37,15 @@ class Notice:
     - severity: how much it matters
     - subject: what it is about ("service web"), or None
     - help: what to do about it, shown only in helpful mode (messages.set_helpful), or None
+    - check: the check that it comes from (checks.CATALOG), or None; it does not count for equality, so
+      that a notice equals the same statement made anywhere
     """
 
     text: str
     severity: NoticeSeverity = NoticeSeverity.INFO
     subject: str | None = None
     help: str | None = None
+    check: Check | None = field(default=None, compare=False)
 
     def __str__(self) -> str:
         return f"{self.subject}: {self.text}" if self.subject else self.text
@@ -63,6 +67,10 @@ class Notice:
     def with_help(self, help: str | None) -> "Notice":
         """Returns a copy of this notice with help as what to do about it; None for no help."""
         return replace(self, help=help)
+
+    def with_check(self, check: Check) -> "Notice":
+        """Returns a copy of this notice from check."""
+        return replace(self, check=check)
 
     def with_subject(self, subject: str) -> "Notice":
         """Returns a copy of this notice about subject. This notice's own subject becomes part of the text."""

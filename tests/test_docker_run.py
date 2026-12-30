@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fakes import FakeDocker, docker_line, make_runtime
 
@@ -578,3 +580,28 @@ def test_audit_does_not_point_out_a_user_the_config_file_sets_for_the_image(caps
                         info_extra=BIND)  # with mounts, 900 is only allowed because the config says so
     assert audited_with(docker, settings, "--user", "900:900", "-v", "/p:/p", "img") == 0
     assert "command line: user" not in capsys.readouterr().out
+
+
+def test_audit_as_json_names_the_image_and_the_check_of_each_refusal(capsys):
+    assert audited(FakeDocker(image_user="web"), "--format", "json", "img") == 1
+
+    output = json.loads(capsys.readouterr().out)
+    assert (output["image"], output["verdict"]) == ("img", "refused")
+    assert [detail["code"] for detail in output["details"]] == ["DKS-IMG-USER"]
+    assert output["details"][0]["alerts"][0].startswith("the image's uid 1000 exists on this host")
+
+
+def test_audit_as_json_points_out_the_command_lines_requests_by_their_service_key(capsys):
+    host = {"Privileged": True, "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges:true"]}
+    docker = FakeDocker(image_user="nobody", info_extra={"HostConfig": host})
+
+    assert audited(docker, "--format=json", "--privileged", "img") == 0
+
+    details = json.loads(capsys.readouterr().out)["details"]
+    assert {"code": "DKS-SVC-PRIVILEGED", "title": "Do not use privileged", "level": "WARN",
+            "alerts": ["command line: privileged is not allowed"]} in details
+
+
+@pytest.mark.parametrize("args", [["--format", "yaml", "img"], ["--brief", "--format", "json", "img"]])
+def test_audit_takes_json_as_its_only_format_and_not_with_brief(capsys, args):
+    assert audited(FakeDocker(image_user="app"), *args) == 2

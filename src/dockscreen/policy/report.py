@@ -9,6 +9,8 @@ build a report from findings. The methods Report.show and Report.show_screening 
 from collections.abc import Iterable
 from typing import NamedTuple, Self
 
+from dockscreen.policy import jsonreport
+from dockscreen.policy.checks import Check
 from dockscreen.policy.finding import Finding, ReportEntry, Verdict, failure_of
 from dockscreen.policy.notice import Notice
 from dockscreen.util import messages
@@ -43,20 +45,22 @@ class Report(NamedTuple):
                    tuple(r for r in entries if isinstance(r, Finding)))
 
     @classmethod
-    def refusal(cls, reason: object) -> Self:
-        """Returns the report of a single refusal (Finding.of)."""
-        return cls((), (Finding.of(reason, Verdict.REFUSED),))
+    def refusal(cls, reason: object, check: Check | None = None) -> Self:
+        """Returns the report of a single refusal (Finding.of), from check if given."""
+        return cls((), (Finding.of(reason, Verdict.REFUSED, check=check),))
 
     @classmethod
-    def failure(cls, reason: object) -> Self:
+    def failure(cls, reason: object, check: Check | None = None) -> Self:
         """Returns the report of a single failure to look.
 
         Parameters:
         - reason: an error (failure_of), or a text
+        - check: the check it comes from; None for the one that failure_of chooses for an error, or for
+          none
         """
         if isinstance(reason, BaseException):
-            return cls((), (failure_of(reason),))
-        return cls((), (Finding.of(reason, Verdict.FAILED),))
+            return cls((), (failure_of(reason, check=check),))
+        return cls((), (Finding.of(reason, Verdict.FAILED, check=check),))
 
     def with_more_findings(self, extra_entries: Iterable[ReportEntry]) -> Self:
         """Returns a report with the entries of this report, followed by extra_entries."""
@@ -109,6 +113,19 @@ class Report(NamedTuple):
                 flat_finding = flat_finding.with_text(f"refusing: {flat_finding}")
             messages.print_notice(flat_finding)
         messages.print_notice(self.closing_line)
+        return int(self.verdict)
+
+    def show_json(self, target_key: str, target: str | None, preceding: Iterable[ReportEntry] = ()) -> int:
+        """Prints the report as JSON on stdout (jsonreport), after the entries of preceding, and returns its
+        verdict's int value as the exit status.
+
+        Parameters:
+        - target_key: what was audited: "image" or "project"
+        - target: the image or the project's name; None if it is not known
+        - preceding: findings and notices that the audit reported before this report's
+        """
+        entries = [*preceding, *self.notices, *self.findings]
+        print(jsonreport.render(entries, self.verdict, target_key, target))
         return int(self.verdict)
 
     def show_screening(self) -> bool:

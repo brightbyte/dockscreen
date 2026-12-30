@@ -24,6 +24,7 @@ from typing import Any, NamedTuple, Self
 from dockscreen.model import networking
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.project import DeclaredNetwork, Project
+from dockscreen.policy import checks
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution
 
@@ -146,7 +147,7 @@ def _pinned_subnet(declared_network: DeclaredNetwork, space: AddressSpace,
     text = (f"{how}, {subnet}, so that its services reach the host at {gateway} "
             f"for {HOST_GATEWAY} in extra_hosts")
     config_entry = {"subnet": str(subnet), "gateway": str(gateway)}
-    notice = Notice(text, NoticeSeverity.INFO)
+    notice = Notice(text, NoticeSeverity.INFO, check=checks.HOST_GATEWAY)
     substitution = Substitution(declared_network.key, "ipam", {**ipam, "config": [config_entry]}, notice,
                                 section="networks")
     return substitution, gateway
@@ -176,7 +177,7 @@ def _mapping(name: str, extra_hosts: Any, key: str, gateway: IPv4Address) -> Sub
     text = (f"{', '.join(hosts)} resolves to {gateway}, the host's address on internal network {key}, "
             f"not to {HOST_GATEWAY}, which cannot be reached from there")
     return Substitution(name, "extra_hosts", _with_gateway(extra_hosts, str(gateway)),
-                        Notice(text, NoticeSeverity.INFO))
+                        Notice(text, NoticeSeverity.INFO, check=checks.HOST_GATEWAY))
 
 
 def _maps_host_gateway(extra_hosts: Any) -> bool:

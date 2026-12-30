@@ -53,6 +53,9 @@ SKIP_SCREENING_WARNINGS = (f"{SKIP_SCREENING_OPTION} given: screening is disable
 HELPFUL_OPTION = "--helpful"
 VERBOSE_OPTION = "--verbose"
 BRIEF_OPTION = "--brief"
+# After `audit`: --format json prints the outcome as JSON (policy.jsonreport)
+FORMAT_OPTION = "--format"
+JSON_FORMAT = "json"
 # dockscreen's own options before the docker command
 OWN_OPTIONS = frozenset({SKIP_SCREENING_OPTION, ALLOW_ME_OPTION, ALLOW_BRIDGE_OPTION, STRICT_SCREEN_OPTION,
                          HELPFUL_OPTION, VERBOSE_OPTION})

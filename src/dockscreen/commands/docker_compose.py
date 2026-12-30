@@ -24,6 +24,7 @@ from dockscreen.commands import (
 )
 from dockscreen.host import shellenv
 from dockscreen.host.runtime import Runtime
+from dockscreen.policy import checks
 from dockscreen.policy.report import Report
 from dockscreen.util import commandline, messages
 
@@ -144,10 +145,10 @@ class ComposeCommand:
         entry = COMMANDS.get(subcommand or "", PASSTHROUGH)
         if cli.is_strict and not entry.strict_names:
             # refused, not ignored: a user who asks for strict screening must not get the lenient kind
-            return Report.refusal(STRICT_REFUSAL).show()
+            return Report.refusal(STRICT_REFUSAL, checks.USAGE).show()
         refusal = ownoptions.value_refusal(cli, entry.own_value_options, NAMES_BY_VALUE_OPTION)
         if refusal is not None:
-            return Report.refusal(refusal).show()
+            return Report.refusal(refusal, checks.USAGE).show()
         return entry.gate(cli, runtime)
 
     def _help_request(self) -> str | None:

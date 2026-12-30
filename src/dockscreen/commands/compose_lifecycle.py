@@ -13,6 +13,7 @@ go with the project's own.
 
 from dockscreen.host.docker import DockerError
 from dockscreen.host.runtime import Runtime
+from dockscreen.policy import checks
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.report import Report
 from dockscreen.screen import inspect, projectscreening
@@ -21,7 +22,7 @@ from dockscreen.util import commandline, messages
 UNLOADED_NOTICE = Notice(
     "the project does not load: compose runs with its own files, without the squids and forwarders that "
     "dockscreen added, and leaves them and their networks alone", NoticeSeverity.WARNING,
-    help="`docker ps` and `docker network ls` list them by the project's name")
+    help="`docker ps` and `docker network ls` list them by the project's name", check=checks.READ_FAILURE)
 
 
 def gate(parent_cli: commandline.CommandLine, runtime: Runtime) -> int:

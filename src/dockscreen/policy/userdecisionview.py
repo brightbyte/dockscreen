@@ -5,7 +5,7 @@ the reasons for a refusal, and the ways past a refusal.
 from dockscreen.host import hostusers
 from dockscreen.model.image import section_hint
 from dockscreen.model.origin import Origin
-from dockscreen.policy import imageuser
+from dockscreen.policy import checks, imageuser
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules import userrules
@@ -49,7 +49,8 @@ def root_default_notice(default_user: tuple[int, int]) -> Notice | None:
         default_user_text = ids.format_user(default_user)
         return Notice(f"the configured default user is {default_user_text}: images that would run as root "
                       "run as root",
-                      NoticeSeverity.WARNING, help="set default_user in the config file to change it")
+                      NoticeSeverity.WARNING, help="set default_user in the config file to change it",
+                      check=checks.HARDENED_USER)
     return None
 
 

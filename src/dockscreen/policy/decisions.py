@@ -9,7 +9,7 @@ from typing import NamedTuple, Self
 from dockscreen.host import hostusers
 from dockscreen.model.image import ImageInspection, UnseenImage
 from dockscreen.model.project import Project
-from dockscreen.policy import userdecisionview
+from dockscreen.policy import checks, userdecisionview
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
@@ -72,16 +72,19 @@ class Decisions(NamedTuple):
                 default_user = ids.format_user(self.policy.default_user)
                 text = (f"no user set and not started by default; dockscreen runs it as the default user "
                         f"({default_user}) if it is started")
-                lines.append(Notice(text, NoticeSeverity.WARNING, f"service {name}", USER_HELP))
+                lines.append(Notice(text, NoticeSeverity.WARNING, f"service {name}", USER_HELP,
+                                    checks.HARDENED_USER))
                 continue
             outcome = userdecisionview.outcome(decision, self.local_accounts)
             text = f"no user set; image {decision.image.reference} {outcome}"
             if decision.is_accepted:
                 lines.append(messages.Message(userdecisionview.dot(decision), f"service {name}: {text}"))
             elif decision.replaces_root and not decision.forbids_running:
-                lines.append(Notice(text, NoticeSeverity.WARNING, f"service {name}", USER_HELP))
+                lines.append(Notice(text, NoticeSeverity.WARNING, f"service {name}", USER_HELP,
+                                    checks.HARDENED_USER))
             for note in decision.notices:
-                lines.append(Notice(f"note: {note}", NoticeSeverity.WARNING, f"service {name}"))
+                lines.append(Notice(f"note: {note}", NoticeSeverity.WARNING, f"service {name}",
+                                    check=checks.IMAGE_USER))
         return [*lines, *self.changes.group_notices()]
 
     def notices(self) -> list[Notice]:

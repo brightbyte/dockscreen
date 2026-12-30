@@ -23,7 +23,7 @@ from collections.abc import Collection, Iterable
 from typing import Any, NamedTuple
 
 from dockscreen.model.project import Project
-from dockscreen.policy import ports
+from dockscreen.policy import checks, ports
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.ports import PortMapping
 
@@ -107,7 +107,8 @@ class Forwarders(NamedTuple):
             return []
         names = ", ".join(f"{route.mapping.service} {route.mapping}" for route in self.routes)
         return [Notice(f"ports {names} are published through a forwarder (networks "
-                       f"{', '.join(self.network_keys)})", NoticeSeverity.INFO)]
+                       f"{', '.join(self.network_keys)})", NoticeSeverity.INFO,
+                       check=checks.PORT_FORWARDING)]
 
 
 def forwarders(project: Project, made_internal: Collection[str]) -> Forwarders:

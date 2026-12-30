@@ -57,7 +57,16 @@ from dockscreen.host.runtime import Runtime
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.origin import STRICT_ORIGINS, TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import egressproxy, finding, hardening, hostgateway, policy, portforwarder, sections
+from dockscreen.policy import (
+    checks,
+    egressproxy,
+    finding,
+    hardening,
+    hostgateway,
+    policy,
+    portforwarder,
+    sections,
+)
 from dockscreen.policy.decisions import Decisions
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice
@@ -335,7 +344,8 @@ def acquire_and_decide(cleared_project: ClearedProject, screener: Screener, comm
     compose_command = command(project.definition)
     read_back_problem = _read_back_problem(compose_command, project.definition, screener.docker)
     if read_back_problem:
-        return screener.decide(project, None, [Finding(read_back_problem, Verdict.FAILED)])
+        failure = Finding(read_back_problem, Verdict.FAILED, check=checks.READ_FAILURE)
+        return screener.decide(project, None, [failure])
     service_images, failures = serviceinfo.prepare(compose_command, project, list(args), screener,
                                                    chosen_services, is_build_requested)
     return screener.decide(project, service_images, failures)
@@ -461,7 +471,8 @@ def _unusable_filter(hardened_project: Project, runtime: Runtime) -> list[Findin
         return []
     return [Finding(f"egress filter: squid config {problem}", Verdict.REFUSED,
                     help="fix the squid config that egress_filter names in the config file, or give "
-                         f"{commandline.ALLOW_BRIDGE_OPTION} to run without the filter")]
+                         f"{commandline.ALLOW_BRIDGE_OPTION} to run without the filter",
+                    check=checks.EGRESS_FILTER)]
 
 
 def _outside_networks(hardened_project: Project, runtime: Runtime) -> list[Finding]:
@@ -471,7 +482,7 @@ def _outside_networks(hardened_project: Project, runtime: Runtime) -> list[Findi
     if _egress_filter(hardened_project, runtime) is None:
         return []
     return [Finding(f"network {network.name!r} is external and not internal, so it could reach outside past "
-                    "the egress filter", Verdict.REFUSED)
+                    "the egress filter", Verdict.REFUSED, check=checks.EGRESS_FILTER)
             for network in hardened_project.networks
             if network.is_external and not _is_internal_on_daemon(network.name, runtime.docker)]
 

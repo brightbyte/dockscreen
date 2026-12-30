@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from dockscreen.host.docker import DockerError
 from dockscreen.host.runtime import Runtime
-from dockscreen.policy import ports, userdecisionview
+from dockscreen.policy import checks, ports, userdecisionview
 from dockscreen.policy.notice import Notice
 from dockscreen.policy.report import Report
 from dockscreen.screen import inspect, projectscreening, userargs
@@ -47,7 +47,7 @@ def check_and_run(global_args: list[str], sub: str, user_args: userargs.UserArgs
         Report.of(e.findings).show_screening()
         return 1
     except ValueError as e:
-        Report.refusal(str(e)).show_screening()
+        Report.refusal(str(e), checks.READ_FAILURE).show_screening()
         return 1
 
     screener = Screener(runtime)

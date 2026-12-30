@@ -36,11 +36,12 @@ from dockscreen.util import commandline, messages
 # - forward-ports: the port forwarders, and forward_ports in the config file
 # - publish-addresses: ports published on loopback by default, and publish_addresses in the config file
 # - privileged-ports: host ports below 1024 refused by default, and privileged_ports in the config file
+# - audit-json: `audit --format json` and `compose audit --format json`, with the codes of docs/checks.md
 # - install: `docker dockscreen install` and `uninstall`, which are `dockscreen install` and `uninstall` when
 #   dockscreen is called as dockscreen
 FEATURES = ("strict-screen", "allow-me", "allow-bridge", "image-repos", "network-modes", "allowed-networks",
             "allowed-users", "compose-as", "proxy", "forward-ports", "publish-addresses", "egress-filter",
-            "egress-filter-setting", "privileged-ports", "install")
+            "egress-filter-setting", "privileged-ports", "install", "audit-json")
 JSON_OPTION = "--json"
 VERSION = "version"
 INSTALL = "install"

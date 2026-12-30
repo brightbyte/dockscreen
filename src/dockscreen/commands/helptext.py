@@ -138,6 +138,9 @@ SCREENED_COMPOSE = (
 BUILD_RULES = (("Builds may not read outside the project, use the host network, run privileged or forward "
                 "your SSH agent."), VERDICT)
 BRIEF_HELP = HelpOption(commandline.BRIEF_OPTION, "Print only the verdict, in one line")
+FORMAT_HELP = HelpOption(commandline.FORMAT_OPTION,
+                         "Print the findings and notices as JSON, in the structure of Dockle's JSON output",
+                         value=commandline.JSON_FORMAT)
 
 
 def command_topic(name: str, function: Callable[..., object], aliases: Sequence[str] = (),

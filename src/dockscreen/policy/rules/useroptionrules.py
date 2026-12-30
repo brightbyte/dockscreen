@@ -11,6 +11,7 @@ resolve them to the `--user=uid:gid` that docker gets (resolve_user_options).
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from dockscreen.policy import checks
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules.base import RuleBase
@@ -81,7 +82,8 @@ class UserOptionRules(RuleBase):
                 resolutions[option] = Resolution(ids.format_user(option.account))
             elif option.flag == commandline.AS_OPTION and option.account:
                 uid, gid = option.account
-                notice = Notice(f"Resolving user {option.value} to uid {uid}, gid {gid}", NoticeSeverity.INFO)
+                notice = Notice(f"Resolving user {option.value} to uid {uid}, gid {gid}", NoticeSeverity.INFO,
+                                check=checks.HARDENED_USER)
                 resolutions[option] = Resolution(ids.format_user(option.account), notice)
         return resolutions
 
@@ -95,7 +97,8 @@ class UserOptionRules(RuleBase):
         if ids.parse_user(spec):
             return []
         hint = "; give the group too, as uid:gid" if ids.is_id(spec) else ""
-        return [Finding(f"--user takes numeric ids as uid:gid, not {spec!r}{hint}{USER_OPTION_ALTERNATIVES}")]
+        return [Finding(f"--user takes numeric ids as uid:gid, not {spec!r}{hint}{USER_OPTION_ALTERNATIVES}",
+                        check=checks.USER_OPTION)]
 
     def check_as_option(self, name: str, account: tuple[int, int] | None) -> list[Finding]:
         """Checks the name that --as gives, and the account of that name on this host. Returns a refusal
@@ -106,7 +109,9 @@ class UserOptionRules(RuleBase):
         - account: the (uid, gid) of the account of that name here; None if there is no such account
         """
         if not name or ":" in name or ids.is_id(name):
-            return [Finding(f"--as takes the name of a local user, not {name!r}; use --user for ids")]
+            return [Finding(f"--as takes the name of a local user, not {name!r}; use --user for ids",
+                            check=checks.USER_OPTION)]
         if account is None:
-            return [Finding(f"user {name!r} does not exist on this host; use --user with a numeric id")]
+            return [Finding(f"user {name!r} does not exist on this host; use --user with a numeric id",
+                            check=checks.USER_OPTION)]
         return []

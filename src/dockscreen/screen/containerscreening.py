@@ -30,7 +30,7 @@ from dockscreen.model.container import Container
 from dockscreen.model.image import Image
 from dockscreen.model.networking import DaemonNetwork, NetworkMode, NetworkModeKind
 from dockscreen.model.origin import STRICT_ORIGINS, Origin
-from dockscreen.policy import egressproxy, finding
+from dockscreen.policy import checks, egressproxy, finding
 from dockscreen.policy.commandlinepatch import CommandLinePatch
 from dockscreen.policy.finding import Finding, ReportEntry
 from dockscreen.policy.userdecision import UserDecision
@@ -103,7 +103,7 @@ def _verify_split(info: dict[str, Any], run_args: runargs.RunArgs[str]) -> list[
     misread_command = run_args.command and (config.get("Cmd") or []) != list(run_args.command)
     if misread_image or misread_command:
         return [Finding("could not reliably tell the image from the command line",
-                        help="use the real docker for this one")]
+                        help="use the real docker for this one", check=checks.READ_FAILURE)]
     return []
 
 
@@ -205,7 +205,7 @@ def check_existing(screener: Screener, ref: str, is_strict: bool) -> list[Report
             problems.append(Finding(
                 f"cannot change the user of an existing container; it would run as the "
                 f"image's user, not as {user_spec}", subject=ref,
-                help=f"recreate it with --user {user_spec}"))
+                help=f"recreate it with --user {user_spec}", check=checks.IMAGE_USER))
         else:
             problems += finding.with_subject(explain_existing(decision, screener.runtime.config_file), ref)
         if is_strict:
@@ -215,7 +215,7 @@ def check_existing(screener: Screener, ref: str, is_strict: bool) -> list[Report
             container = Container(info, None, user_origin)
             problems += finding.with_subject(strict_policy.check_container(container), ref)
     except (DockerError, ValueError, KeyError) as e:
-        problems.append(Finding(messages.with_output(e), subject=ref))
+        problems.append(Finding(messages.with_output(e), subject=ref, check=checks.DOCKER_FAILURE))
     return problems
 
 

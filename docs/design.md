@@ -378,6 +378,8 @@ The origins are as coarse as docker's view. Everything in `compose config` comes
 
 `docker run` re-creates the container with the decided user, and gives that user the same origin. A substitution that only adds to the project's list, or respells its value (a user name resolved to ids), names no origin; the key stays the project's.
 
+Every finding and notice names the check it comes from (`checks.Check`, in `checks.CATALOG`): a stable code and a title, for callers that read the outcome by code rather than by text, such as the JSON output of an audit (`jsonreport`, in Dockle's structure). The check is given where a rule's problems become findings, so a rule returns plain texts and its caller names the check: `Policy.check_service` names the check of the service key, `finding.judge` and `finding.refusals` take it. A check does not count for the equality of findings and notices. [docs/checks.md](checks.md) lists the codes.
+
 ### The policy (`policy`, `rules`)
 
 Every structure has its own key list, in the rules that judge it (`servicerules`, `projectrules`, `buildrules`): service, mount, build, volume, network, secret, deploy, develop, hooks and top level. A key is either harmless, so any value passes, or has a check function in `servicerules.SERVICE_CHECKS`.

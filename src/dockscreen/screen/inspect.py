@@ -21,7 +21,7 @@ from dockscreen.host.runtime import Runtime
 from dockscreen.model.networking import DaemonNetwork
 from dockscreen.model.project import PROJECT_LABEL, WORKING_DIR_LABEL, Project, ProjectLocation
 from dockscreen.model.settings import all_mount_dirs
-from dockscreen.policy import policy
+from dockscreen.policy import checks, policy
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.rules.base import is_inside
 from dockscreen.screen.screener import Screener
@@ -180,7 +180,7 @@ def name_lookup_failure(name: str, error: DockerError) -> Finding:
     - name: the project name
     - error: the error that docker gave
     """
-    return Finding.of(error, Verdict.FAILED).with_text(
+    return Finding.of(error, Verdict.FAILED, check=checks.DOCKER_FAILURE).with_text(
         f"cannot tell whether another project is called {name!r}: {error}")
 
 

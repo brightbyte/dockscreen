@@ -20,7 +20,7 @@ from dockscreen.host.docker import Docker, DockerError
 from dockscreen.model.image import Image, ImageInspection, UnseenImage
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import finding
+from dockscreen.policy import checks, finding
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.rules import buildrules
 from dockscreen.screen.screener import Screener
@@ -100,7 +100,8 @@ def _acquire(command: Sequence[str], config: dict[str, Any], started_services: C
     for subcommand, names in (("pull", services_to_pull), ("build", services_to_build)):
         # `--`: the names are the project's; the policy refuses those that start with `-` as well
         if names and docker.run_child([*command, subcommand, "--", *names]) != 0:
-            return finding.failures([f"docker compose {subcommand} {' '.join(names)} failed"])
+            return finding.failures([f"docker compose {subcommand} {' '.join(names)} failed"],
+                                    check=checks.DOCKER_FAILURE)
     return []
 
 
@@ -113,7 +114,7 @@ def _unbuilt_refusal(names: Sequence[str]) -> Finding:
                else f"services {', '.join(names)} need to build their images")
     text = (f"{subject}, and {buildrules.UNCHECKED_BUILD_REASON}: review it, then run "
             f"`docker compose build {joined}`, or pass --build")
-    return Finding(text, Verdict.REFUSED, help=buildrules.BUILD_REVIEW_HELP)
+    return Finding(text, Verdict.REFUSED, help=buildrules.BUILD_REVIEW_HELP, check=checks.IMAGE_BUILD)
 
 
 def _image_exists(docker: Docker, image: str) -> bool:

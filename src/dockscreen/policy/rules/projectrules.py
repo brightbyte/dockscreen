@@ -9,7 +9,7 @@ from typing import Any
 
 from dockscreen.model.mounts import BIND_FLAGS, mount_flags
 from dockscreen.model.project import DeclaredNetwork, ProjectLocation
-from dockscreen.policy import egressproxy, finding, portforwarder
+from dockscreen.policy import checks, egressproxy, finding, portforwarder
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules.base import (
@@ -161,7 +161,8 @@ class ProjectRules(RuleBase):
         problems = []
         for kind in ("secrets", "configs"):
             for key, item in (config.get(kind) or {}).items():
-                problems += finding.refusals(self._check_file_source(item, directory), f"{kind} {key}")
+                problems += finding.refusals(self._check_file_source(item, directory), f"{kind} {key}",
+                                             checks.FILE_SOURCE)
         return problems
 
     def _check_file_source(self, item: dict[str, Any] | None, directory: str) -> list[str]:
@@ -190,7 +191,7 @@ class ProjectRules(RuleBase):
         """Checks the daemon that a command talks to. Returns a refusal if the daemon may not be this host's
         own (is_remote), because the checks compare ids and paths with this host's.
         """
-        return [Finding(REMOTE_MESSAGE)] if is_remote else []
+        return [Finding(REMOTE_MESSAGE, check=checks.DAEMON)] if is_remote else []
 
     def check_location(self, location: ProjectLocation) -> list[Finding]:
         """Checks the location of a project. Returns a refusal for each reason that its directory cannot be
@@ -210,14 +211,15 @@ class ProjectRules(RuleBase):
         findings = []
         if location.is_foreign:
             findings.append(Finding(f"the nearest compose file is in {location.directory}, which is your "
-                                    "home directory or not yours; run from the project directory or use -f"))
+                                    "home directory or not yours; run from the project directory or use -f",
+                                    check=checks.LOCATION))
         findings += [Finding(f"{path} sets COMPOSE_FILE or COMPOSE_PATH_SEPARATOR; set it in your shell or "
-                             "use -f, so the project directory can be verified")
+                             "use -f, so the project directory can be verified", check=checks.LOCATION)
                      for path in location.redirects]
         if location.sensitive_paths:
             findings.append(Finding(f"the project directory {location.directory} contains "
                                     f"{location.sensitive_paths[0]}; move the compose file into a directory "
-                                    "of its own"))
+                                    "of its own", check=checks.LOCATION))
         return findings
 
     def check_mount_dirs(self, sensitive_paths: Mapping[str, Sequence[str]]) -> list[Notice]:
@@ -228,7 +230,8 @@ class ProjectRules(RuleBase):
         - sensitive_paths: by mount dir, the sensitive paths it equals or contains
         """
         return [Notice(f"the configured mount dir {directory} contains {paths[0]}, so containers can "
-                       "mount it", NoticeSeverity.WARNING, help="narrow mount_dirs in the config file")
+                       "mount it", NoticeSeverity.WARNING, help="narrow mount_dirs in the config file",
+                       check=checks.MOUNT_DIRS)
                 for directory, paths in sensitive_paths.items() if paths]
 
     def check_shell_env(self, copied_variables: Mapping[str, Sequence[str]]) -> list[Notice]:
@@ -244,7 +247,8 @@ class ProjectRules(RuleBase):
         """
         return [Notice(f"environment variables taken from your shell: {', '.join(names)}",
                        NoticeSeverity.WARNING, f"service {name}",
-                       "unset them in your shell, or give the project literal values, to keep them out")
+                       "unset them in your shell, or give the project literal values, to keep them out",
+                       checks.SHELL_ENV)
                 for name, names in copied_variables.items() if names]
 
     def check_project_name(self, name: str, directory: str,
@@ -269,7 +273,7 @@ class ProjectRules(RuleBase):
         shown_paths = ", ".join(repr(path) if path else "an unknown directory" for path in other_directories)
         return [Finding(f"project name {name!r} is used by containers made from {shown_paths}, not from "
                         f"{real_directory}",
-                        help="pass -p NAME to choose the name yourself")]
+                        help="pass -p NAME to choose the name yourself", check=checks.PROJECT_NAME)]
 
 
 def _check_scope(key: str, item: Mapping[str, Any], project: str | None) -> list[str]:

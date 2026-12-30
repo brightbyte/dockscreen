@@ -22,6 +22,7 @@ from dockscreen.commands import (
     ownoptions,
 )
 from dockscreen.host.runtime import Runtime
+from dockscreen.policy import checks
 from dockscreen.policy.report import Report
 from dockscreen.util import commandline, messages
 
@@ -110,12 +111,14 @@ class DockerCommand:
         names_taking_allow_options = commandentry.names_taking_allow_options(COMMANDS)
         entry = COMMANDS.get(cmd or "", PASSTHROUGH)
         if cli.is_me_allowed and not entry.takes_allow_options:
-            return Report.refusal(commandline.allow_me_refusal(names_taking_allow_options)).show()
+            return Report.refusal(commandline.allow_me_refusal(names_taking_allow_options),
+                                  checks.USAGE).show()
         if cli.is_bridge_allowed and not entry.takes_allow_options:
-            return Report.refusal(commandline.allow_bridge_refusal(names_taking_allow_options)).show()
+            return Report.refusal(commandline.allow_bridge_refusal(names_taking_allow_options),
+                                  checks.USAGE).show()
         refusal = ownoptions.value_refusal(cli, entry.own_value_options, NAMES_BY_VALUE_OPTION)
         if refusal is not None:
-            return Report.refusal(refusal).show()
+            return Report.refusal(refusal, checks.USAGE).show()
         runtime = ownoptions.apply(cli, self.runtime)
         if entry.requires_args and not cli.args:
             return PASSTHROUGH.gate(cli, runtime)
@@ -207,5 +210,5 @@ def _gate(commands: Mapping[str, commandentry.CommandEntry], cli: commandline.Co
     """
     entry = commands.get(cli.cmd or "", PASSTHROUGH)
     if cli.is_strict and not entry.strict_names:
-        return Report.refusal(STRICT_REFUSAL).show()
+        return Report.refusal(STRICT_REFUSAL, checks.USAGE).show()
     return entry.gate(cli, runtime)

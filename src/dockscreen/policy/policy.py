@@ -33,7 +33,7 @@ from dockscreen.model.image import ImageInspection, UnseenImage
 from dockscreen.model.origin import TRUSTED_ORIGINS, Origin
 from dockscreen.model.project import Project
 from dockscreen.model.settings import NO_SECTION, Config, SectionMatch
-from dockscreen.policy import finding
+from dockscreen.policy import checks, finding
 from dockscreen.policy.finding import Finding, ReportEntry
 from dockscreen.policy.rules import idrules
 from dockscreen.policy.rules.base import JudgedService, unknown_key_problems
@@ -166,20 +166,22 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
         containers that have the project's name (check_project_name), and the images (check_images).
         """
         config, name = project.definition, project.name
-        top_level_problems = [*unknown_key_problems(config, TOP_LEVEL_KEYS, "top-level key"),
-                              *self._check_service_names(config), *self._check_reserved_names(config)]
-        problems: list[ReportEntry] = [*finding.refusals(top_level_problems)]
+        problems: list[ReportEntry] = [
+            *finding.refusals(unknown_key_problems(config, TOP_LEVEL_KEYS, "top-level key"),
+                              check=checks.TOP_LEVEL_KEY),
+            *finding.refusals(self._check_service_names(config), check=checks.SERVICE_NAMES),
+            *finding.refusals(self._check_reserved_names(config), check=checks.RESERVED_NAMES)]
         if not name:  # volumes and networks are scoped to the project by its name
-            problems += finding.refusals(["config has no project name"])
+            problems += finding.refusals(["config has no project name"], check=checks.PROJECT_NAME)
         for service in project.services:
             service_findings = self.for_service(service.name).check_service(service)
             problems += finding.with_subject(service_findings, f"service {service.name}")
         for key, volume in project.volumes.items():
             volume_problems = self._check_volume(key, volume, name, project.directory)
-            problems += finding.refusals(volume_problems, f"volume {key}")
+            problems += finding.refusals(volume_problems, f"volume {key}", checks.VOLUME)
         for network in project.networks:
             network_problems = self._check_network(network, project.directory)
-            problems += finding.refusals(network_problems, f"network {network.key}")
+            problems += finding.refusals(network_problems, f"network {network.key}", checks.NETWORK)
         problems += self._check_file_sources(config, project.directory)
         return problems + self.check_location(project.location)
 
@@ -191,11 +193,12 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
 
         Runtime hardening (user, capabilities, mounts) is irrelevant until containers run.
         """
-        problems = finding.refusals(self._check_service_names(project.definition))
+        problems = finding.refusals(self._check_service_names(project.definition), check=checks.SERVICE_NAMES)
         for service in project.services:
             if "build" in service.definition:
                 build_problems = self._check_build(service.definition["build"], service)
-                problems += finding.refusals(build_problems, f"service {service.name}")
+                problems += finding.refusals(build_problems, f"service {service.name}",
+                                             checks.SERVICE_KEY_CHECKS["build"])
         # build secrets refer to these
         return problems + self._check_file_sources(project.definition, project.directory)
 
@@ -211,13 +214,15 @@ class Policy(ServiceRules, ProjectRules, BuildRules, UserRules, UserOptionRules)
             unknown_problems = unknown_key_problems({key: definition[key]},
                                                     HARMLESS_SERVICE_KEYS | SERVICE_CHECKS.keys(),
                                                     "key")
-            findings += finding.judge(unknown_problems, service.origin_of(key), self.trust)
+            findings += finding.judge(unknown_problems, service.origin_of(key), self.trust,
+                                      check=checks.UNKNOWN_SERVICE_KEY)
         for key, check in SERVICE_CHECKS.items():
             origin = service.origin_of(key)
             if key == "user" and origin is Origin.IMAGE:
                 continue
             if key in REQUIRED_SERVICE_KEYS or key in definition:
-                findings += finding.judge(check(self, definition.get(key), service), origin, self.trust)
+                findings += finding.judge(check(self, definition.get(key), service), origin, self.trust,
+                                          check=checks.SERVICE_KEY_CHECKS[key])
         return findings
 
     def check_container(self, container: Container) -> list[ReportEntry]:

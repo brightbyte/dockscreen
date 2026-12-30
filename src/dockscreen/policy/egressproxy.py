@@ -33,6 +33,7 @@ from typing import Any, NamedTuple
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import DeclaredNetwork, Project, Service
 from dockscreen.model.settings import ProxySettings
+from dockscreen.policy import checks
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.projectpatch import ProjectPatch, Substitution, SubstitutionGroup
@@ -151,7 +152,8 @@ def squid_patch(project: Project, squids: Squids) -> ProjectPatch:
     variables for them, over the project's own. Reporting the patch names the services and the squid config.
     """
     group = SubstitutionGroup(f"services {{names}} reach outside the project only through squid, with "
-                              f"{squids.config} (networks {', '.join(squids.network_keys)})")
+                              f"{squids.config} (networks {', '.join(squids.network_keys)})",
+                              check=checks.EGRESS_PROXY)
     services = [project.service(name) for name in squids.dependents]
     proxy = ProxySettings("", f"http://{SQUID_ALIAS}:{squids.port}")
     return _variables_patch(project, services, proxy, group)
@@ -164,7 +166,7 @@ def unknown_port_notice(config: str) -> Notice:
     return Notice(f"squid config {config}: found no http_port line with a port: the services use port "
                   f"{PROXY_PORT}", NoticeSeverity.WARNING,
                   help=f"put http_port {PROXY_PORT} in the squid config itself, not in a file that it "
-                       "includes")
+                       "includes", check=checks.EGRESS_FILTER)
 
 
 def no_proxy_notice(network_keys: Iterable[str]) -> Notice:
@@ -174,7 +176,7 @@ def no_proxy_notice(network_keys: Iterable[str]) -> Notice:
     return Notice(f"networks {', '.join(network_keys)} have no proxy: their services reach nothing outside "
                   "the project", NoticeSeverity.INFO,
                   help="name a squid config with egress_filter in the config file or with --egress-filter, "
-                       "or a running proxy with --proxy")
+                       "or a running proxy with --proxy", check=checks.EGRESS_PROXY)
 
 
 def unusable_squid_notice(problem: str, network_keys: Iterable[str]) -> Notice:
@@ -182,7 +184,8 @@ def unusable_squid_notice(problem: str, network_keys: Iterable[str]) -> Notice:
     are network_keys get no proxy.
     """
     return Notice(f"squid config {problem}: networks {', '.join(network_keys)} get no proxy, and their "
-                  "services reach nothing outside the project", NoticeSeverity.WARNING)
+                  "services reach nothing outside the project", NoticeSeverity.WARNING,
+                  check=checks.EGRESS_FILTER)
 
 
 def is_proxy_network(network: DeclaredNetwork, proxy_network: str) -> bool:
@@ -239,7 +242,7 @@ def proxy_patch(project: Project, joining: Collection[Service], joined: Collecti
     - proxy: the proxy that the config file names
     """
     group = SubstitutionGroup(f"services {{names}} reach outside the project only through the proxy at "
-                              f"{proxy.url} (network {proxy.network})")
+                              f"{proxy.url} (network {proxy.network})", check=checks.EGRESS_PROXY)
     substitutions = [Substitution(NETWORK_KEY, "name", proxy.network, section="networks"),
                      Substitution(NETWORK_KEY, "external", True, section="networks")] if joining else []
     for service in joining:
@@ -276,7 +279,8 @@ def run_patch(proxy: ProxySettings, networks: Iterable[str] = (), has_variables:
     variables = proxy_variables(proxy) if has_variables else {}
     args = (*(f"--network={name}" for name in networks),
             *(f"--env={name}={value}" for name, value in variables.items()))
-    notice = Notice(f"set the proxy variables for {proxy.url} (network {proxy.network})", NoticeSeverity.INFO)
+    notice = Notice(f"set the proxy variables for {proxy.url} (network {proxy.network})", NoticeSeverity.INFO,
+                    check=checks.EGRESS_PROXY)
     return CommandLinePatch.of([Amendment(args, notice if variables else None)])
 
 
@@ -302,7 +306,7 @@ def unavailable_notice(proxy: ProxySettings, reason: str, consequence: str) -> N
     - consequence: what follows, such as "services web, db reach nothing outside the project"
     """
     return Notice(f"proxy network {proxy.network!r} {reason}: {consequence}", NoticeSeverity.WARNING,
-                  help="start the proxy, or change [proxy] in the config file")
+                  help="start the proxy, or change [proxy] in the config file", check=checks.EGRESS_PROXY)
 
 
 def unavailable_run_patch(proxy: ProxySettings, reason: str) -> CommandLinePatch:

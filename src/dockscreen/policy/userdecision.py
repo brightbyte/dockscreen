@@ -16,6 +16,7 @@ from typing import NamedTuple, Self
 from dockscreen.model.image import Image, UserIdentity
 from dockscreen.model.origin import Origin
 from dockscreen.model.settings import NO_SECTION, SectionMatch
+from dockscreen.policy import checks
 from dockscreen.policy.finding import Finding, Verdict
 from dockscreen.policy.notice import Notice
 
@@ -54,7 +55,7 @@ class UserDecision(NamedTuple):
     @classmethod
     def failure(cls, image: Image, reason: object) -> Self:
         """Returns a decision for an image that dockscreen could not look at, with reason as its finding."""
-        return cls(None, image, (), (Finding.of(reason, Verdict.FAILED),))
+        return cls(None, image, (), (Finding.of(reason, Verdict.FAILED, check=checks.IMAGE_USER),))
 
     @property
     def forbids_running(self) -> bool:

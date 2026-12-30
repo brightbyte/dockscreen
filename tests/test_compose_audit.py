@@ -1,5 +1,7 @@
 """`audit` pulls as `up` would, builds nothing, then says what happens to services without a user."""
 
+import json
+
 from fakes import ME, FakeImages, compose_line, compose_project, make_runtime
 
 from dockscreen.commands import compose_audit, compose_harden
@@ -138,9 +140,10 @@ def test_brief_says_passed(capsys, tmp_path):
     assert capsys.readouterr().out == "\u2714 audit passed\n"
 
 
-def test_audit_takes_only_brief(capsys):
+def test_audit_takes_only_brief_or_json(capsys):
     assert compose_audit.audit(compose_line("audit", "--remote"), make_runtime()) == 2
-    assert "usage: dockscreen compose [compose options] audit [--brief]" in capsys.readouterr().err
+    usage = "usage: dockscreen compose [compose options] audit [--brief | --format json]"
+    assert usage in capsys.readouterr().err
 
 
 def test_audit_does_not_announce_pulling_when_the_static_checks_fail(capsys, tmp_path):
@@ -170,3 +173,46 @@ def test_a_remote_daemon_is_refused_before_anything_is_pulled(monkeypatch, capsy
 
     assert "the daemon is not the default local one" in capsys.readouterr().err
     assert recorder.children == []
+
+
+# --- --format json ------------------------------------------------------------------
+
+def json_audit(capsys, runtime, option=("--format", "json")):
+    """(exit status, the JSON that audit printed on stdout)."""
+    status = compose_audit.audit(compose_line("audit", *option), runtime)
+    return status, json.loads(capsys.readouterr().out)
+
+
+def test_json_lists_each_check_with_its_code_level_and_alerts(capsys, tmp_path):
+    config = project(web={"privileged": True})
+    runtime, recorder = setup(tmp_path, config, FakeImages(users={"web:1": ""}))
+
+    status, output = json_audit(capsys, runtime)
+
+    assert status == 1 and recorder.children == []
+    assert (output["project"], output["verdict"]) == ("proj", "refused")
+    assert {"code": "DKS-SVC-PRIVILEGED", "title": "Do not use privileged", "level": "FATAL",
+            "alerts": ["service web: privileged is not allowed"]} in output["details"]
+    assert output["summary"]["fatal"] == 1 and output["summary"]["pass"] > 0
+
+
+def test_json_reports_the_changes_as_notices_when_the_audit_passes(capsys, tmp_path):
+    runtime, _ = setup(tmp_path, project(web={}), FakeImages(users={"web:1": ""}), active=("web",))
+
+    status, output = json_audit(capsys, runtime, ("--format=json",))
+
+    assert (status, output["verdict"]) == (0, "passed")
+    reported = {(detail["code"], detail["level"]) for detail in output["details"]}
+    # the default user in place of the image's root, and pinning the user that was checked
+    assert {("DKS-HRD-USER", "WARN"), ("DKS-HRD-USER", "INFO")} <= reported
+    assert output["summary"]["fatal"] == 0
+
+
+def test_json_reports_a_failure_to_look(capsys, tmp_path):
+    runtime, _ = setup(tmp_path, project(web={}), FakeImages())
+    (tmp_path / "compose.yaml").write_text("services: [")
+
+    status, output = json_audit(capsys, runtime)
+
+    assert (status, output["verdict"]) == (3, "failed")
+    assert output["details"][0]["code"] == "DKS-FAIL-DOCKER"

@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 from dockscreen.host.runtime import Runtime
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project, Service
+from dockscreen.policy import checks
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.notice import Notice
 from dockscreen.policy.projectpatch import Persistence, ProjectPatch, Substitution, SubstitutionGroup
@@ -74,14 +75,15 @@ def project_user_patch(project: Project, option: UserOption, project_policy: "Po
     given = f"{option.flag} {option.value}".rstrip()
     conflicts = [Finding(f"{what} {spec} is not {resolution.user} ({given}); a service keeps the user it "
                          f"chooses, so leave out {given} or the service's user",
-                         subject=f"service {service.name}")
+                         subject=f"service {service.name}", check=checks.USER_OPTION)
                  for service in project.services for what, spec in _chosen_users(service)
                  if not _is_compatible(spec, option.account, project_policy.nobody_range)]
     if conflicts:
         raise inspect.ProjectRefusal(conflicts)
     group = SubstitutionGroup(f"services {{names}} run as {resolution.user} ({given}), not as their images "
                               "choose",
-                              "a program that expects its image's user may fail to write its own files")
+                              "a program that expects its image's user may fail to write its own files",
+                              checks.HARDENED_USER)
     patch = ProjectPatch.of([Substitution(service.name, "user", resolution.user, group=group,
                                           origin=Origin.COMMAND_LINE)
                              for service in project.services

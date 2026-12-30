@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from dockscreen.model.imagebuild import BakeDefinition, ImageBuild, fields
-from dockscreen.policy import finding
+from dockscreen.policy import checks, finding
 from dockscreen.policy.finding import Finding
 from dockscreen.policy.rules.base import (
     JudgedService,
@@ -117,7 +117,7 @@ class BuildRules(RuleBase):
         problems = unknown_key_problems(bake.definition, BAKE_TOP_LEVEL_KEYS, "key", allows_extensions=False)
         for name, build in bake.targets.items():
             problems += [f"target {name}: {p}" for p in self._check_bake_target(build)]
-        return finding.refusals(problems)
+        return finding.refusals(problems, check=checks.BAKE)
 
     def _check_bake_target(self, build: ImageBuild) -> list[str]:
         """Returns the problems with a bake target: its unknown keys, the parts of the host it reaches

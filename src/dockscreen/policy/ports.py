@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple
 
 from dockscreen.model.project import Project
-from dockscreen.policy import egressproxy
+from dockscreen.policy import checks, egressproxy
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.rules import base
 
@@ -78,7 +78,8 @@ def unpublished_notices(project: Project) -> list[Notice]:
             mappings = ", ".join(str(port_mapping(name, port)) for port in ports)
             notices.append(Notice(f"ports {mappings} not published: its networks are internal; "
                                   "`docker compose forward` forwards them",
-                                  NoticeSeverity.WARNING, f"service {name}", UNPUBLISHED_HELP))
+                                  NoticeSeverity.WARNING, f"service {name}", UNPUBLISHED_HELP,
+                                  checks.PORT_FORWARDING))
     return notices
 
 

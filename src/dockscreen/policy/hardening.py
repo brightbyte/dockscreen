@@ -29,7 +29,7 @@ from typing import Any
 
 from dockscreen.model.origin import Origin
 from dockscreen.model.project import Project
-from dockscreen.policy import ports
+from dockscreen.policy import checks, ports
 from dockscreen.policy.commandlinepatch import Amendment, CommandLinePatch
 from dockscreen.policy.notice import Notice, NoticeSeverity
 from dockscreen.policy.policy import Policy
@@ -64,7 +64,8 @@ def container_defaults() -> CommandLinePatch:
     defaults.
     """
     args = (f"--cap-drop={CAP_DROP}", f"--security-opt={SECURITY_OPT}")
-    notice = Notice(f"added {' '.join(args)}", NoticeSeverity.INFO, help=CONTAINER_DEFAULTS_HELP)
+    notice = Notice(f"added {' '.join(args)}", NoticeSeverity.INFO, help=CONTAINER_DEFAULTS_HELP,
+                    check=checks.CONTAINER_DEFAULTS)
     return CommandLinePatch.of([Amendment(args, notice)])
 
 
@@ -92,7 +93,7 @@ def _build_policy_substitutions(name: str, service: dict[str, Any]) -> list[Subs
     if "build" not in service or service.get("pull_policy") != "build":
         return []
     text = f"pull_policy: build followed only with --build, since {buildrules.UNCHECKED_BUILD_REASON}"
-    notice = Notice(text, NoticeSeverity.INFO, help=buildrules.BUILD_REVIEW_HELP)
+    notice = Notice(text, NoticeSeverity.INFO, help=buildrules.BUILD_REVIEW_HELP, check=checks.IMAGE_BUILD)
     # harden leaves the project's pull behaviour alone
     return [Substitution(name, "pull_policy", "missing", notice, origin=Origin.DOCKSCREEN,
                          persistence=Persistence.RUN)]
@@ -129,7 +130,7 @@ def _default_substitution(name: str, key: str, declared_values: list[Any] | None
         return Substitution(name, key, [value], group=DEFAULTS, origin=Origin.DOCKSCREEN,
                             persistence=Persistence.PROJECT)
     text = f"{key} {lacks}; added {json.dumps([value])}"
-    notice = Notice(text, NoticeSeverity.WARNING, help=NOT_REMOVABLE_REASON)
+    notice = Notice(text, NoticeSeverity.WARNING, help=NOT_REMOVABLE_REASON, check=checks.CONTAINER_DEFAULTS)
     return Substitution(name, key, [*declared_values, value], notice, persistence=Persistence.PROJECT)
 
 
@@ -144,13 +145,13 @@ CONTAINER_DEFAULTS_HELP = ("a program that needs a capability or setuid fails: a
 INTERNAL_NETWORKS = SubstitutionGroup(
     "made networks {names} internal: they reach only the project's containers",
     "nothing outside the project can be reached, and ports are published only through dockscreen's "
-    "forwarders: to allow that, " + base.bridge_hint(base.ANY_PROJECT_SECTION))
+    "forwarders: to allow that, " + base.bridge_hint(base.ANY_PROJECT_SECTION), checks.INTERNAL_NETWORKS)
 
 LOOPBACK_PORTS = SubstitutionGroup(
     f"services {{names}} publish their ports on {ports.LOOPBACK} only, where they name no address",
     "to publish on another address, name it in ports, and allow it with publish_addresses in the config "
-    "file")
+    "file", checks.LOOPBACK_PORTS)
 
 DEFAULTS = SubstitutionGroup(
     f'added cap_drop: ["{CAP_DROP}"] and security_opt: ["{SECURITY_OPT}"] where missing, '
-    "in services {names}", DEFAULTS_HELP)
+    "in services {names}", DEFAULTS_HELP, checks.CONTAINER_DEFAULTS)
