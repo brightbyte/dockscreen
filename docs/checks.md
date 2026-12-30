@@ -42,6 +42,8 @@ In the JSON output, a finding is `FATAL`: it stops the command, as a refusal or 
 
 The lines that say how each service's user was decided are not in the JSON: their findings and notices are.
 
+`--report-file PATH`, or `DOCKSCREEN_REPORT_FILE`, writes the same JSON to PATH for any command, without `image` or `project`. Its `verdict` can also be `unscreened`, with no other fields: dockscreen handed the command to docker without screening it.
+
 ## Codes
 
 | Code | Title |

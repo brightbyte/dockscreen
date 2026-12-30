@@ -93,6 +93,10 @@ def docker_options(strict_commands: Sequence[str], allow_option_commands: Sequen
                    "NETWORK[.HOST][:PORT] (HOST defaults to NETWORK, PORT to 3128), and set the proxy "
                    "variables",
                    value="string"),
+        HelpOption(commandline.REPORT_FILE_OPTION,
+                   "Write the outcome of screening to this file as JSON, for any command (also "
+                   "DOCKSCREEN_REPORT_FILE)",
+                   value="string"),
         HelpOption(commandline.SKIP_SCREENING_OPTION, "Turn all checks off; dockscreen warns every time"),
         HelpOption(commandline.STRICT_SCREEN_OPTION,
                    f"For {strict_listing}: also deny the command line's requests that a project or image may "

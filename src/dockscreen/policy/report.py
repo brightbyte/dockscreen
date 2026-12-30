@@ -9,7 +9,7 @@ build a report from findings. The methods Report.show and Report.show_screening 
 from collections.abc import Iterable
 from typing import NamedTuple, Self
 
-from dockscreen.policy import jsonreport
+from dockscreen.policy import jsonreport, reportfile
 from dockscreen.policy.checks import Check
 from dockscreen.policy.finding import Finding, ReportEntry, Verdict, failure_of
 from dockscreen.policy.notice import Notice
@@ -100,7 +100,10 @@ class Report(NamedTuple):
         Parameters:
         - should_be_brief: print one line on stdout (brief); otherwise each notice, each finding and the
           closing line go to stderr
+
+        The report file, if there is one, gets the report too (reportfile.write).
         """
+        reportfile.write([*self.notices, *self.findings], self.verdict)
         if should_be_brief:
             messages.print_line(self.brief_line, should_indent=False)
             return int(self.verdict)
@@ -125,6 +128,7 @@ class Report(NamedTuple):
         - preceding: findings and notices that the audit reported before this report's
         """
         entries = [*preceding, *self.notices, *self.findings]
+        reportfile.write(entries, self.verdict)
         print(jsonreport.render(entries, self.verdict, target_key, target))
         return int(self.verdict)
 

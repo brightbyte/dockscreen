@@ -59,8 +59,10 @@ JSON_FORMAT = "json"
 # dockscreen's own options before the docker command
 OWN_OPTIONS = frozenset({SKIP_SCREENING_OPTION, ALLOW_ME_OPTION, ALLOW_BRIDGE_OPTION, STRICT_SCREEN_OPTION,
                          HELPFUL_OPTION, VERBOSE_OPTION})
+# --report-file PATH writes the outcome of screening to PATH as JSON (policy.reportfile), for any command
+REPORT_FILE_OPTION = "--report-file"
 # dockscreen's own options before the docker command that take a value
-OWN_VALUE_OPTIONS = frozenset({PROXY_OPTION})
+OWN_VALUE_OPTIONS = frozenset({PROXY_OPTION, REPORT_FILE_OPTION})
 
 def strict_refusal(supported_commands: Sequence[str]) -> str:
     """Returns the refusal of --strict-screen before a command that does not support it, naming

@@ -19,6 +19,7 @@ import os
 import shutil
 import sys
 import textwrap
+from collections.abc import Callable
 from typing import NoReturn, Protocol, Self, TextIO, runtime_checkable
 
 PREFIX = "[dockscreen]"
@@ -133,6 +134,22 @@ def set_helpful(is_helpful: bool) -> None:
     _is_helpful = is_helpful
 
 
+# Called with each message and report line that is printed, before it is printed (add_observer)
+_observers: list[Callable[[object], None]] = []
+
+
+def add_observer(observer: Callable[[object], None]) -> None:
+    """Has observer called with each message and report line that print_notice and print_line print, as
+    they get it, such as a Notice.
+    """
+    _observers.append(observer)
+
+
+def remove_observer(observer: Callable[[object], None]) -> None:
+    """Stops calling observer (add_observer)."""
+    _observers.remove(observer)
+
+
 GREEN, YELLOW, RED, BLUE, CYAN = "32", "33", "31", "34", "36"
 GOOD = Mark("\u25cf", GREEN)    # ● accepted as it is
 WARN = Mark("\u25cf", YELLOW)   # ● allowed, but worth a look; also a change that can alter behaviour
@@ -160,6 +177,8 @@ def print_notice(text: object) -> None:
     Docker's output about text (output_of) follows, each of its lines escaped and indented by
     OUTPUT_INDENT.
     """
+    for observer in _observers:
+        observer(text)
     print(f"{PREFIX} {_paint(text, sys.stderr)}", file=sys.stderr)
     for line in (output_of(text) or "").splitlines():
         print(f"{OUTPUT_INDENT}{printable_text(line)}", file=sys.stderr)
@@ -174,6 +193,8 @@ def print_line(text: str | HasMark, should_indent: bool = True) -> None:
       on stderr, and wrap it to report_width(), with the text lined up after the mark. Without it, the line
       is printed as it is, for output that is all one line (--brief)
     """
+    for observer in _observers:
+        observer(text)
     if not should_indent:
         print(_paint(text, sys.stdout))
         return

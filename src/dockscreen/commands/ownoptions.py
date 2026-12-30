@@ -71,6 +71,11 @@ VALUE_OPTIONS: Mapping[str, ValueOption] = MappingProxyType({
 })
 
 
+# Own options that take a value that every command takes, also under --strict-screen, and that change nothing
+# that is screened: docker_cli.main reads them
+ANY_COMMAND_OPTIONS = frozenset({commandline.REPORT_FILE_OPTION})
+
+
 def apply(cli: CommandLine, runtime: Runtime) -> Runtime:
     """Returns runtime with the own options of cli applied to everything the command judges: --allow-me
     allows the invoking user's ids (Runtime.with_me_allowed), --allow-bridge adds "bridge" to the
@@ -89,6 +94,8 @@ def apply(cli: CommandLine, runtime: Runtime) -> Runtime:
     if cli.has_as_me:
         runtime = runtime.with_project_user(commandline.AS_ME_OPTION)
     for name, value in cli.own_values.items():
+        if name in ANY_COMMAND_OPTIONS:
+            continue
         option = VALUE_OPTIONS[name]
         if (read_value := option.read(value)) is not None:
             runtime = option.apply(runtime, read_value)
@@ -109,6 +116,8 @@ def value_refusal(cli: CommandLine, accepted: Collection[str], commands_by_optio
     - commands_by_option: the commands that accept each option, by option, as the refusal names them
     """
     for name, value in cli.own_values.items():
+        if name in ANY_COMMAND_OPTIONS:
+            continue
         option = VALUE_OPTIONS[name]
         if name not in accepted or cli.is_strict or option.read(value) is None:
             return commandline.value_option_refusal(name, option.value_form, commands_by_option[name])
